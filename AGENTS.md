@@ -9,26 +9,23 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
 
 ## Status (as of 2026-12-23)
 
-- **Phase 0: built and deployed; waiting for the owner's sign-off.** First deploy: commit `7912577`.
-  - Built: project setup, data model with validation, D1 schema, Access token check on every `/api`
-    route, and an empty app that shows whether sign-in, database and picture storage work.
-  - Checked locally: `npm test` 29/29, typecheck, build, format check. In the local Workers runtime,
-    `/api/health` reports both services working, unknown `/api` addresses return 404, and with no
-    Access settings every `/api` route returns 503.
-  - Checked from outside, signed out: `/`, `/index.html`, `/api/health`, `/api/nope`, the manifest and
-    `/assets/*` all return 302 to Access on the custom domain, the `pages.dev` address, a deployment
-    address and an arbitrary preview address. A forged token also gets 302.
-  - Checked by the owner on the phone, 2026-12-23: signed in on the custom domain, and all three status
-    lines show Working. Not reported yet: the computer.
+- **Phase 0: CLOSED / PASS (owner, 2026-12-23).** Shipped: project setup, data model with validation,
+  D1 schema, Access token check on every `/api` route, and an empty app with a live status page. Code
+  commit `7912577`, setup notes `53e9997`.
+  - Tests: `npm test` 29/29; typecheck, build and format check pass.
+  - Signed out, every page and `/api` route tried returns 302 to Access on the custom domain, the
+    `pages.dev` address, a deployment address and an arbitrary preview address.
+  - The owner signed in on the phone and all three status lines show Working. A computer check was not
+    separately reported before approval.
+- **Phase 1: plan approved (owner, 2026-12-23), not started.**
 
 ## Where work picks up next
 
-1. The owner checks the custom domain on the computer, then approves Phase 0 and the plan below.
-2. Phase 1, builder core, in a fresh session. Proposed order: SVG grid with pan and zoom; wall pen
+1. Phase 1, builder core, in a fresh session. Approved order: SVG grid with pan and zoom; wall pen
    and eraser; rooms worked out from walls, plus room brush and rectangle; a small starter set of
    original objects with drag, stamp and quick actions; undo and redo; autosave on the device.
    Syncing to D1 is Phase 4, so Phase 1 saves in the browser only.
-3. Known gap: the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need to be
+2. Known gap: the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need to be
    reachable without sign-in; settle this with the installable app work.
 
 ## Layout
