@@ -13,7 +13,7 @@
     "format:check": "prettier --check .",
     "db:local": "npx --yes wrangler@4 d1 migrations apply DB --local",
     "db:remote": "npx --yes wrangler@4 d1 migrations apply DB --remote",
-    "dev:cf": "npx --yes wrangler@4 pages dev dist --port 8788 --persist-to .wrangler/state --d1 DB=00000000-0000-0000-0000-000000000000 --r2 PHOTOS --binding ACCESS_DEV_BYPASS=localhost-only"
+    "dev:cf": "npx --yes wrangler@4 pages dev dist --port 8788 --persist-to .wrangler/state --d1 DB=9eaa4248-4400-44ad-86c5-58aa6b0771de --r2 PHOTOS --binding ACCESS_DEV_BYPASS=localhost-only"
   },
   "dependencies": {
     "react": "^19.0.0",

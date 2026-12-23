@@ -9,21 +9,27 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
 
 ## Status (as of 2026-12-23)
 
-- **Phase 0: code built and checked locally; Cloudflare setup in progress; not signed off.**
+- **Phase 0: built and deployed; waiting for the owner's sign-off.** First deploy: commit `7912577`.
   - Built: project setup, data model with validation, D1 schema, Access token check on every `/api`
     route, and an empty app that shows whether sign-in, database and picture storage work.
-  - Checked: `npm test` 29/29, typecheck, build, format check. In the local Workers runtime,
+  - Checked locally: `npm test` 29/29, typecheck, build, format check. In the local Workers runtime,
     `/api/health` reports both services working, unknown `/api` addresses return 404, and with no
     Access settings every `/api` route returns 503.
+  - Checked from outside, signed out: `/`, `/index.html`, `/api/health`, `/api/nope`, the manifest and
+    `/assets/*` all return 302 to Access on the custom domain, the `pages.dev` address, a deployment
+    address and an arbitrary preview address. A forged token also gets 302.
+  - Not checked yet: a real sign-in, and so the live status page, on the phone or computer.
 
 ## Where work picks up next
 
-1. Finish Cloudflare: see "Cloudflare setup" below for what must exist.
-2. The owner opens the site on the phone and computer and approves Phase 0.
-3. Phase 1, builder core, in a fresh session. Proposed order: SVG grid with pan and zoom; wall pen
+1. The owner opens the custom domain on the phone and computer, signs in with the emailed PIN, and
+   reports the three status lines and the build number. Then they approve Phase 0 and the plan below.
+2. Phase 1, builder core, in a fresh session. Proposed order: SVG grid with pan and zoom; wall pen
    and eraser; rooms worked out from walls, plus room brush and rectangle; a small starter set of
    original objects with drag, stamp and quick actions; undo and redo; autosave on the device.
    Syncing to D1 is Phase 4, so Phase 1 saves in the browser only.
+3. Known gap: the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need to be
+   reachable without sign-in; settle this with the installable app work.
 
 ## Layout
 
@@ -71,17 +77,19 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
 
 ### Cloudflare setup
 
-What the live site needs (free plan):
+Created 2026-12-23 through the Cloudflare connector (free plan). Names and settings:
 
-- D1 database `murdoku` with the migrations applied; its id goes in `wrangler.jsonc`.
-- R2 bucket `murdoku-photos`, public access off.
-- Pages project (legacy Pages flow, Git integration): production branch `master`, build command
-  `npm run build`, output `dist`. Production bindings: `DB` to the database, `PHOTOS` to the bucket.
-  Production variables: `ACCESS_TEAM_DOMAIN` (team host name, no `https://`) and `ACCESS_AUD`
-  (audience tags of every Access app covering the site, separated by commas). Preview gets none of
-  these, so preview deployments can't reach real data.
-- Access, self-hosted, path blank, owner-only policy, One-time PIN only, 1-month session, covering
-  the custom domain, the project's `pages.dev` address and `*.` that address for previews.
+- D1 database `murdoku`; its id is in `wrangler.jsonc`. `0001_initial.sql` is applied and recorded in
+  `d1_migrations`, so `npm run db:remote` (needs `wrangler login`) continues from there.
+- R2 bucket `murdoku-photos`, no public access.
+- Pages project `murdoku`, Git integration: production branch `master`, build command
+  `npm run build`, output `dist`, preview deployments off, fail closed. Production bindings: `DB`,
+  `PHOTOS`. Production variables: `ACCESS_TEAM_DOMAIN` (team host name, no `https://`) and
+  `ACCESS_AUD` (audience tags, separated by commas). Preview has none of these, so a preview could
+  never reach real data. The build log's warning about an invalid Wrangler file is expected.
+- One Access app, "Murdoku Board": self-hosted, path blank, owner-only policy, One-time PIN only,
+  1-month session, no bypasses. It covers the custom domain, the project's `pages.dev` address and
+  `*.` that address.
 
 ## Decided: do not raise again
 
