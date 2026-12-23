@@ -5,7 +5,8 @@ used by one person on a phone and a computer. React + Vite front end on Cloudfla
 Functions, D1 (puzzles and attempts) and R2 (pictures), all behind Cloudflare Access.
 
 Read `SPEC.md` before starting work. One phase at a time; stop at each phase's "Done when" for the
-owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
+owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
+are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
 ## Status (as of 2026-12-23)
 
@@ -17,6 +18,7 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
     `pages.dev` address, a deployment address and an arbitrary preview address.
   - The owner signed in on the phone and all three status lines show Working. A computer check was not
     separately reported before approval.
+  - Full record, with the reasons behind each choice: "History" at the end of this file.
 - **Phase 1: plan approved (owner, 2026-12-23), not started.**
 
 ## Where work picks up next
@@ -25,7 +27,19 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
    and eraser; rooms worked out from walls, plus room brush and rectangle; a small starter set of
    original objects with drag, stamp and quick actions; undo and redo; autosave on the device.
    Syncing to D1 is Phase 4, so Phase 1 saves in the browser only.
-2. Known gap: the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need to be
+2. Things to know before starting Phase 1:
+   - `src/App.tsx` is only the Phase 0 status page, so Phase 1 replaces it. Keep the `Build` footer and
+     a way to notice an expired sign-in (`src/lib/health.ts`).
+   - Walls (`edges`) and rooms (`squares`) are stored separately and nothing keeps them in step yet.
+     Phase 1 has to write that logic: walls to rooms, painted room to walls, and names and colors
+     following the largest overlap. Put it in `src/model/` with tests, away from React.
+   - The schemas don't check that a square is missing under a room or object, or that the outer border
+     has walls. Decide how the builder treats those.
+   - Open choice: where autosave lives. `localStorage` is simplest; IndexedDB has room for the photos
+     and offline work in later phases. Settle it before writing autosave.
+   - Tests run in Node without a browser page. Testing components would need a new dev dependency.
+   - `GridSize` in `geometry.ts` has no limits; the 4 to 24 range is in `gridSchema`.
+3. Known gap: the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need to be
    reachable without sign-in; settle this with the installable app work.
 
 ## Layout
@@ -69,6 +83,8 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
 - Node.js 26 at `C:\Program Files\nodejs`. If `node` is missing in an open shell: Git Bash
   `export PATH="/c/Program Files/nodejs:$PATH"`; PowerShell `$env:Path = "C:\Program Files\nodejs;$env:Path"`.
   The laptop got Node on 2026-12-23. It has no `gh` and no Wrangler login.
+- Stopping `npm run dev:cf` can leave a `workerd` process holding port 8788. If the port is busy, stop
+  that process.
 - `npm run dev:cf` serves `dist/` on http://localhost:8788 with local D1 and R2 (`.wrangler/state`);
   run `npm run db:local` once first, and `npm run build` after changes.
 
@@ -98,3 +114,48 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Phase 0 record (2026-12-23)
+
+**Commits:** `7912577` all code; `53e9997` database id and Cloudflare setup notes; `ac534c9` sign-off.
+
+**Choices and reasons**
+
+- React, Vite, Tailwind and Vitest, as in the owner's other Vite app; one app at the repo root. `zod` was
+  added because the spec wants every import checked against a schema, and it also gives the types.
+- Each D1 row keeps the whole record as JSON in `doc`, with a few copied columns for listing and
+  filtering. The board is always loaded and saved whole, and this keeps Functions under the 10 ms limit.
+- Drafts must validate, so the schemas check structure (squares inside the grid, no square in two rooms,
+  no duplicate ids) and not completeness. Unique initials and a chosen victim belong in the builder.
+- `version` on a puzzle and `revision` on an attempt are there for the Phase 4 "which copy to keep"
+  question. Nothing uses them yet.
+- Attempt history stores before and after values for each stroke. Phase 1 needs undo for the builder too;
+  the puzzle schema has no history field, so that is still to be designed.
+- The Access token is checked with the platform's own crypto, so there is no extra dependency. Signing keys
+  are cached for an hour and fetched again when an unknown key appears.
+- Only `/api` runs server code. The page files hold nothing private and Access already guards them.
+- One Access app covers all three addresses, so there is one audience tag. `ACCESS_AUD` still accepts
+  several.
+- Preview deployments are off, and the project fails closed. Cloudflare's default would skip the server
+  code once the free limit is reached.
+- The status page treats a redirect as "signed out", because that is how an expired Access login answers.
+- The repo is public (owner's choice), so `SPEC.md` has the private address and names removed. The
+  original spec is git-ignored in the project folder.
+
+**How it was set up**
+
+- Cloudflare's dashboard sign-in fails its human check in the Claude desktop app's built-in browser, and
+  Wrangler's sign-in has no permission for Access or DNS. The Cloudflare connector in Claude covers
+  everything, so use that.
+- Order used: database, bucket and Pages project; Access app; settings; tables; domain and DNS; first
+  deploy. Locking the addresses before the first deploy meant nothing was ever public.
+- The first migration was run through the connector and recorded in `d1_migrations` by hand.
+- The custom domain showed "pending", then "error", for about two minutes before turning active.
+
+**Checks:** as listed under Status, plus a fresh clone on 2026-12-23: `npm ci`, tests, build, format
+check, `npm run db:local` and `npm run dev:cf` all worked from the README steps, and the live settings
+were read back and match "Cloudflare setup".
+
+**Not checked:** the site on the computer, dark and light themes on a real device, an expired sign-in on
+the live site, and the API's own token check on the live site with Access out of the way (unit tests and
+the local runtime cover it).
