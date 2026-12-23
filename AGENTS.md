@@ -18,12 +18,12 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
   - Checked from outside, signed out: `/`, `/index.html`, `/api/health`, `/api/nope`, the manifest and
     `/assets/*` all return 302 to Access on the custom domain, the `pages.dev` address, a deployment
     address and an arbitrary preview address. A forged token also gets 302.
-  - Not checked yet: a real sign-in, and so the live status page, on the phone or computer.
+  - Checked by the owner on the phone, 2026-12-23: signed in on the custom domain, and all three status
+    lines show Working. Not reported yet: the computer.
 
 ## Where work picks up next
 
-1. The owner opens the custom domain on the phone and computer, signs in with the emailed PIN, and
-   reports the three status lines and the build number. Then they approve Phase 0 and the plan below.
+1. The owner checks the custom domain on the computer, then approves Phase 0 and the plan below.
 2. Phase 1, builder core, in a fresh session. Proposed order: SVG grid with pan and zoom; wall pen
    and eraser; rooms worked out from walls, plus room brush and rectangle; a small starter set of
    original objects with drag, stamp and quick actions; undo and redo; autosave on the device.
@@ -74,6 +74,9 @@ owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`.
   The laptop got Node on 2026-12-23. It has no `gh` and no Wrangler login.
 - `npm run dev:cf` serves `dist/` on http://localhost:8788 with local D1 and R2 (`.wrangler/state`);
   run `npm run db:local` once first, and `npm run build` after changes.
+
+- A new hostname looked up before its DNS record exists stays "not found" on the home router for up to
+  30 minutes. Create the record first, or test over cellular.
 
 ### Cloudflare setup
 
