@@ -1,0 +1,14 @@
+{
+  // Used by the D1 commands and local development only. Production bindings live in the Pages
+  // dashboard: leaving out "pages_build_output_dir" keeps this file from overriding them.
+  "name": "murdoku",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "murdoku",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+}

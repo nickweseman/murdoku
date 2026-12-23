@@ -1,0 +1,423 @@
+# Murdoku board app spec
+
+Dec 23, 2026
+
+## Goal and scope
+
+Build a private web app at the custom domain for setting up and marking Murdoku boards by hand. It replaces pencil and paper for puzzles in the books. It never solves the puzzle.
+
+Three things set it apart from the official game:
+
+1. **Building the board is the main event.** A graph-paper builder with wall drawing and draggable objects makes recreating a crime scene fun.
+2. **Boards can start from a photo.** A picture of a book page becomes an editable board with its people, clues, rooms and objects.
+3. **The player controls every mark.** Squares start empty, as in the official game. Unlike the official game, the app never adds X marks, and eliminated people stay visible.
+
+The app manages the board. It never knows the answer or judges a placement. Out of scope: solving, hints, answer checking, suggesting moves, interpreting clues, generating puzzles, public sharing.
+
+**Project conventions:** Claude Code should use the owner’s usual project setup for stack, repo layout, database, deployment, backups and tests. The Hosting section overrides them: this app runs on Cloudflare, not on the owner’s PC. For any other conflict, ask the owner before choosing.
+
+**Content:** Murdoku is a trademark of Digivoid Studios. Keep the app private, draw original icons, and don’t copy the official site’s code, art or puzzles into the repo.
+
+## Rules of the game
+
+The app must understand these terms to draw and label a board correctly. It doesn’t enforce clue logic.
+
+- **People:** The suspects plus one victim. Each person occupies one square.
+- **Rows and columns:** Normally, each row and column has exactly one person. A case can change this with its own rule, so the app never enforces it.
+- **Empty lines:** Some boards have rows or columns with nobody in them, usually stated in the general clue. Don’t assume the number of people equals the board width.
+- **Murderer:** The one suspect in the same room as the victim.
+- **Beside:** Directly left, right, above or below, in the same room. Diagonals and squares across a wall don’t count.
+- **On:** The person is in the object’s own square.
+- **Objects:** People can occupy some, such as chairs, beds and cars. Others, such as tables and televisions, block the square. A case can override this.
+- **Doors and windows:** They sit on walls, not in squares.
+- **Board shape:** Sizes run from about 5×5 to more than 20 lines per side. Some boards have cut-away corners.
+- **Clue types:** Each person has a clue, and a case can also have a general clue and special rules. Some clues depend on what portraits show, such as who is wearing a cap.
+
+More definitions from the official help:
+
+- **Alone:** Nobody else is in the room, including the victim.
+- **Alone with:** Only the named people are in the room.
+- **Empty area:** Nobody is there, including the victim.
+- **Corner:** A square where two walls of its room meet.
+- **North, south, east, west:** Any square in that direction, unless the clue gives a distance.
+- **Someone or person:** Includes the victim.
+- **Large objects:** Cover several squares, but a person occupies only one of them.
+- **Water:** Can be occupied unless the case says otherwise.
+- **Portraits:** Matter only when a clue mentions something visible, such as glasses or a hat.
+
+Cases can also define groups of people and types of room. In the official Zoo case, only zookeepers can be in habitats. Some Volume 3 cases spread people and clues across more than one grid.
+
+## Parity with murdoku.com
+
+Checked on the live alpha site on Dec 23, 2026, at desktop size and at an emulated phone size. A normal press-and-hold placement and submitting an answer weren’t tried; those rows rely on the site’s help and published reviews.
+
+| Official game | This app |
+| --- | --- |
+| Squares start empty; tap adds or removes a small initial for the selected person | Same, plus a visible struck-through state |
+| Dragging paints initials, but a slow start placed the person instead | Movement cancels the long press, so a drag never places anyone |
+| Press and hold places a person; their card fades and the selection clears | Same, plus a Place button |
+| Placing writes X marks along the row and column | Light shading only; the player adds every X |
+| Erasing a placed person leaves those X marks behind | Shading goes away; the player’s own X marks stay |
+| X on a noted square removes the initials and blocks new ones | Initials are kept underneath and return when the X is removed |
+| Squares with blocking objects refuse initials and show the object’s name | Same |
+| Eraser clears one square; holding it clears the board | Same, with confirmation before clearing the board |
+| Undo | Undo and redo |
+| Selecting a person highlights the room in their clue | Highlight their marks and any room or object named in their clue |
+| Pointing at a clue word shows its definition and highlights matches on the board | Included, using simple name matching; tap on touch screens |
+| Room walls and name light up when pointed at | Same; tap the room name on touch screens |
+| Optional triangle, circle, square and star notes | Included |
+| Optional hold on a person to strike them off the list | Included |
+| Timer, with a setting to hide it | Included |
+| Case list with difficulty filters, sorting, thumbnails and a completed count | Personal library with the same tools |
+| Portrait cards or a compact list | Both |
+| Placed people shown as a letter or portrait | Both |
+| Dark mode, sound, vibration and animation settings | Included; vibration only where the device supports it |
+| Settings for room label, object, wall, X, texture and shadow size or strength | Included |
+| Compass words shown as above, below, left and right | Included as an option; the original clue stays stored |
+| Tutorial and help tabs | Short original help covering rules, keywords and controls |
+| Print | Included: blank or marked board with clues |
+| Marks and time return after a reload | Included, and synced between devices |
+| Google sign-in | Replaced by Cloudflare Access |
+
+### Deliberately not matched
+
+- **Hints and solution videos:** The app has no solver and no stored solutions.
+- **Submit and right-or-wrong results:** Replaced by a Mark finished button.
+- **Automatic X marks:** The player manages the board.
+- **Share link, news, other languages and official cases:** Not needed for a private app.
+
+## Board builder
+
+**The builder is the most important part of the project, because making the board is the fun part.** It should feel like sketching a floor plan on graph paper and furnishing it, not filling in a form. When time or complexity forces a choice, protect the builder first.
+
+### How it should feel
+
+- **Start drawing at once.** New board opens blank graph paper with a size already chosen. Title, people and clues can wait.
+- **Every action shows its result while it happens.** Walls, rooms and objects preview under the pointer before release.
+- **Everything snaps.** Nothing lands crooked or half on a square.
+- **Rooms come alive.** When a wall closes a room, the floor fills with color and a name box appears in place. It never blocks drawing.
+- **Nothing is scary to try.** Every action can be undone, and no builder action opens a confirmation box except deleting the whole board.
+- **The board looks good early.** Use one original illustrated style with floor textures, soft shadows and matching room colors, so even a half-finished board looks like a crime scene.
+- **Small rewards:** A light snap sound and vibration when an object lands, and a short assembly animation when the board is first played. Both follow the sound and animation settings.
+
+### Drawing walls and rooms
+
+- **Wall pen:** Drag along grid lines to draw dark walls. The line follows the pointer around corners in one stroke.
+- **Room brush:** Drag across squares to paint a room of any shape. Its walls appear around it automatically.
+- **Room rectangle:** Drag a box to make a room.
+- **Wall eraser:** Drag along a wall to remove it. If that joins two rooms, show the merged room before release.
+- **Doors and windows:** Drop onto any wall, including the outer edge. A door still separates two rooms.
+- **Light boundary:** Separates areas that have no solid wall.
+- **Floors:** Paint wood, tile, grass, water, road, sand, snow and other textures over a room or single squares. Floors can be occupied by default.
+- Room names and colors survive wall edits by following the largest overlapping area.
+- Drag room labels anywhere in the room. Two rooms may share a name, because one official board labels several rooms “???”.
+- Rooms can carry a type, such as Habitat, and separate areas can be joined as one room.
+
+### Furnishing
+
+- **Drag from the palette** onto the board. The covered squares light up, and the object settles into place on release.
+- **Stamp:** Tap an object once, then tap several squares to place copies. This suits rows of chairs.
+- **Stretch:** Drag the edge of a table, counter or bed to cover more squares. Pull a corner to make an L shape.
+- **Quick actions:** Selecting an object shows rotate, flip, duplicate, delete and “can be occupied” right beside it.
+- **Move together:** Select several objects, or a whole room with its contents, to move, copy or flip them.
+- **Palette:** Large pictures grouped by theme, with search, favorites and recently used items. It suggests likely items from a room’s name, such as a stove for Kitchen; the player still places everything.
+- **Themes:** Home, office, shop, garden, beach, street, zoo and farm first. Then Stone Age, medieval, Egypt, pirate, Wild West and world travel, to suit Volumes 2 and 3.
+- **Custom objects:** Use a name plus an emoji, an uploaded picture or a photo crop. They join the palette for later boards.
+- Object art may spill past its squares, as windmills and elephants do in the official boards. Only the covered squares count.
+- Default occupancy follows the official legend: car, chair and bed can be occupied; television, shelf, box, table and shrub can’t. Unknown types ask once and remember the answer.
+
+### Grid
+
+- Quick sizes from 5×5 to 16×16, or any rows and columns from 4 to 24.
+- Drag the board’s edge to add or remove rows and columns without disturbing the rest.
+- Brush squares away for cut-away corners and odd shapes.
+- Add more grids for Volume 3 cases, each with its own name and size. Show them side by side on a computer and as swipeable pages on a phone.
+- For multi-grid cases, choose whether shading stops at each grid or continues across them. Default to each grid separately, because the official site doesn’t state the rule.
+
+### People and clues
+
+- **Paste a list:** Lines such as “Andy: He was in the Pigsty” become people with initials and colors.
+- Add or edit one person at a time with a name, initial, color, clue, optional portrait, group and traits.
+- Build portraits from simple original parts, such as hair, hat, glasses and beard, or crop one from a photo.
+- Mark the victim. Initials must be unique; allow two characters when names clash.
+- Add general clues, special rules, difficulty, book, case number and page at any time.
+
+### Phone and computer
+
+The official game has no builder, so this follows its play layouts. Both devices have every tool.
+
+- **Computer:** Palette on the left, board in the middle, drawing tools on the right. Include shortcuts for each tool, Shift to select several items, right-click for quick actions, and the arrow keys to nudge.
+- **Phone:** Board on top, palette in a tray below, drawing tools in the bottom bar. One finger draws, two fingers pan and zoom, and the tray shrinks while drawing.
+- On a phone, show the dragged item above the finger, and a magnified view while drawing walls on large boards.
+
+### Build and play together
+
+A Build / Play switch changes modes instantly on the same board. Marks survive board edits. If an edit would remove marked squares, show which ones and offer undo rather than blocking the change.
+
+Unfinished boards save automatically as drafts and can be played at any point. A quiet checklist shows what is missing, such as an unnamed room or a victim, and never blocks play.
+
+### Boards the builder must recreate
+
+Use these official examples as private test references. Don’t ship their art or puzzles.
+
+| Example | What it tests |
+| --- | --- |
+| [Preppers printable](https://murdoku.com/pdf/preppers-color.pdf) | Odd-shaped rooms, L-shaped counter, car, legend |
+| [The Zoo](https://murdoku.com/play/puzzle-the-zoo-expert) | 16×16 size, large animals, water, room types |
+| [The Yacht, Volume 1](https://murdoku.com/book) | Board that isn’t a rectangle |
+| [Smugglers’ Cove, Volume 2](https://murdoku.com/book) | Boats as rooms, repeated “???” names |
+| [Windmill Road, Volume 3](https://murdoku.com/book) | Art that spills far past its squares |
+| [F1 Race, Volume 3](https://murdoku.com/book) | Two grids, road floors |
+
+Targets to test, not promises: a new user draws and furnishes a 6×6 board in five minutes without instructions, and a 9×9 board in ten.
+
+## Play mode
+
+The player does all the board management. The app never adds, removes or changes a mark; it only shades.
+
+### What a square can hold
+
+| State | Set by | Looks like |
+| --- | --- | --- |
+| Empty | Default for every open square | Blank |
+| Possible person | Player | Person’s initial in their color |
+| Eliminated person | Player | Same initial, faded and struck through |
+| X | Player | Large X: no remaining person can go here |
+| Placed person | Player | Large portrait or initial |
+| In a placed person’s row or column | App, display only | Light tint; every mark stays visible and editable |
+| Blocked | Board setup | Object art; can’t be marked |
+
+### Marking tools
+
+- **Person first:** Select a person, then tap or drag across squares to add them. This is the default.
+- **Square first:** Select one or more squares, then tap people to add or remove them.
+- **Eliminate:** Tap or drag over the selected person’s initials to strike them out. Repeat to restore them.
+- **X:** Tap or drag to cross out squares, so a whole row takes one stroke. Initials underneath are kept and return when the X is removed.
+- **Place:** Long press, or use the Place button. Placing changes no other square.
+- **Erase:** Clear one person’s mark or everything the player added to the square.
+- **Fill:** Add the selected person to every open square in a room, row or column, only when the player asks.
+- **Symbols:** Optional triangle, circle, square and star notes that don’t stand for a person.
+
+A drag does one thing for the whole stroke, set by the first square touched. One stroke is one undo step.
+
+### Placement and shading
+
+- Placing a person lightly shades the rest of their row and column.
+- Shaded squares still accept initials, strikes and X marks.
+- Removing the person removes the shading. X marks the player added stay.
+- Placing the same person again moves them, so nobody can be on the board twice.
+
+### No rule warnings
+
+- Two different people in the same row or column is allowed without comment, because some cases permit it.
+- The same person can’t be placed twice, because placing them again moves them. No error check is needed.
+- Blocking objects and missing squares don’t accept people. Changing the object’s occupancy lifts this.
+- Mark finished is the player’s own button and checks nothing.
+
+### People and clues
+
+- Each person shows a portrait, name, initial, color and clue.
+- Selecting a person highlights every square where they are marked possible.
+- Clues can be ticked as used, highlighted, and given a private note.
+- General clues and special rules stay pinned above the list.
+
+### Phone and computer layouts
+
+Both are first-class for playing and building. Follow the official game’s play layouts.
+
+- **Phone:** Board at the top, two-column clue cards scrolling underneath, and a fixed tool bar at the bottom. Large boards get plus and minus zoom buttons as well as pinch and pan.
+- **Computer:** People and clues on the left, board in the middle, tools on the right.
+
+### Other controls
+
+- Unlimited undo and redo, kept after closing the app
+- Named snapshots, for trying a guess and going back
+- Optional timer with pause
+- Restart, with confirmation, keeping the old attempt in history
+- Keyboard: arrows move, initials toggle people, X crosses out, Enter places, Delete clears, Ctrl+Z undoes. While a person is selected, X still crosses out; Shift plus a letter always means an initial.
+- Color is never the only signal; every person also has an initial
+
+## Photo import
+
+The app reads book pages with Google’s Gemini API, using the owner’s free-tier AI Studio key. A photo creates a draft board, and nothing is playable until the player has reviewed it. Expect some misread walls and objects; fast correction matters as much as good recognition.
+
+1. **Capture:** Take or choose one to four photos. A case may spread its board and clues over separate pages. Accept iPhone HEIC photos.
+2. **Straighten:** Drag four corner handles onto each grid’s corners. Multi-grid cases may print grids at different angles, so straighten each one separately.
+3. **Confirm the grid:** Show the detected rows and columns over the photo, with plus and minus buttons.
+4. **Read the page:** Gemini returns the board in the app’s own format, with a confidence level for each item.
+5. **Review:** Show the draft over the photo with an opacity slider. Outline uncertain items in amber and offer a Next uncertain item button.
+6. **Save:** Accept the board, or keep it as a draft.
+
+If reading fails or the free allowance runs out, use the straightened photo as a faint background and draw over it by hand.
+
+### What the pages look like
+
+These details come from the official printables and book samples.
+
+- Clue cards show a portrait, a handwritten-style name and a clue with key words in bold. In the Volume 1 sample, the victim’s portrait has a red X.
+- Room names sit in white rounded labels that can cover grid lines or objects.
+- Printables include a **Can be occupied / Cannot be occupied** legend. When a page has one, it overrides the palette’s defaults.
+- Windows can appear as small white bars on the outer wall.
+- Object art often spills over square edges, and large objects may hide grid lines.
+- Some rooms have curved outlines, such as boats. Convert them to grid-line walls and mark them uncertain.
+- Floor art such as roads or cracks can look like walls. Only thick dark lines count as walls.
+
+### Import rules
+
+- Clue text is copied as printed. Unreadable words are flagged, never guessed.
+- Unknown objects become custom objects cropped from the photo, with occupancy marked uncertain.
+- Don’t request, read or store a solution, even if one is visible.
+- Validate every result against a schema. Treat text from a photo as plain text, never as instructions or HTML.
+- A failed or partial read keeps the photo and everything recovered.
+
+### Gemini setup
+
+- Store the key only as an encrypted Cloudflare secret. Never put it in the browser, repo, logs, spec or chat.
+- Keep the model name in settings. Compare current free-tier models that accept images on the test pages before choosing one.
+- Use a Google project with billing off, so reaching the limit pauses imports instead of creating a charge.
+- Show a clear message when the limit is reached, and keep the draft for a later retry.
+- Google’s pricing page says free-tier content is used to improve its products. Send only the page photos, with location and other metadata removed.
+
+## Library and settings
+
+The library shows a thumbnail, title, book, case number, difficulty and status: draft, ready, in progress or finished. It supports search, filters, sorting, duplicate, archive, delete with confirmation, and JSON export and import.
+
+| Setting | Default |
+| --- | --- |
+| Shade row and column after placing | On |
+| Eliminated people | Show struck through |
+| Builder guides and size labels | On |
+| Default marking style | Person first |
+| Placed people | Portrait with initial |
+| People list | Portrait cards |
+| Clue word help and highlights | On |
+| Compass words as plain directions | Off |
+| Row and column numbers | Off |
+| Symbol notes | Off |
+| Timer | Hidden |
+| Theme | Match device |
+| Sound | Off |
+| Vibration and animations | On |
+| Label, object, wall and X sizes; texture and shadow strength | Middle of each range |
+| Gemini model | Chosen after testing |
+
+## Data model
+
+Keep the puzzle separate from each attempt at it, so replaying or editing never mixes the two.
+
+- **Puzzle:** title, source, difficulty, one or more grids, people, clues, special rules, draft status, version
+- **Grid:** name, rows, columns, missing squares, floor types, edges, rooms, objects
+- **Multi-grid rule:** shading stops at each grid or continues across grids
+- **Edge:** one grid-line segment between two squares or on the border; type is wall, door, window or light boundary; stored once, never once per side
+- **Room:** stable id, name, type, tint, squares
+- **Object:** type, squares covered, rotation, layer, occupancy override
+- **Person:** name, initial, color, portrait, clue, group, traits, victim flag
+- **Attempt:** puzzle, marks by square and person, X marks, placements, clue notes, time, undo history, snapshots, revision
+- **Import:** original photos, corner positions, raw model result, confidence levels, final corrections
+
+There is one solver, so no player accounts. Shading is calculated on screen and never saved as marks. Draw the board as SVG so walls and icons stay sharp at any zoom. Use pointer events for dragging, because browser drag-and-drop is unreliable on touch screens.
+
+## Hosting
+
+Everything runs on Cloudflare. Nothing runs on the owner’s PC, and there is no tunnel.
+
+- **App:** Cloudflare Pages, at the custom domain
+- **Server code:** Pages Functions, for saving and for calling Gemini
+- **Puzzles and attempts:** D1 database
+- **Photos and custom object pictures:** R2 storage
+- **Sign-in:** Cloudflare Access on the whole site, including preview deployments, allowing only the owner. Functions must verify the Access token as well.
+
+Design rules:
+
+- Stay within Cloudflare’s free plan. If any step needs a payment method or paid plan, ask the owner first.
+- The free plan allows only 10 ms of processing per request. Convert, straighten, shrink and encode photos in the browser, and have the Function pass them along without processing them.
+- Save every change on the device first, then sync in batches. Puzzles already opened must work offline.
+- When the Access login expires, keep unsynced marks and prompt for sign-in.
+- If two devices changed the same attempt, ask which copy to keep. Never overwrite silently.
+- Make it installable on an iPhone home screen and usable full screen.
+- Use D1’s point-in-time restore for recovery, plus a one-tap export of all puzzles, attempts and pictures.
+
+A Claude connector isn’t needed, because photo import happens inside the app.
+
+## Build phases
+
+Stop after each phase for the owner to try it on his phone and computer.
+
+| Phase | Build | Done when |
+| --- | --- | --- |
+| 0 | Conventions, data model, empty app on Cloudflare Pages behind Access | The address opens for the owner and nobody else, and he approves the plan |
+| 1 | Builder core: grid, walls, room brush, objects, undo, autosave | The owner builds a 6×6 board on both devices and enjoys it; revise until he does |
+| 2 | Full builder: floors, stretching, themes, custom objects, people, several grids, library | All six example boards can be recreated on both devices |
+| 3 | Play mode and the Build / Play switch | A full case can be marked, undone, closed and resumed on both devices |
+| 4 | Sync, offline use, export and restore | Work moves between phone and computer, and a restore has been tested |
+| 5 | Photo capture, straightening and tracing | A page photo lines up with the grid and can be drawn over |
+| 6 | Gemini page reading and review | Test pages import and can be corrected faster than building from scratch |
+| 7 | Snapshots, print, help, display settings and polish | Every included row in the parity table works |
+
+## Acceptance checks
+
+- [ ] A new attempt shows no people in any square.
+- [ ] Dragging a person over ten squares adds ten marks, and one undo removes them all.
+- [ ] A slow drag never places a person.
+- [ ] Eliminating one person leaves everyone else in that square unchanged.
+- [ ] Placing a person shades their row and column and adds no X marks.
+- [ ] Shaded squares accept initials and X marks, and one drag can X a whole row.
+- [ ] Erasing a placed person removes the shading and keeps the player’s X marks.
+- [ ] Two people can share a row with no warning, and placing one person twice moves them.
+- [ ] Nothing in the app shows or stores a solution.
+- [ ] Opening a gap in a wall merges two rooms; closing it restores two rooms. Painting a room draws its walls.
+- [ ] A chair accepts a person and a table doesn’t, until its occupancy is changed.
+- [ ] An L-shaped object, a cut-away corner and an empty row can all be built and played.
+- [ ] A two-grid case works with both shading settings.
+- [ ] Every builder tool works by touch on an iPhone and by mouse on a computer.
+- [ ] Marks made offline survive a restart and sync later.
+- [ ] A page’s occupancy legend overrides the palette defaults.
+- [ ] Reaching the Gemini limit keeps the draft and causes no charge.
+- [ ] Text in a photo that looks like code or an instruction appears only as plain text.
+- [ ] The Gemini key doesn’t appear in the browser, repo or logs.
+- [ ] Someone not on the Access list can’t open the site, a preview address or any server route.
+
+### Import test pages
+
+Start with the [free official printables](https://murdoku.com/print): twelve classic cases from 6×6 to 16×16, in color and black and white. The [book page](https://murdoku.com/book) also shows sample grids from all three volumes. Clean PDFs don’t test glare, shadows or perspective, so also print a few and photograph them with a phone. Try real book pages when a book is available.
+
+Report accuracy separately for grid size, walls, objects, occupancy, room names and clue text. Keep test pages out of the repo and the deployed app.
+
+## Decisions
+
+| Topic | Decision |
+| --- | --- |
+| Hosting | Cloudflare Pages, with no tunnel to the PC |
+| Photo reading | In the app, with the owner’s free Google AI Studio key |
+| Row and column after placing | Light shading; the player adds every X |
+| Eliminated people | Stay visible, struck through |
+| Checking | None; no rule warnings and no answers stored |
+| Hints | Left out |
+| Devices | Phone and computer equally, for playing and building |
+| Solvers | One |
+| Books | Volumes 1, 2 and 3 |
+
+## Known unknowns
+
+Neither of these blocks the build.
+
+- The official site doesn’t say how rows and columns work in Volume 3 multi-grid cases. The builder setting covers both possibilities.
+- Real book pages haven’t been tested with photo import. Printed and photographed official printables stand in for them.
+
+## Sources
+
+- [Murdoku official site](https://murdoku.com/) and live game
+- [How-To Geek on the web game](https://www.howtogeek.com/bring-sudoku-style-murder-mysteries-to-your-phone-or-desktop-with-murdoku/)
+- [Lie of Sight’s review](https://lieofsight.com/friends/murdoku)
+- [Murdoku Playground rules](https://murdoku-playground.online/how-to-play) and [features](https://murdoku-playground.online/about)
+- [Murdoku Online rules](https://murdokuonline.org/how-to-play/)
+- [MurdX rules](https://murdx.com/murdoku)
+- [njs08008/Murdoku on GitHub](https://github.com/njs08008/Murdoku), a similar self-hosted project; no license was found on its page, so use it for ideas only
+
+* [Gemini API pricing](https://aistudio.google.com/docs/pricing)
+* [Cloudflare Pages and Workers comparison](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/)
+* [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
+
+## Approved decisions
+
+- **2026-12-23: public GitHub repo.** The app and its data stay private behind Cloudflare Access; the source code is public, following the usual convention. This copy of the spec therefore says “the custom domain” and leaves out personal names.

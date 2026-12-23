@@ -1,0 +1,50 @@
+@import 'tailwindcss';
+
+/* All UI colors flow through these variables. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4efe4;
+  --surface: #fffdf8;
+  --text: #2b2733;
+  --text-muted: #625c6c;
+  --border: #d8cfbd;
+  --grid: #e3dac8;
+  --ok: #2f6b4f;
+  --problem: #a3341f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1b22;
+    --surface: #27252f;
+    --text: #f1ecdf;
+    --text-muted: #b3acbd;
+    --border: #45414f;
+    --grid: #2a2832;
+    --ok: #8fd0b0;
+    --problem: #f2a08e;
+  }
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media print {
+  .no-print {
+    display: none;
+  }
+}

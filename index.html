@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#f4efe4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1b22" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Murdoku Board" />
+    <!-- Cloudflare Access guards this file, so the browser must send the sign-in cookie. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Murdoku Board</title>
+    <script>
+      // If a CDN cache serves a page in place of an app file, the app stays blank.
+      // Reload that one file once, past the cache.
+      window.addEventListener(
+        'error',
+        function (e) {
+          var el = e.target;
+          if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
+          var url = el.src || el.href || '';
+          if (url.indexOf('/assets/') < 0 || url.indexOf('retry=') >= 0) return;
+          var copy = document.createElement(el.tagName);
+          copy.crossOrigin = '';
+          if (el.tagName === 'SCRIPT') {
+            copy.type = 'module';
+            copy.src = url + '?retry=' + Date.now();
+          } else {
+            copy.rel = 'stylesheet';
+            copy.href = url + '?retry=' + Date.now();
+          }
+          document.head.appendChild(copy);
+        },
+        true,
+      );
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
