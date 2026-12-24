@@ -15,6 +15,7 @@ import { useAttempt } from './lib/useAttempt.ts';
 import { useDraft } from './lib/useDraft.ts';
 import type { Question } from './lib/sync.ts';
 import { useSync, type SyncState } from './lib/useSync.ts';
+import { useUpdate } from './lib/useUpdate.ts';
 import { redoTarget, undoTarget } from './model/history.ts';
 import { puzzleTitle } from './model/library.ts';
 import { parseSquare } from './model/geometry.ts';
@@ -72,6 +73,7 @@ export function App() {
     redo,
   } = useDraft(setProblem);
   const loginExpired = useSignedOut();
+  const update = useUpdate();
   const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people'>();
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
@@ -231,6 +233,22 @@ export function App() {
             Your sign-in has expired. Everything is kept on this device until you sign in.{' '}
             <button className="underline" onClick={() => window.location.assign('/api/sign-in')}>
               Sign in again
+            </button>
+          </p>
+        )}
+        {update.updating && <p>Updating… This can take a moment.</p>}
+        {update.ready && !update.updating && (
+          <p>
+            A new version of the app is ready.{' '}
+            <button
+              className="underline"
+              onClick={() =>
+                void Promise.all([library.settle(), marks.settle()]).then(update.use, () =>
+                  setProblem('Your last change isn’t saved yet, so the app wasn’t updated.'),
+                )
+              }
+            >
+              Update now
             </button>
           </p>
         )}

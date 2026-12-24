@@ -24,15 +24,17 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   The approval didn't say which devices were tried.
 - **Phase 4 (sync, offline use, export and restore): in progress.** The owner approved the plan on 2026-12-23.
   4A (full export and restore) is live as `32a77f0`; the owner confirmed the exports on 2026-12-23. 4B (server
-  side of sync) is live as `4f8c2e8`, with migration `0002` applied. 4C (sync in the app) is built; the owner hasn't
-  tried it on two devices yet.
-- `npm test` 186/186.
+  side of sync) is live as `4f8c2e8`, with migration `0002` applied. 4C (sync in the app) is live as `de1ad68`;
+  the owner confirmed it works, and the live database held 3 boards afterwards, but no marks yet. 4D (offline
+  opening, updates, home-screen icon) is built. Phase 4 awaits the owner's sign-off.
+- `npm test` 193/193.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 4 follows the plan in "Phase 4 plan" below. 4A to 4C are built; next is 4D, then the restore
-rehearsal and the owner's checks. Read "Phase 4C record" first.
+Phase 4 follows the plan in "Phase 4 plan" below. All four steps are built and a restore was
+rehearsed. Left: the owner's checks and sign-off, and
+a look at processing time once real marks have synced. Then Phase 5.
 
 **What the current code assumes:**
 
@@ -85,7 +87,7 @@ making and deleting a temporary database for the restore rehearsal.
     other: ask. Custom objects: the last to sync wins.
   - First sync: the same id with the same content links up silently. Use `sameData` in `library.ts`.
   - Open tabs tell each other about saves.
-- **4D:** a hand-written service worker, a PNG home-screen icon, and an "Update ready" button. The app opens from
+- **4D, built:** a hand-written service worker, a PNG home-screen icon, and an "Update ready" button. The app opens from
   the device even when the sign-in has expired, and never reloads by itself.
 - **Checks:** real migrations in tests with two simulated devices; a point-in-time restore rehearsed on a temporary
   database; the owner tries both directions, airplane mode, a conflict, and the home-screen icon and sign-in.
@@ -98,9 +100,6 @@ making and deleting a temporary database for the restore rehearsal.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
   inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
   same history. (Done in 4B and 4C.)
-- **Installable app:** the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need
-  to be reachable without sign-in.
-
 ## Layout
 
 - `src/model/`: the data model and board logic, with no DOM or React. `geometry.ts` (square and edge
@@ -126,6 +125,8 @@ making and deleting a temporary database for the restore rehearsal.
   `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app).
 - `server/`: code shared by Functions. `access.ts` verifies the Access token, `records.ts` holds the sync rules and
   SQL, `http.ts` the answers, `wire.ts` how records travel (also for the browser).
+- `pwa/`: `service-worker.js` (keeps the app's files on the device), `plugin.ts` (fills it in at build time and puts the
+  home-screen icon in the page). `src/lib/useUpdate.ts` registers it. `scripts/make-icons.mjs` draws the PNG icons.
 - `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
 - `tests/`: Vitest. `public/`: icon, manifest, `_headers`.
 - `wrangler.jsonc`: D1 commands only. It has no `pages_build_output_dir` on purpose, so the bindings
@@ -153,6 +154,8 @@ making and deleting a temporary database for the restore rehearsal.
   or attempt on screen is saved with the `View` it was loaded with; a `StaleError` means storage has a newer one, so
   load that. Never save around this, or a synced change can be overwritten.
 - Sync never overwrites something that is waiting here. What changed on both sides becomes a question.
+- The service worker must never answer `/api/` or `/cdn-cgi/` (signing in happens there), never keep a redirected
+  answer, and never take over without the player's tap.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
 - Requests that change something need the header `X-Requested-With: XMLHttpRequest`, or the middleware refuses them.
@@ -214,6 +217,25 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Phase 4D record (2026-12-23)
+
+- **Opening:** the page and its files come from the device, so the app opens offline and with an expired sign-in.
+  Every file of a build is kept together; if one can't be fetched, the version in use stays.
+- **Updates:** looked for on opening, on returning and every hour. "Update now" saves, switches and reloads that tab;
+  other tabs stay as they are and show the notice. Every commit counts as a new version, because the footer changes.
+- **A version that can't start** is replaced by the next one from a script in `index.html`, after 8 seconds of blank page.
+- **Icon:** a PNG inside the page as a data address, because a phone may fetch it without the sign-in cookie.
+- **Home-screen app on iPhone** has storage of its own, apart from Safari: it starts empty and fills by syncing.
+- **Checks in Edge 159 (headless, new profile):** first visit, opening offline, marking offline and reopening, expired
+  sign-in and back, an update with a second tab open, a broken version replaced. The built-in browser of the Claude app
+  can't fetch service workers, so use Edge for this. While Edge was installing extensions, a switch took over 20 seconds.
+- **Restore rehearsal** on a temporary database with the live tables, now deleted: a board deleted and another changed,
+  then back to the bookmark from before; both boards and their steps returned. Steps: read the bookmark for the moment
+  (`wrangler d1 time-travel info murdoku --timestamp=<time>`), restore to it, then set a new epoch (see 4B). Asking by time
+  failed on the database that was a minute old, and worked for the live one (only the lookup; it was not restored).
+- **Not checked:** the home-screen icon and signing in from it on a real iPhone, and processing time with long real histories. With the
+  first 3 real boards, live requests had no errors.
 
 ### Phase 4C record (2026-12-23)
 

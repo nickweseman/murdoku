@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { offline } from './pwa/plugin.ts';
 
 function getBuildSha(): string {
   const cfSha = process.env.CF_PAGES_COMMIT_SHA?.trim();
@@ -17,7 +18,7 @@ function getBuildSha(): string {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), offline()],
   define: { __BUILD_SHA__: JSON.stringify(getBuildSha()) },
   server: { proxy: { '/api': 'http://localhost:8788' } },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },

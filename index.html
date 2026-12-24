@@ -35,6 +35,26 @@
         },
         true,
       );
+      // The app opens from the device. If that version can't start, its own update button is missing
+      // too, so take a newer one here.
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        if ((root && root.firstChild) || !navigator.serviceWorker) return;
+        navigator.serviceWorker.getRegistration().then(function (found) {
+          if (!found) return;
+          navigator.serviceWorker.addEventListener('controllerchange', function () {
+            location.reload();
+          });
+          var use = function () {
+            if (found.waiting) found.waiting.postMessage('use-now');
+          };
+          use();
+          found.addEventListener('updatefound', function () {
+            found.installing.addEventListener('statechange', use);
+          });
+          found.update().catch(function () {});
+        });
+      }, 8000);
     </script>
   </head>
   <body>
