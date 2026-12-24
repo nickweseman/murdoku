@@ -36,7 +36,8 @@ export interface SyncApi {
     have?: { steps: number; generation: string | null },
   ): Promise<{ info: PullInfo; body: RecordBody } | undefined>;
   push(kind: Kind, id: string, info: PushInfo, body: RecordBody): Promise<PushResult>;
-  remove(kind: Kind, id: string, pushId: string, base: number): Promise<PushResult>;
+  /** With `since`, only if no marks were added to the board after that change. */
+  remove(kind: Kind, id: string, pushId: string, base: number, since?: number): Promise<PushResult>;
   putPicture(id: string, data: string, kind: PictureKind): Promise<void>;
   /** As a data URL. Undefined when it doesn't exist. */
   getPicture(id: string): Promise<string | undefined>;
@@ -93,12 +94,21 @@ export function createApi(fetcher: typeof fetch = (...args) => fetch(...args)): 
     },
     push: async (kind, id, info, body) =>
       json(await call(`records/${kind}/${id}`, { method: 'PUT', body: encodeRecord(info, body) })),
-    remove: async (kind, id, pushId, base) =>
-      json(await call(`records/${kind}/${id}?push=${pushId}&base=${base}`, { method: 'DELETE' })),
+    async remove(kind, id, pushId, base, since) {
+      const query = `push=${pushId}&base=${base}${since === undefined ? '' : `&since=${since}`}`;
+      return json(await call(`records/${kind}/${id}?${query}`, { method: 'DELETE' }));
+    },
     async putPicture(id, data, kind) {
       const [, type, base64] = /^data:([^;]+);base64,(.*)$/s.exec(data) ?? [];
       if (!type || !base64) throw new SyncError('refused');
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+      let binary: string;
+      try {
+        binary = atob(base64);
+      } catch {
+        // Damaged, so it will never work. The others mustn't wait for it.
+        throw new SyncError('refused');
+      }
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
       await json(
         await call(`pictures/${id}?kind=${kind}`, {
           method: 'PUT',

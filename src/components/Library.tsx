@@ -16,11 +16,11 @@ import {
   type Shelf,
   type SortBy,
 } from '../model/library.ts';
-import { usedAssets, type Assets } from '../model/assets.ts';
+import { backupAssets, textsIn, usedAssets, type Assets } from '../model/assets.ts';
 import { loadAssets, loadEverything, loadPages, type Progress } from '../lib/draftStore.ts';
 import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
-import { pagesOf } from '../model/tracing.ts';
+import { isPageId, pagesOf } from '../model/tracing.ts';
 import type { BoardState } from '../model/attempt.ts';
 import { markOpened, wasOpened } from '../lib/envelopes.ts';
 import { useSettings } from '../lib/settings.ts';
@@ -187,7 +187,7 @@ export function Library(props: {
     setMessage(result === 'done' ? file.message : undefined);
   };
 
-  const withPages = async (assets: Assets, ids?: string[]): Promise<Assets> => ({
+  const withPages = async (assets: Assets, ids: string[]): Promise<Assets> => ({
     ...assets,
     pictures: { ...assets.pictures, ...(await loadPages(ids)) },
   });
@@ -213,9 +213,11 @@ export function Library(props: {
 
   const exportEverything = async () => {
     const { drafts, attempts, damaged: left } = await readEverything();
+    const texts = textsIn(drafts);
+    const assets = backupAssets(texts, await loadAssets());
     await handOver({
       name: exportFileName([]),
-      text: backupText(drafts, attempts, await withPages(await loadAssets())),
+      text: backupText(drafts, attempts, await withPages(assets, [...texts].filter(isPageId))),
       message:
         `Exported ${count(drafts.length)} and ${count(attempts.length, 'set')} of marks.` +
         (left > 0 ? ` ${left} couldn’t be read and aren’t in the file.` : ''),

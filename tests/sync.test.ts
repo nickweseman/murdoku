@@ -54,8 +54,8 @@ function testServer() {
         if (!answer) throw new SyncError('refused');
         return answer;
       }),
-    remove: (kind, id, pushId, base) =>
-      request(`remove ${kind}`, () => deleteRecord(db, kind, id, { pushId, base })),
+    remove: (kind, id, pushId, base, since) =>
+      request(`remove ${kind}`, () => deleteRecord(db, kind, id, { pushId, base, since })),
     putPicture: (id, data) => request('put-picture', async () => void pictures.set(id, data)),
     getPicture: (id) => request('get-picture', async () => pictures.get(id)),
   };
@@ -77,6 +77,7 @@ async function testDevice(build = 'one', storage = new IDBFactory()) {
   vi.doMock('../src/lib/syncApi.ts', () => errors);
   const store = await import('../src/lib/draftStore.ts');
   const { createSync } = await import('../src/lib/sync.ts');
+  const sides = await import('../src/lib/syncStore.ts');
   const sync = createSync(server.api, build);
   const here = <T>(work: () => Promise<T>) => {
     globalThis.indexedDB = storage;
@@ -85,6 +86,7 @@ async function testDevice(build = 'one', storage = new IDBFactory()) {
   return {
     storage,
     store,
+    sides,
     save: (...drafts: Draft[]) => here(() => store.saveBoards(drafts)),
     mark: (...attempts: Attempt[]) => here(() => store.saveAttempts(attempts)),
     remove: (id: string) => here(() => store.deleteBoard(id)),
@@ -482,6 +484,69 @@ describe('deleting', () => {
     );
   });
 
+  it.each(['mine', 'theirs'] as const)(
+    'asks about marks that arrive between looking and deleting: %s',
+    async (choice) => {
+      const { attempt, id } = await shared();
+      await b.remove(id);
+      const remove = server.api.remove;
+      server.api.remove = async (...args) => {
+        server.api.remove = remove;
+        await a.mark(cross(attempt, '4,4'));
+        await a.run();
+        return remove(...args);
+      };
+      await b.run();
+      expect(b.questions()).toMatchObject([{ type: 'deleted-here', key: `puzzle:${id}` }]);
+      expect((await a.attempts(id))[0]!.board.marks.g).toHaveProperty('4,4');
+      await b.answer(b.questions()[0]!, choice);
+      await b.run();
+      await a.run();
+      await sameEverywhere();
+      expect((await a.everything()).drafts).toHaveLength(choice === 'mine' ? 0 : 1);
+    },
+  );
+
+  it('asks when there are marks on it that can’t be read here', async () => {
+    const { attempt, id } = await shared();
+    await b.remove(id);
+    await a.mark(cross(attempt, '4,4'));
+    await a.run();
+    server.db.raw.exec(`UPDATE attempts SET doc = json_set(doc, '$.future', 1)`);
+    await b.run();
+    expect(b.questions()).toMatchObject([{ type: 'deleted-here', key: `puzzle:${id}` }]);
+    expect(server.db.raw.prepare('SELECT COUNT(*) AS n FROM attempts').get()!.n).toBe(1);
+  });
+
+  it('doesn’t bring back a board deleted while it was about to be sent', async () => {
+    const draft = createDraft();
+    const { id } = draft.puzzle;
+    const upload = { id: 'up', mark: 'm', steps: 0, lastStep: null, reset: false };
+    await a.save(draft);
+    expect(await a.here(() => a.sides.noteUpload('puzzle', id, upload))).toBe(true);
+    expect((await a.here(() => a.sides.entryOf(`puzzle:${id}`)))?.pushes).toEqual([upload]);
+    // One that may have arrived is deleted on the server too, so its note stays.
+    await a.remove(id);
+    expect(await a.here(() => a.sides.noteUpload('puzzle', id, upload))).toBe(false);
+    expect((await a.here(() => a.sides.entryOf(`puzzle:${id}`)))?.deleted).toBe(true);
+    const other = createDraft();
+    await a.save(other);
+    await a.remove(other.puzzle.id);
+    expect(await a.here(() => a.sides.noteUpload('puzzle', other.puzzle.id, upload))).toBe(false);
+    expect(await a.here(() => a.sides.entryOf(`puzzle:${other.puzzle.id}`))).toBeUndefined();
+  });
+
+  it('leaves no notes about a board that was never sent', async () => {
+    const draft = createDraft();
+    await a.save(draft);
+    await a.mark(cross(createAttempt(draft.puzzle), '1,1'));
+    await a.remove(draft.puzzle.id);
+    const notes = await a.here(() =>
+      a.store.inTransaction('readonly', (store) => a.store.done(store('sync').getAllKeys())),
+    );
+    expect(notes).toEqual([]);
+  });
+
   it('doesn’t object to a board restored from a file', async () => {
     const { draft, attempt, id } = await shared();
     await a.remove(id);
@@ -588,6 +653,36 @@ describe('marks on a board that was deleted', () => {
   });
 });
 
+describe('a board that is gone', () => {
+  it('doesn’t take its first marks', async () => {
+    const { draft, id } = await shared();
+    await a.remove(id);
+    await a.run();
+    await b.run();
+    const first = cross(createAttempt(draft.puzzle), '2,2');
+    await expect(b.here(() => b.store.saveAttempts([first], { mark: '' }))).rejects.toThrow(
+      b.store.GoneError,
+    );
+    expect((await b.everything()).attempts).toEqual([]);
+  });
+
+  it('isn’t brought back by a copy from before syncing', async () => {
+    const draft = createDraft();
+    await a.save(draft);
+    await a.here(() =>
+      a.store.inTransaction('readwrite', async (store) => void store('sync').clear()),
+    );
+    const onScreen = (await a.board(draft.puzzle.id))!;
+    const view = a.store.viewOf(onScreen);
+    await a.remove(draft.puzzle.id);
+    const late = titled(onScreen, 'Late');
+    await expect(a.here(() => a.store.saveBoards([late], undefined, view))).rejects.toThrow(
+      a.store.GoneError,
+    );
+    expect((await a.everything()).drafts).toEqual([]);
+  });
+});
+
 describe('copies that are out of date', () => {
   it('can’t be saved over a newer version', async () => {
     const { draft, id } = await shared();
@@ -671,6 +766,20 @@ describe('unusual moments', () => {
     const later = await testDevice('one', b.storage);
     expect(await later.run()).toEqual({ changed: [`puzzle:${id}`], failed: [] });
     expect((await later.run()).failed).toEqual([]);
+  });
+
+  it('goes on mentioning a new record it can’t read, and takes it once it can', async () => {
+    const draft = createDraft();
+    const key = `puzzle:${draft.puzzle.id}`;
+    await a.save(draft);
+    await a.run();
+    server.db.raw.exec(`UPDATE puzzles SET doc = json_set(doc, '$.solution', 'x')`);
+    expect((await b.run()).failed).toEqual([key]);
+    const reopened = await testDevice('one', b.storage);
+    expect((await reopened.run()).failed).toEqual([key]);
+    server.db.raw.exec(`UPDATE puzzles SET doc = json_remove(doc, '$.solution')`);
+    const later = await testDevice('one', b.storage);
+    expect(await later.run()).toEqual({ changed: [key], failed: [] });
   });
 
   it('keeps an own object as it is when its picture is missing on the server', async () => {

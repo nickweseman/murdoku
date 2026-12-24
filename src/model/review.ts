@@ -1,3 +1,4 @@
+import { isEdgeInGrid } from './geometry.ts';
 import type { Grid, Puzzle, ReviewItem } from './puzzle.ts';
 
 /** Looking over a board that was read from a page. Playing waits until the player accepts it. */
@@ -10,6 +11,12 @@ const gridOf = (puzzle: Puzzle, item: ReviewItem) =>
 /** What an item is about, to notice that the player changed or removed it. */
 function subject(puzzle: Puzzle, item: ReviewItem): unknown {
   if (item.kind === 'person') return puzzle.people.find((person) => person.id === item.targetId);
+  if (item.kind === 'case') {
+    // There are two of these, told apart by their words: unreadable clues, and no victim.
+    return item.why.includes('[?]')
+      ? [...puzzle.generalClues, ...puzzle.specialRules].some((line) => line.includes('[?]'))
+      : puzzle.people.some((person) => person.isVictim);
+  }
   const grid = gridOf(puzzle, item);
   if (!grid) return undefined;
   switch (item.kind) {
@@ -40,8 +47,8 @@ const shiftOf = (before: Grid, after: Grid) => ({
 /** After rows were added at the top or columns at the left, places on the board have new numbers. */
 function shiftItem(item: ReviewItem, before: Grid, after: Grid): ReviewItem | undefined {
   const { dr, dc } = shiftOf(before, after);
-  const inside = (row: number, column: number, line = 0) =>
-    row >= 0 && column >= 0 && row < after.rows + line && column < after.columns + line;
+  const inside = (row: number, column: number) =>
+    row >= 0 && column >= 0 && row < after.rows && column < after.columns;
   const squares = item.squares?.flatMap((square) => {
     const [r, c] = square.split(',').map(Number) as [number, number];
     return inside(r + dr, c + dc) ? [`${r + dr},${c + dc}`] : [];
@@ -49,7 +56,8 @@ function shiftItem(item: ReviewItem, before: Grid, after: Grid): ReviewItem | un
   const edges = item.edges?.flatMap((edge) => {
     const [axis, r, c] = edge.split(':');
     const [row, column] = [Number(r) + dr, Number(c) + dc];
-    return inside(row, column, 1) ? [`${axis}:${row}:${column}`] : [];
+    const moved = `${axis}:${row}:${column}`;
+    return row >= 0 && column >= 0 && isEdgeInGrid(moved, after) ? [moved] : [];
   });
   if (squares?.length === 0 || edges?.length === 0) return undefined;
   return { ...item, ...(squares && { squares }), ...(edges && { edges }) };

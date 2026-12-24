@@ -163,6 +163,26 @@ export const updateEntry = (key: string, change: (entry: SyncEntry) => SyncEntry
     store('sync').put(change((await readEntry(store, key)) ?? NEW_ENTRY), key);
   });
 
+/**
+ * Remembers an upload before it is sent, in case its answer gets lost. False when the record was
+ * deleted in the meantime: a deleted board that was never sent must not get a note again.
+ */
+export const noteUpload = (
+  kind: SyncedKind,
+  id: string,
+  upload: NonNullable<SyncEntry['pushes']>[number],
+) =>
+  inTransaction('readwrite', async (store) => {
+    const key = keyOf(kind, id);
+    const entry = (await readEntry(store, key)) ?? NEW_ENTRY;
+    if (entry.deleted || !(await exists(store, kind, id))) return false;
+    const pushes = entry.pushes ?? [];
+    if (!pushes.some((push) => push.id === upload.id)) {
+      store('sync').put({ ...entry, pushes: [...pushes.slice(-4), upload] }, key);
+    }
+    return true;
+  });
+
 /** What the server has now, after it took a change or sent a record. */
 export type ServerState = Pick<SyncEntry, 'revision' | 'steps' | 'lastStep' | 'generation'>;
 

@@ -20,6 +20,7 @@ import {
   rowTarget,
   setMargin,
   shadedSquares,
+  shownMarks,
   squaresBetween,
   startAction,
   strikeElsewhere,
@@ -52,6 +53,19 @@ import { addPeople, parsePeople } from '../src/model/people.ts';
 
 let ids = 0;
 const context = () => ({ newId: () => `r${ids++}`, remembered: [] });
+
+describe('marks on a still or open board', () => {
+  it('shows only the X on an object, and only while that is allowed', () => {
+    const grid = addObject(createGrid(6, 6), 'lamp', ['1,1'], 'lamp');
+    const marks = { owners: { ann: 'possible' as const }, x: true, symbols: ['star' as const] };
+    const board = { marks: { [grid.id]: { '1,1': marks, '2,2': marks } } };
+    expect(shownMarks(board, grid, false)).toEqual([{ square: '2,2', marks }]);
+    expect(shownMarks(board, grid, true)).toEqual([
+      { square: '2,2', marks },
+      { square: '1,1', marks: { ...marks, symbols: [] } },
+    ]);
+  });
+});
 
 /** A 6 by 6 board: a Bedroom top left with a chair and a table, a Bathroom top right. */
 function setup(): { puzzle: Puzzle; grid: Grid; andy: string; irene: string } {

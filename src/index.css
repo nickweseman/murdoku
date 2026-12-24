@@ -19,7 +19,7 @@
   color-scheme: light;
 }
 /* The same colors twice: for the device's choice, and for the app's own. */
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #1c1b22;
     --surface: #27252f;
@@ -33,18 +33,20 @@
     --accent-soft: #2d4058;
   }
 }
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #1c1b22;
-  --surface: #27252f;
-  --text: #f1ecdf;
-  --text-muted: #b3acbd;
-  --border: #45414f;
-  --grid: #2a2832;
-  --ok: #8fd0b0;
-  --problem: #f2a08e;
-  --accent: #8fc0f0;
-  --accent-soft: #2d4058;
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #1c1b22;
+    --surface: #27252f;
+    --text: #f1ecdf;
+    --text-muted: #b3acbd;
+    --border: #45414f;
+    --grid: #2a2832;
+    --ok: #8fd0b0;
+    --problem: #f2a08e;
+    --accent: #8fc0f0;
+    --accent-soft: #2d4058;
+  }
 }
 :root[data-animations='off'] * {
   animation: none !important;
@@ -1137,14 +1139,25 @@ button {
   display: none;
 }
 @media print {
-  .no-print {
+  /* The dark colors are only for screens, so everything is light here. */
+  :root {
+    color-scheme: light;
+    forced-color-adjust: none;
+  }
+  .no-print,
+  .notices,
+  .owner-strip {
     display: none;
   }
-  body:has(> .print-page) {
+  body {
     height: auto;
     overflow: visible;
     background: #fff;
     color: #000;
+  }
+  .app {
+    height: auto;
+    min-height: 100vh;
   }
   body:has(> .print-page) > :not(.print-page) {
     display: none !important;
@@ -1157,7 +1170,9 @@ button {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
-  .print-page.plain {
+  /* Each by itself: a filter on the whole page would turn all of it into one picture. */
+  .print-page.plain svg,
+  .print-page.plain .initial {
     filter: grayscale(1);
   }
   .print-page h1 {

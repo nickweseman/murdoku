@@ -27,17 +27,16 @@ Phase 8 (several grids, "Change 2" in `SPEC.md`) is being built; its plan was ap
 - The approval of 6B, 6C and 7 didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. Not signed off yet.
-- Phase 8 is built, not signed off and not pushed: `npm test` 311/311. 8A is the screens, names and shading; 8B is lining up, printed
+- Phase 8 is built, not signed off: `npm test` 343/343. 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print. Looked at in the built-in browser with made-up cases of 2, 3 and 6 grids. Not tried: a real
   Volume 3 page, a real phone, a real printer.
-- Eight fixes from the owner’s audit list of 2026-12-24 came with it (numbers 4, 5, 9, 16, 19, 20, 25, 33). The other 32 are on the branch
-  `claude/audit-bugfixes-db80aa`, not merged. It starts from `61cd98f`, so expect small conflicts in `pageReading.ts`, `PrintSheet.tsx`,
-  `readPage.ts` and `index.css`.
+- The 40 fixes from the owner’s second audit list (2026-12-24) are in, and wait for the owner's look: eight came with Phase 8 (numbers 4,
+  5, 9, 16, 19, 20, 25, 33), the rest are in "Second bug fix record" in `docs/HISTORY.md`.
 - The live build is the last commit on `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
-Next is the owner's sign-off of Phase 8 and merging the audit fixes. Other new work starts with a plan in `SPEC.md` and the owner's approval. Small open ends, none urgent:
+Next is the owner's sign-off of Phase 8 and the audit fixes. Other new work starts with a plan in `SPEC.md` and the owner's approval. Small open ends, none urgent:
 
 - **Compare the larger Gemini models** (`gemini-4-hydrogen`, `gemini-3.8-flash`) with `gemini-3.5-flash-lite`, the default. Two or three
   requests each, once the free limit has reset. Use `ask2.mjs` and `score.mjs` in `test-pages/tools`.
@@ -70,7 +69,9 @@ Next is the owner's sign-off of Phase 8 and merging the audit fixes. Other new w
 - A room's name takes a tap only while nobody is chosen or a rule is being written; otherwise the tap goes
   to the square under it.
 - Custom objects and portrait pictures live outside the puzzle (`assets.ts`) and are looked up by id. Export
-  files carry the ones their boards use.
+  files carry the ones their boards use. The full export carries every own object, and the pictures that boards or their undo
+  steps mention.
+- Printing with the browser's own command prints the same page as Print, through `PrintAnyway`. The dark colors are only for screens.
 - Objects may overlap and cross walls. Nothing warns about it.
 - **Reading a page:** `readPage.ts` makes pictures and asks, `pageReading.ts` decides what an answer may change, `assemble.ts` draws it,
   `review.ts` holds the open questions (`Puzzle.review`, synced). Walls come from measuring (`walls.ts`); Gemini's rooms only give names
@@ -166,6 +167,8 @@ Next is the owner's sign-off of Phase 8 and merging the audit fixes. Other new w
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
 - Requests that change something need the header `X-Requested-With: XMLHttpRequest`, or the middleware refuses them.
+- Deleting a board sends `since`, how far the device has looked, and the server refuses while newer marks exist. Only an
+  answered question leaves it out.
 - A synced change is accepted only on the revision it was made from. Keep every statement of a change in one
   `db.batch`, each checking `push_id`.
 - Every `/api` route sits behind `functions/api/_middleware.ts`. Missing Access settings keep the API

@@ -264,15 +264,23 @@ export async function askAll(
         await settle(ask, { problem: 'no-page' });
         continue;
       }
-      for (;;) {
+      let hasRested = false;
+      while (!stop.aborted && !over) {
         const recent = sent.filter((at) => Date.now() - at < 62_000);
-        if (recent.length < limit || stop.aborted) break;
+        if (recent.length < limit) break;
+        hasRested = true;
         resting++;
         tell();
         await new Promise((next) => setTimeout(next, 1000));
         resting--;
       }
       if (stop.aborted) return;
+      if (hasRested) tell();
+      // Another question found out in the meantime, and asking anyway would count toward the limit.
+      if (over) {
+        await settle(ask, { problem: over });
+        continue;
+      }
       sent.push(Date.now());
       const result = await send(body, stop);
       if (stop.aborted) return;

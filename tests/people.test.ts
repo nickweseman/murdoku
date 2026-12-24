@@ -48,6 +48,14 @@ describe('people', () => {
       { name: 'Al', clue: 'He sat on a chair', isVictim: false },
     ]);
     expect(parsePeople('\n \n')).toEqual([]);
+    expect(parsePeople('Al:\nHe sat\non a chair.\nBo (victim):\n\nShe was alone.\nCy\nDi')).toEqual(
+      [
+        { name: 'Al', clue: 'He sat on a chair.', isVictim: false },
+        { name: 'Bo', clue: 'She was alone.', isVictim: true },
+        { name: 'Cy', clue: '', isVictim: false },
+        { name: 'Di', clue: '', isVictim: false },
+      ],
+    );
   });
 
   it('gives everybody a different initial and color, and a valid record', () => {

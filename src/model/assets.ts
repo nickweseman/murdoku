@@ -41,6 +41,24 @@ export function usedAssets(puzzles: Puzzle[], { customObjects, pictures }: Asset
   };
 }
 
+/** Every text in some boards and their undo steps, which holds the ids of all pictures they need. */
+export function textsIn(value: unknown, found = new Set<string>()): Set<string> {
+  if (typeof value === 'string') found.add(value);
+  else if (typeof value === 'object' && value !== null) {
+    for (const part of Object.values(value)) textsIn(part, found);
+  }
+  return found;
+}
+
+/**
+ * For a file with everything: all of the player's own objects, used or not, but no pictures that only
+ * deleted boards had. `texts` are those in the boards with their undo steps.
+ */
+export const backupAssets = (texts: Set<string>, { customObjects, pictures }: Assets): Assets => ({
+  customObjects,
+  pictures: Object.fromEntries(Object.entries(pictures).filter(([id]) => texts.has(id))),
+});
+
 /** Takes the readable assets out of a file and leaves the rest. */
 export function readAssets(customObjects: unknown, pictures: unknown): Assets {
   const objects = (Array.isArray(customObjects) ? customObjects : []).flatMap((item) => {

@@ -65,10 +65,12 @@ export function createPerson(
 
 /**
  * Reads lines such as "Andy: He was in the Pigsty". A line without a name in front carries on the clue
- * above it, because clues copied from a page are often broken over lines. "(victim)" marks the victim.
+ * above it, because clues copied from a page are often broken over lines. After "Andy:" with nothing
+ * behind it, the next line is the clue. "(victim)" marks the victim.
  */
 export function parsePeople(text: string): { name: string; clue: string; isVictim: boolean }[] {
   const people: { name: string; clue: string; isVictim: boolean }[] = [];
+  let isOpen = false;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim().replace(/^(?:[•*·–-]|\d+[.)])\s+/, '');
     if (!line) continue;
@@ -81,10 +83,11 @@ export function parsePeople(text: string): { name: string; clue: string; isVicti
       /[.!?…]["”’)]*$/.test(last?.clue ?? '') &&
       !/[.!?]$/.test(line) &&
       line.split(/\s+/).length <= 3;
-    if (!named && last?.clue && !nameOnly) {
-      last.clue += ` ${line}`;
+    if (!named && last && (last.clue ? !nameOnly : isOpen)) {
+      last.clue = last.clue ? `${last.clue} ${line}` : line;
       continue;
     }
+    isOpen = Boolean(named);
     const front = named ? match[1]! : line;
     const name = front.replace(/\s*\(victim\)\s*/i, ' ').trim();
     if (name) people.push({ name, clue: named ? match[2]! : '', isVictim: name !== front.trim() });

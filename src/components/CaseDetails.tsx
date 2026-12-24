@@ -284,18 +284,26 @@ function LineList(props: {
         </div>
       ))}
       {adding ? (
-        <TextField
-          label={props.add}
-          hideLabel
-          placeholder={props.add}
-          value=""
-          max={2000}
-          lines={2}
-          onSave={(value) => {
-            onChange([...lines, value]);
-            setAdding(false);
+        <div
+          onBlur={(event) => {
+            // Still the active one when only the window was left, to copy a clue for example.
+            if (event.target !== document.activeElement) setAdding(false);
           }}
-        />
+        >
+          <TextField
+            label={props.add}
+            hideLabel
+            autoFocus
+            placeholder={props.add}
+            value=""
+            max={2000}
+            lines={2}
+            onSave={(value) => {
+              onChange([...lines, value]);
+              setAdding(false);
+            }}
+          />
+        </div>
       ) : (
         <button className="button self-start px-3" onClick={() => setAdding(true)}>
           <Icon name="plus" size={18} /> {props.add}

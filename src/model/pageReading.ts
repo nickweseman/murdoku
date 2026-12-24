@@ -9,16 +9,20 @@ import {
   type NewObject,
 } from './assemble.ts';
 import type { CustomObject } from './customObjects.ts';
+import { isEdgeInGrid, parseSquare, squareKey } from './geometry.ts';
 import type { Grid, GridPhoto, Puzzle, ReviewItem } from './puzzle.ts';
 import {
   boardParts,
   readObjects,
   readRooms,
   readText,
+  type ObjectsReading,
+  type Part,
   type PortraitSpot,
   type ReadingProblem,
+  type RoomsReading,
 } from './reading.ts';
-import { isUndrawn } from './tracing.ts';
+import { isUndrawn, photoPlace } from './tracing.ts';
 
 /** Reading the pages of one board: which questions there are, and using the answers as they come in. */
 
@@ -121,6 +125,48 @@ export interface Assembled {
   used: string[];
 }
 
+/**
+ * Answers count squares on the photo. Once a grid is drawn, rows and columns can have been added or
+ * taken away in front, so this moves an answer to where its squares are now.
+ */
+function placeOnGrid(grid: Grid) {
+  const { x, y } = photoPlace(grid);
+  const move = (by: 1 | -1) => (square: string) => {
+    const { row, column } = parseSquare(square);
+    return squareKey(row + by * y, column + by * x) as string;
+  };
+  const here = move(1);
+  const byKey = <T>(items: Readonly<Record<string, T>>) =>
+    Object.fromEntries(Object.entries(items).map(([square, value]) => [here(square), value]));
+  return {
+    rooms: (found: RoomsReading): RoomsReading => ({
+      ...found,
+      roomOf: byKey(found.roomOf),
+      missing: found.missing.map(here),
+      rooms: found.rooms.map((room) => ({
+        ...room,
+        ...(room.label && { label: room.label.map(here) }),
+      })),
+      floors: byKey(found.floors),
+      openings: found.openings.flatMap((opening) => {
+        const [axis, r, c] = opening.edge.split(':');
+        const [row, column] = [Number(r) + y, Number(c) + x];
+        const edge = `${axis}:${row}:${column}`;
+        return row >= 0 && column >= 0 && isEdgeInGrid(edge, grid) ? [{ ...opening, edge }] : [];
+      }),
+    }),
+    objects: (found: ObjectsReading['objects']) =>
+      found.map((object) => ({ ...object, squares: object.squares.map(here) })),
+    part: ({ rows, columns }: Part): Part => ({
+      rows: [rows[0] + y, rows[1] + y],
+      columns: [columns[0] + x, columns[1] + x],
+    }),
+    busy: (busy: Measured['busy']) => byKey(busy),
+    /** Back to the photo, where a picture of it is cut out. */
+    onPhoto: (squares: string[]) => squares.map(move(-1)),
+  };
+}
+
 /** Puts every answer on the board that isn't there yet. The first ones draw a grid afresh. */
 export function putOnBoard(
   puzzle: Puzzle,
@@ -161,27 +207,33 @@ export function putOnBoard(
       used.add(`drawn:${grid.id}`);
       if (rooms) used.add(roomsKey);
     } else if (rooms && !used.has(roomsKey)) {
-      const named = nameRooms(now, rooms);
+      const named = nameRooms(now, placeOnGrid(now).rooms(rooms));
       now = named.grid;
       const unnamed = new Set(now.rooms.filter((room) => !room.name).map((room) => room.id));
       review = [
-        ...review.filter((i) => i.kind !== 'room' || unnamed.has(i.targetId ?? '')),
+        ...review.filter(
+          (i) => i.gridId !== grid.id || i.kind !== 'room' || unnamed.has(i.targetId ?? ''),
+        ),
         ...named.items.filter((i) => !review.some((r) => r.targetId && r.targetId === i.targetId)),
       ];
       used.add(roomsKey);
     }
     if (newText) now = followLegend(now, legend, own);
+    const place = placeOnGrid(now);
+    const busy = place.busy(found.busy);
     boardParts(rows, columns).forEach((part, i) => {
       const key = `objects:${grid.id}:${i}`;
       const answer = job.answers[key];
       const objects = answer && !used.has(key) ? readObjects(answer, part) : undefined;
       if (!objects) return;
-      const added = addFound(now, part, objects.objects, legend, found.busy, [
+      const added = addFound(now, place.part(part), place.objects(objects.objects), legend, busy, [
         ...own,
         ...created.map((c) => c.object),
       ]);
       now = added.grid;
-      created.push(...added.created);
+      created.push(
+        ...added.created.map((made) => ({ ...made, squares: place.onPhoto(made.squares) })),
+      );
       review.push(...added.items);
       used.add(key);
     });

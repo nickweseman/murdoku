@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { findPage } from '../lib/pages.ts';
-import { cropPicture, loadPicture } from '../lib/pictures.ts';
+import { cropPicture, loadPicture, releasePicture } from '../lib/pictures.ts';
 import { usePages } from './PagePanel.tsx';
 
 const FRAME = 220;
@@ -22,6 +22,8 @@ export function PicturePicker(props: {
   const [failed, setFailed] = useState(false);
   const [source, setSource] = useState<keyof typeof MOST_ZOOM>('file');
   const pages = usePages();
+  /** While it is dragged or zoomed. */
+  const [isMoving, setMoving] = useState(false);
   const last = useRef<{ x: number; y: number }>(undefined);
   const width = shape >= 1 ? FRAME : FRAME * shape;
   const height = shape >= 1 ? FRAME / shape : FRAME;
@@ -29,6 +31,14 @@ export function PicturePicker(props: {
   useEffect(() => {
     onChange.current = props.onChange;
   });
+
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => void (isOpen.current = false);
+  }, []);
+  // The frame shows it by its address, so that is given back only when another one comes.
+  useEffect(() => image && (() => releasePicture(image)), [image]);
 
   // Pixels on screen for each pixel of the picture. At zoom 1 the picture just fills the frame.
   const scale = image
@@ -44,19 +54,18 @@ export function PicturePicker(props: {
 
   useEffect(() => {
     if (!image) return;
-    const timer = setTimeout(
-      () =>
-        onChange.current(
-          cropPicture(image, { x, y, width: width / scale, height: height / scale }),
-        ),
-      120,
-    );
+    const cut = () =>
+      onChange.current(cropPicture(image, { x, y, width: width / scale, height: height / scale }));
+    // At once when it was let go, because Save can be tapped right after.
+    if (!isMoving) return cut();
+    const timer = setTimeout(cut, 120);
     return () => clearTimeout(timer);
-  }, [image, x, y, width, height, scale]);
+  }, [image, x, y, width, height, scale, isMoving]);
 
   const show = (picture: Promise<HTMLImageElement>, from: typeof source) =>
     picture.then(
       (loaded) => {
+        if (!isOpen.current) return releasePicture(loaded);
         setFailed(false);
         setSource(from);
         setZoom(1);
@@ -80,6 +89,11 @@ export function PicturePicker(props: {
       x: keep(crop.x, crop.width, image.naturalWidth),
       y: keep(crop.y, crop.height, image.naturalHeight),
     });
+  };
+
+  const letGo = () => {
+    last.current = undefined;
+    setMoving(false);
   };
 
   return (
@@ -137,6 +151,7 @@ export function PicturePicker(props: {
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture(event.pointerId);
               last.current = { x: event.clientX, y: event.clientY };
+              setMoving(true);
             }}
             onPointerMove={(event) => {
               const from = last.current;
@@ -151,8 +166,8 @@ export function PicturePicker(props: {
                 y: move(now.y, event.clientY - from.y, spareY),
               }));
             }}
-            onPointerUp={() => (last.current = undefined)}
-            onPointerCancel={() => (last.current = undefined)}
+            onPointerUp={letGo}
+            onPointerCancel={letGo}
           >
             <img
               src={image.src}
@@ -176,6 +191,9 @@ export function PicturePicker(props: {
               // Equal steps on the slider enlarge equally.
               value={Math.log(zoom) / Math.log(MOST_ZOOM[source])}
               onChange={(event) => zoomTo(MOST_ZOOM[source] ** Number(event.target.value))}
+              onPointerDown={() => setMoving(true)}
+              onPointerUp={letGo}
+              onPointerCancel={letGo}
             />
           </label>
         </>

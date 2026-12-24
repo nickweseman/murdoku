@@ -2,7 +2,17 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { createAttempt, emptyBoard, type Attempt } from '../src/model/attempt.ts';
-import { commit, createDraft, currentGrid, undo, type Draft } from '../src/model/draft.ts';
+import { backupAssets, textsIn } from '../src/model/assets.ts';
+import type { CustomObject } from '../src/model/customObjects.ts';
+import {
+  commit,
+  commitPuzzle,
+  createDraft,
+  currentGrid,
+  undo,
+  type Draft,
+} from '../src/model/draft.ts';
+import { addPeople, changePerson, parsePeople } from '../src/model/people.ts';
 import {
   backupText,
   importQuestions,
@@ -68,6 +78,32 @@ describe('page photos', () => {
 });
 
 describe('full export', () => {
+  it('leaves out pictures no board needs, even to undo, and keeps every own object', () => {
+    const start = createDraft();
+    let draft = commitPuzzle(start, addPeople(start.puzzle, parsePeople('Ann: x')));
+    for (const pictureId of ['before', 'face']) {
+      const portrait = { kind: 'picture' as const, pictureId };
+      const { puzzle } = draft;
+      draft = commitPuzzle(draft, changePerson(puzzle, puzzle.people[0]!.id, { portrait }));
+    }
+    const robot: CustomObject = {
+      id: 'robot',
+      name: 'Robot',
+      emoji: '🤖',
+      width: 1,
+      height: 1,
+      canBeOccupied: false,
+      hidden: false,
+      createdAt: '2026-12-24T00:00:00.000Z',
+    };
+    const needed = { ...assets.pictures, before: 'data:y' };
+    const all = { customObjects: [robot], pictures: { ...needed, old: 'data:x' } };
+    expect(backupAssets(textsIn([draft]), all)).toEqual({
+      customObjects: [robot],
+      pictures: needed,
+    });
+  });
+
   it('restores everything onto an empty device', async () => {
     const { draft, attempt } = example();
     const old = { ...createAttempt(draft.puzzle), status: 'abandoned' as const };

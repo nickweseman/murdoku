@@ -52,12 +52,17 @@ function boxSquares(top: number, left: number, width: number, height: number, gr
   return squares;
 }
 
-/** Where a new object lands when its middle is at `center`. Nothing when that is off the board, or it can't fit. */
+/**
+ * Where a new object lands when its middle is at `center`. Nothing when that is off the board or on a
+ * cut-away square, or it can't fit.
+ */
 export function dropSquares(typeId: string, center: Point, grid: Grid): string[] | undefined {
   const { x, y } = center;
   if (x < 0 || y < 0 || x > grid.columns || y > grid.rows) return undefined;
   const { width, height } = objectType(typeId);
-  return boxSquares(Math.round(y - height / 2), Math.round(x - width / 2), width, height, grid);
+  const [top, left] = [Math.round(y - height / 2), Math.round(x - width / 2)];
+  const squares = boxSquares(top, left, width, height, grid);
+  return squares && fits(grid, squares) ? squares : undefined;
 }
 
 const covers = (object: BoardObject, squares: string[]) =>
@@ -254,7 +259,27 @@ export function stretchedSquares(
     )
     .map(({ row, column }) => squareKey(row, column) as string)
     .filter((square) => !missing.has(square));
-  return result.length > 0 ? result : object.squares;
+  const joined = joinedTo(object.squares, result);
+  return joined.length > 0 ? joined : object.squares;
+}
+
+/** Leaves out what a gap in the board cuts off from the squares the object had. */
+function joinedTo(start: string[], squares: string[]): string[] {
+  const all = new Set(squares);
+  const found = new Set(start.filter((square) => all.has(square)));
+  // A set can grow while it is gone through.
+  for (const square of found) {
+    const { row, column } = parseSquare(square);
+    for (const next of [
+      squareKey(row - 1, column),
+      squareKey(row + 1, column),
+      squareKey(row, column - 1),
+      squareKey(row, column + 1),
+    ]) {
+      if (all.has(next)) found.add(next);
+    }
+  }
+  return squares.filter((square) => found.has(square));
 }
 
 export function setObjectSquares(grid: Grid, id: string, squares: string[]): Grid {

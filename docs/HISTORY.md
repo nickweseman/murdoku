@@ -14,6 +14,39 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 6A (2026-12-24):** approved; it had nothing visible.
 - **Phases 6B, 6C and 7 (2026-12-24):** approved together, shortly after build `1d177b3` went live, without saying what was tried.
 
+### Second bug fix record (2026-12-24)
+
+A second audit of Phases 1 to 7 listed 40 items. These are 32 of them; the other 8 (grid names and tabs, pinned clues, clue words,
+rule targets, and parts of the player) were done apart from this.
+
+**What changed for the player**
+
+- *Syncing:* a board isn't deleted while another device has newer marks on it, or marks that can't be read: that is a question
+  now. A new record that can't be read stays in the notice. A board deleted in another tab doesn't come back. One damaged
+  picture no longer holds up the rest.
+- *Reading a page:* questions about the whole case show up (`[?]` in a rule, no victim); an unknown object asks whether it can be
+  occupied; parts that arrive after the board was resized land in the right squares; nothing more is sent after a fatal error.
+- *Building:* nothing can be dropped or moved onto a cut-away square, and stretching stops there; "Guides" also hides the drawing
+  guides; sizes are rows × columns everywhere; an empty new clue closes when it is left; a pasted clue may start on the next line.
+- *Playing:* Shift counts from the moment of pressing; "Labels only" hides paths without labels.
+- *Printing:* always light; black and white keeps water, grass and other floors; line numbers, portraits and X on objects follow
+  the settings; the browser's own Print gives the same page.
+- *Other:* sound comes back after a call and is right at low volume; the sign-in notice goes away once syncing works; a case out
+  of its envelope stays in play mode after a reload.
+
+**Decisions**
+
+- Deleting needed no migration: `attempts.change` was already there. Older versions of the app don't send `since` and work as before.
+- The full export keeps the pictures that undo steps mention, because it restores undo too, and every own object.
+- A crop's picture address is released when it is replaced or closed, not when it loads: the preview is still showing it.
+
+**Checks:** Vitest (32 of the new tests fail on the old code), typecheck, build, format check. In the built-in Chromium: both kinds
+of print through emulated print styles, moving and dropping onto a cut-away square, the guides, the new clue box, Shift,
+"Labels only" and an envelope.
+
+**Not checked:** a real phone, a real printer, sound by ear, the live site, two real devices, reading a page with Gemini, and on
+screen the portrait crop, the hold menu and the sign-in notice.
+
 ### Phase 7 record (2026-12-24)
 
 Commit `1d177b3`.
