@@ -23,14 +23,15 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   with notes, rules and labeled history; solving lists, custom rows, margin labels and tries. Live as `7460b6d`.
   The approval didn't say which devices were tried.
 - **Phase 4 (sync, offline use, export and restore): in progress.** The owner approved the plan on 2026-12-23.
-  Step 4A (full export and restore) is built. **Waiting for the owner to export everything on both devices;
-  don't start 4C before that.**
-- `npm test` 145/145.
+  4A (full export and restore) is live as `32a77f0`; the owner confirmed the exports on 2026-12-23. 4B (server
+  side of sync) is built and migration `0002` is applied live. Nothing in the app uses it yet.
+- `npm test` 158/158.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 4 follows the plan in "Phase 4 plan" below. 4A is done; next is 4B, once the owner confirms the exports.
+Phase 4 follows the plan in "Phase 4 plan" below. 4A and 4B are done; next is 4C. Read `server/wire.ts` and
+"Phase 4B record" first.
 
 **What the current code assumes:**
 
@@ -68,10 +69,10 @@ Phase 4 follows the plan in "Phase 4 plan" below. 4A is done; next is 4B, once t
 One sign-off, after 4D. Approval covers pushing each step, applying migration `0002` to the live database, and
 making and deleting a temporary database for the restore rehearsal.
 
-- **4A, done:** full export and restore. Then stop until both devices are exported.
-- **4B:** migration `0002` and the sync, record, picture and sign-in routes. Nothing visible.
+- **4A, done:** full export and restore.
+- **4B, done:** migration `0002` and the sync, record, picture and sign-in routes. Nothing visible.
   - Existing tables gain sync columns; history gets its own rows, added in batches; deletions are recorded.
-    `custom_objects` is rebuilt, after checking that the live table is empty.
+    `custom_objects` is rebuilt, after checking that the live table was empty.
   - Revision numbers decide conflicts, never device clocks. Each upload has an id, so a retry can't save twice.
     A server-wide change counter tells a device what is new.
   - An `epoch` value is changed by hand after a point-in-time restore, so devices notice it.
@@ -122,8 +123,10 @@ making and deleting a temporary database for the restore rehearsal.
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; one file
   per tab), `NewBoard.tsx`, `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
-  `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses.
-- `server/`: code shared by Functions. `access.ts` verifies the Access token.
+  `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses. For sync: `changes.ts`,
+  `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app).
+- `server/`: code shared by Functions. `access.ts` verifies the Access token, `records.ts` holds the sync rules and
+  SQL, `http.ts` the answers, `wire.ts` how records travel (also for the browser).
 - `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
 - `tests/`: Vitest. `public/`: icon, manifest, `_headers`.
 - `wrangler.jsonc`: D1 commands only. It has no `pages_build_output_dir` on purpose, so the bindings
@@ -149,6 +152,9 @@ making and deleting a temporary database for the restore rehearsal.
 - Leave the old `current` record in the `drafts` store alone: it is the backup of the pre-library board.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
+- Requests that change something need the header `X-Requested-With: XMLHttpRequest`, or the middleware refuses them.
+- A synced change is accepted only on the revision it was made from. Keep every statement of a change in one
+  `db.batch`, each checking `push_id`.
 - Every `/api` route sits behind `functions/api/_middleware.ts`. Missing Access settings keep the API
   closed. `ACCESS_DEV_BYPASS` works only on localhost; never set it in Cloudflare.
 - Free-plan Functions get 10 ms of processing: do picture work in the browser.
@@ -186,8 +192,8 @@ making and deleting a temporary database for the restore rehearsal.
 
 Created 2026-12-23 through the Cloudflare connector (free plan). Names and settings:
 
-- D1 database `murdoku`; its id is in `wrangler.jsonc`. `0001_initial.sql` is applied and recorded in
-  `d1_migrations`, so `npm run db:remote` (needs `wrangler login`) continues from there.
+- D1 database `murdoku`; its id is in `wrangler.jsonc`. `0001_initial.sql` and `0002_sync.sql` are applied and
+  recorded in `d1_migrations`, so `npm run db:remote` (needs `wrangler login`) continues from there.
 - R2 bucket `murdoku-photos`, no public access.
 - Pages project `murdoku`, Git integration: production branch `master`, build command
   `npm run build`, output `dist`, preview deployments off, fail closed. Production bindings: `DB`,
@@ -205,6 +211,26 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Phase 4B record (2026-12-23)
+
+- **Sending:** `PUT /api/records/<kind>/<id>` with lines of text: a small JSON line, the record, its history head, then
+  parts of undo steps. The server splits lines without parsing them, because of the 10 ms limit. `base` is the
+  revision the change was made on (0 for new). Answers: `saved`, `changed`, `deleted`, `missing`, `no-board` or
+  `steps-differ`; all but the first are status 409 and change nothing.
+- **Reading:** `GET /api/changes?since=<n>` lists what is new, then `GET /api/records/...?steps=<n>&generation=<g>`
+  sends one record with only the steps the device lacks. A replaced history gets a new `generation`.
+- **Deleting:** `DELETE ...?push=<id>&base=<n>`. Attempts go with their board; only the board is listed as deleted.
+  `revive` brings a deleted record back.
+- **Retries:** sending the same `pushId` again answers as the first time. If another device saved in between, the
+  answer is `changed`, so the player may be asked although nothing was lost.
+- **Limits:** 1.9 MB a line, 20 MB a request, 2 MB a picture. Split steps into parts of about 500 KB.
+- **After a point-in-time restore** of the live database, set a new epoch by hand:
+  `UPDATE sync_state SET epoch = lower(hex(randomblob(8)))`.
+- **Checks:** `tests/records.test.ts` runs the real migrations and SQL on Node's SQLite. Over HTTP on the local
+  runtime: 2,400 steps (1.6 MB) created and read back, eight writes at once with one accepted, pictures, deletions,
+  damaged input and the missing header.
+- **Not checked:** processing time on the live site, which only 4C's real use will show.
 
 ### Phase 4A record (2026-12-23)
 
