@@ -19,22 +19,25 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   updated spec's notes, rules, labels and history branches, with no screens for them.
   - Commit `c80962a`, live since 2026-12-23. The owner confirmed that build on their phone and reported
     that everything works. No check in Edge on the computer has been reported.
-- **Phases 2, 3 and 3b: in progress as one run.** On 2026-12-23 the owner approved the Phase 2 plan and
+- **Phases 2, 3 and 3b: built, waiting for the owner's sign-off.** On 2026-12-23 the owner approved the Phase 2 plan and
   then asked for all three to be built before the next sign-off. Finished parts go live as they are done.
   - Done: 2A (library), 2B (doors, windows, light lines, floors, cut-aways, resizing, labels, room menu).
     Selecting several things and the several-grids layout are in too.
-  - 2C: 112 original objects in 14 themes, stretching, search, favorites, recent, suggestions, custom objects.
+  - 2C: 114 original objects in 14 themes, stretching, search, favorites, recent, suggestions, custom objects.
   - 2D: people pasted or added one at a time, portraits, general clues, checklist. 2E: adding and removing
     grids, and the shading choice.
   - 3 and 3b: play mode with marks, notes, rules, labeled history, lists, custom rows, margin labels, tries.
-  - Left: recreating the six example boards as a private check, then the owner's sign-off.
+  - The six example boards were rebuilt from the references with the model functions in a local browser,
+    then opened on screen. They were not drawn by hand with the tools. Nothing from them is in the repo.
+  - Checked at 1280×800 with imitated mouse events and at an emulated 375×812 with imitated touch, in dark and light.
+  - Not checked: a real phone, Edge, a trackpad, and dragging the panel divider on a computer.
   - `npm test` 134/134.
 - Details and reasons for both closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Continue the combined run at the first part under "Left" in Status. No approval is needed between parts;
-stop only for a decision that is the owner's, and for sign-off at the end.
+Wait for the owner's phone and Edge check of Phases 2, 3 and 3b, and fix what it turns up. After sign-off,
+write the records under "History" and plan Phase 4.
 
 **What the current code assumes:**
 

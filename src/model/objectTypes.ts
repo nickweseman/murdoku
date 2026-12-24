@@ -139,6 +139,8 @@ export const OBJECT_TYPES: ObjectType[] = [
   type('bear', 'Bear', '1x1', 'Zoo', 'habitat den forest'),
   type('monkey', 'Monkey', '1x1', 'Zoo', 'jungle habitat'),
   type('penguin', 'Penguin', '1x1', 'Zoo', 'ice arctic habitat'),
+  type('shark', 'Shark', '1x1', 'Zoo, Beach', 'fish water sea habitat'),
+  type('crocodile', 'Crocodile', '1x1', 'Zoo, Egypt', 'alligator reptile water habitat'),
   type('snake', 'Snake', '1x1', 'Zoo, Egypt', 'reptile terrarium'),
   type('parrot', 'Parrot', '1x1', 'Zoo, Pirate', 'bird aviary'),
   type('rock', 'Rock', '1x1', 'Zoo, Garden, Stone Age', 'boulder cave stone'),
