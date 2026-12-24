@@ -13,10 +13,12 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
   between devices weren't mentioned.
 - **Phase 6A (2026-12-24):** approved; it had nothing visible.
 - **Phases 6B, 6C and 7 (2026-12-24):** approved together, shortly after build `1d177b3` went live, without saying what was tried.
+- **Phase 8, the second audit list and the visual polish (2026-12-24):** approved together, shortly after build `5b4664f` went live, without
+  saying what was tried.
 
 ### Phase 8 record: several grids, and the check against murdoku.com (2026-12-24)
 
-Live since build `c5ef7a6`, not signed off yet. The plan, with its two changes to saved data, is "Change 2" in `SPEC.md`; the owner approved it
+Live since build `c5ef7a6`, signed off 2026-12-24. The plan, with its two changes to saved data, is "Change 2" in `SPEC.md`; the owner approved it
 before any code was written. Commits: `ae94dff` (Phase 8 and the murdoku.com check), `71fc3ce` (32 audit fixes), `c5ef7a6` (their merge), `c7e4681`
 (the list for the next round).
 

@@ -11,7 +11,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 
 ## Status (as of 2026-12-24)
 
-Phase 8 (several grids, "Change 2" in `SPEC.md`) is built and live, and waits for the owner's sign-off; its plan was approved 2026-12-24. Phases 0 to 7 are closed, each approved by the owner. Nothing is being built. Details and reasons are in `docs/HISTORY.md`.
+Phases 0 to 8 and the visual polish are closed, each approved by the owner. Nothing is being built. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
 | --- | --- | --- | --- |
@@ -23,23 +23,26 @@ Phase 8 (several grids, "Change 2" in `SPEC.md`) is built and live, and waits fo
 | 6A | Gemini route, questions, measuring walls | 2026-12-24 | `2d172d8` |
 | 6B, 6C | Reading a page onto the board, looking it over | 2026-12-24 | `3c769f7` |
 | 7 | Settings, clue words, print, help, envelopes, sound | 2026-12-24 | `1d177b3` |
+| 8 | Several grids ("Change 2" in `SPEC.md`) | 2026-12-24 | `ae94dff`, `c5ef7a6` |
+| – | Second audit list, all its fixes | 2026-12-24 | `71fc3ce`, `c5ef7a6`, `26c2af0` |
+| – | Visual polish ("Change 3" in `SPEC.md`) | 2026-12-24 | `5b4664f` |
 
-- The approval of 6B, 6C and 7 didn't say what was tried or on which device.
+- The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
-- Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. Not signed off yet.
-- Phase 8 is built, not signed off: `npm test` 347/347. 8A is the screens, names and shading; 8B is lining up, printed
-  headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Commits `ae94dff` and `c5ef7a6`. Not tried: a real
-  Volume 3 page, a real phone, a real printer.
-- The 40 fixes from the owner’s second audit list (2026-12-24) are in, and wait for the owner's look: eight came with Phase 8 (numbers 4,
+- Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
+- `npm test` 347/347. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+  headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
+  "Done when": entering a real Volume 3 case with several grids.
+- The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
   5, 9, 16, 19, 20, 25, 33), the rest are in "Second bug fix record" in `docs/HISTORY.md`.
 - The last four items of that list (answers after Undo, enlarged clue, board polish, library) are fixed too: "Third bug fix record" in
   `docs/HISTORY.md`.
-- The visual polish ("Change 3" in `SPEC.md`) is built and waits for the owner's look: "Visual polish record" in `docs/HISTORY.md`.
+- The visual polish ("Change 3" in `SPEC.md`) is recorded under "Visual polish record" in `docs/HISTORY.md`.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
-Next is the owner's sign-off of Phase 8, the audit fixes (the last four items included) and the visual polish. Other new work starts with a plan in `SPEC.md` and the owner's approval.
+Nothing is waiting. New work starts with a plan in `SPEC.md` and the owner's approval.
 
 **Small open ends, none urgent:**
 
