@@ -43,6 +43,8 @@ export function WhichCopy(props: {
   question: Question;
   /** The board as it is here, for marks. */
   board: Puzzle | undefined;
+  /** Whose marks they are. */
+  player: string | undefined;
   onAnswer: (choice: Choice) => Promise<void>;
   onClose: () => void;
 }) {
@@ -100,7 +102,7 @@ export function WhichCopy(props: {
       <p>
         {isBoard
           ? 'This board was'
-          : `The marks on “${props.board ? puzzleTitle(props.board) : 'a board'}” were`}{' '}
+          : `${props.player ? `${props.player}: the` : 'The'} marks on “${props.board ? puzzleTitle(props.board) : 'a board'}” were`}{' '}
         changed on two devices.{' '}
         {isBoard
           ? 'The one you don’t pick is kept as an archived copy.'

@@ -23,6 +23,7 @@ export interface AttemptState {
 
 interface Shown {
   puzzleId: string;
+  player: string;
   attempt: Attempt;
   earlier: Attempt[];
   /** Blank because the player asked for it, so an older finished one mustn't take its place. */
@@ -32,9 +33,10 @@ interface Shown {
 /** Nothing was ever done in it, so it isn't saved. */
 const untouched = (attempt: Attempt) => attempt.updatedAt === attempt.createdAt;
 
-/** The player's marks on the open puzzle, saved on this device after every change. */
+/** One player's marks on the open puzzle, saved on this device after every change. */
 export function useAttempt(
   puzzleId: string | undefined,
+  player: string,
   canSave: boolean,
   onProblem: (text: string) => void,
   /** Called before marks are saved, so that their board is saved too. */
@@ -73,21 +75,21 @@ export function useAttempt(
   useEffect(() => {
     if (!puzzleId) return;
     let stale = false;
+    const isSame = (shown: Shown | undefined) =>
+      shown?.puzzleId === puzzleId && shown.player === player;
     const begin = (attempts: Attempt[]) => {
       if (stale) return;
       views.current = new Map(attempts.map((attempt) => [attempt.id, viewOf(attempt)]));
-      const before = latest.current;
-      const blank = before?.puzzleId === puzzleId && untouched(before.attempt) ? before : undefined;
+      // What was on screen counts only for the same player on the same board.
+      const before = isSame(latest.current) ? latest.current : undefined;
+      const blank = before && untouched(before.attempt) ? before : undefined;
       const newest = attempts.find((attempt) => attempt.status !== 'abandoned');
       const open =
         blank?.startedOver && newest && newest.updatedAt < blank.attempt.createdAt
           ? undefined
           : newest;
       const steps = new Set(open?.history.steps.map((step) => step.id));
-      if (
-        before?.puzzleId === puzzleId &&
-        before.attempt.history.steps.some((step) => !steps.has(step.id))
-      ) {
+      if (before?.attempt.history.steps.some((step) => !steps.has(step.id))) {
         setReplaced((n) => n + 1);
         if (open && open.id !== before.attempt.id) {
           report.current(
@@ -97,12 +99,13 @@ export function useAttempt(
       }
       show({
         puzzleId,
+        player,
         // A blank attempt is saved with its first mark.
         attempt:
           open ??
           // Keep the same blank one when there is still nothing to show.
           blank?.attempt ??
-          createAttempt({ id: puzzleId }),
+          createAttempt({ id: puzzleId }, undefined, player),
         earlier: attempts.filter((attempt) => attempt !== open),
         startedOver: !open && blank?.startedOver,
       });
@@ -116,12 +119,12 @@ export function useAttempt(
       .settled()
       .then(() => {
         shown = latest.current;
-        return loadAttempts(puzzleId);
+        return loadAttempts(puzzleId, player);
       })
       .then(
         ({ attempts, damaged }) => {
           // Something marked while it loaded must not disappear from the screen.
-          if (!stale && shown?.puzzleId === puzzleId && latest.current !== shown) {
+          if (!stale && isSame(shown) && latest.current !== shown) {
             setReloads((n) => n + 1);
             return;
           }
@@ -135,7 +138,7 @@ export function useAttempt(
     return () => {
       stale = true;
     };
-  }, [puzzleId, canSave, saver, show, reloads]);
+  }, [puzzleId, player, canSave, saver, show, reloads]);
 
   const save = useCallback(
     (...attempts: Attempt[]) => {
@@ -203,7 +206,7 @@ export function useAttempt(
     [save, show],
   );
 
-  const current = state?.puzzleId === puzzleId ? state : undefined;
+  const current = state?.puzzleId === puzzleId && state?.player === player ? state : undefined;
   return {
     attempt: current?.attempt,
     earlier: current?.earlier ?? [],
@@ -215,7 +218,11 @@ export function useAttempt(
     }, [saver]),
     reload: useCallback(() => setReloads((n) => n + 1), []),
     startOver: useCallback(
-      () => setAside(() => createAttempt({ id: latest.current!.puzzleId }), true),
+      () =>
+        setAside(() => {
+          const { puzzleId: id, player: whose } = latest.current!;
+          return createAttempt({ id }, undefined, whose);
+        }, true),
       [setAside],
     ),
     reopen: useCallback(

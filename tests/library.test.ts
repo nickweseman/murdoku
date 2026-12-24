@@ -105,15 +105,24 @@ describe('saved attempts', () => {
     const attempt = createAttempt(mine.puzzle);
     const old = { ...createAttempt(other.puzzle), status: 'abandoned' as const };
     await store.saveAttempts([attempt, old]);
-    expect(await store.loadAttempts(mine.puzzle.id)).toEqual({ attempts: [attempt], damaged: 0 });
-    expect([...(await store.listProgress())]).toEqual([[mine.puzzle.id, 'in-progress']]);
+    expect(await store.loadAttempts(mine.puzzle.id, 'player-1')).toEqual({
+      attempts: [attempt],
+      damaged: 0,
+    });
+    expect([...(await store.listProgress('player-1'))]).toEqual([[mine.puzzle.id, 'in-progress']]);
     // Pictures show the attempt a board opens with, so not the one that was put aside.
-    expect([...(await store.listMarks())]).toEqual([[mine.puzzle.id, attempt.board]]);
+    expect([...(await store.listMarks('player-1'))]).toEqual([[mine.puzzle.id, attempt.board]]);
     await store.saveAttempts([{ ...attempt, status: 'nonsense' as never }]);
-    expect(await store.loadAttempts(mine.puzzle.id)).toEqual({ attempts: [], damaged: 1 });
+    expect(await store.loadAttempts(mine.puzzle.id, 'player-1')).toEqual({
+      attempts: [],
+      damaged: 1,
+    });
     await store.deleteBoard(mine.puzzle.id);
-    expect(await store.loadAttempts(mine.puzzle.id)).toEqual({ attempts: [], damaged: 0 });
-    expect((await store.loadAttempts(other.puzzle.id)).attempts).toHaveLength(1);
+    expect(await store.loadAttempts(mine.puzzle.id, 'player-1')).toEqual({
+      attempts: [],
+      damaged: 0,
+    });
+    expect((await store.loadAttempts(other.puzzle.id, 'player-1')).attempts).toHaveLength(1);
   });
 });
 

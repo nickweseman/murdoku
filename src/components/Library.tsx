@@ -161,6 +161,8 @@ export function Library(props: {
   openId: string | undefined;
   actions: LibraryActions;
   assets: AssetActions;
+  /** Whose progress and marks to show. */
+  player: string;
   marks: Pick<AttemptState, 'settle' | 'reload'>;
   /** Changes when the boards were changed by a sync or another tab. */
   news: number;
@@ -171,7 +173,7 @@ export function Library(props: {
   onHelp: () => void;
   onClose: () => void;
 }) {
-  const { actions } = props;
+  const { actions, player } = props;
   const [puzzles, setPuzzles] = useState<Puzzle[]>();
   const [damaged, setDamaged] = useState(0);
   const [progress, setProgress] = useState(new Map<string, Progress>());
@@ -200,13 +202,13 @@ export function Library(props: {
   const reload = useCallback(async () => {
     // The pictures show the latest stroke. If it can't be saved, the list still opens.
     await settleMarks().catch(() => {});
-    const found = await actions.list();
+    const found = await actions.list(player);
     setPuzzles(found.puzzles);
     setDamaged(found.damaged);
     setProgress(found.progress);
     setPlayed(found.played);
     setBoards(found.marks);
-  }, [actions, settleMarks]);
+  }, [actions, player, settleMarks]);
 
   useEffect(() => {
     reload().catch(() => setMessage('The boards on this device couldn’t be opened.'));
@@ -539,8 +541,8 @@ export function Library(props: {
       {deleting && (
         <Sheet title="Delete this board?" onClose={() => setDeleting(undefined)}>
           <p>
-            “{puzzleTitle(deleting)}” and everything marked on it will be deleted from all your
-            devices. This can’t be undone.
+            “{puzzleTitle(deleting)}” and everything both players marked on it will be deleted from
+            all your devices. This can’t be undone.
           </p>
           <div className="flex justify-end gap-2">
             <button className="button px-4" onClick={() => setDeleting(undefined)}>

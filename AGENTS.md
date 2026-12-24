@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Murdoku Board: a private web app for building and hand-marking Murdoku boards from the puzzle books,
-used by one person on a phone and a computer. React + Vite front end on Cloudflare Pages, with Pages
+used by two people on a phone and a computer. React + Vite front end on Cloudflare Pages, with Pages
 Functions, D1 (puzzles and attempts) and R2 (pictures), all behind Cloudflare Access.
 
 Read `SPEC.md` before starting work. It is the only spec: put changes there, and leave out the private
@@ -11,7 +11,8 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 
 ## Status (as of 2026-12-24)
 
-Phases 0 to 8 and the visual polish are closed, each approved by the owner. Nothing is being built. Details and reasons are in `docs/HISTORY.md`.
+Phases 0 to 8 and the visual polish are closed, each approved by the owner. Two players ("Change 4" in `SPEC.md`) is built and
+published; the owner hasn’t tried it yet. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
 | --- | --- | --- | --- |
@@ -30,7 +31,7 @@ Phases 0 to 8 and the visual polish are closed, each approved by the owner. Noth
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 347/347. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 353/353. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -43,7 +44,7 @@ Phases 0 to 8 and the visual polish are closed, each approved by the owner. Noth
 
 ## Where work picks up next
 
-Nothing is waiting. New work starts with a plan in `SPEC.md` and the owner's approval.
+Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
 **Small open ends, none urgent:**
 
@@ -55,6 +56,13 @@ Nothing is waiting. New work starts with a plan in `SPEC.md` and the owner's app
 - **Limits to watch:** the size of the full export as pages add up, and live processing time (10 ms) with long real histories.
 
 **What the current code assumes:**
+
+- An attempt’s `player` is left out for the first player, so older marks and files belong to them. Always read it with `playerOf`. New
+  attempts for the same person must carry it along (`createAttempt`, `restart`).
+- Boards, assets, settings and opened envelopes don’t depend on the player. The library’s progress, dates and marks do.
+- Who is chosen is remembered per device (`murdoku player`). A tab that is already open doesn’t follow another tab’s choice.
+- The names are the row `players` in D1’s `settings` table: a list of `{id, name}` in the order shown, which must include `player-1`. To
+  rename someone or add a player, change that row; never change an id. The app reads it once each time it is opened.
 
 - `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid when no id is given. `commitPuzzle`
   records a step anywhere in the puzzle.
@@ -121,11 +129,11 @@ Nothing is waiting. New work starts with a plan in `SPEC.md` and the owner's app
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `players.ts` (who can play, and whose marks they are); `draft.ts` (the
   saved board and its history).
 - `src/fonts/`: DM Sans and Fraunces (WOFF2, Latin, variable) with their licenses.
 - `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
-  the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
+  the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `players.ts` (names and who is chosen), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
@@ -133,12 +141,12 @@ Nothing is waiting. New work starts with a plan in `SPEC.md` and the owner's app
   `SettingsSheet.tsx`, `HelpSheet.tsx`, `PrintSheet.tsx`, `ReadPage.tsx` (asking), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
   corners on), `PagePanel.tsx` (the page beside the clues), `Portrait.tsx`, `TextField.tsx` (saves when left),
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; `ClueText.tsx` clues with words to point at;
-  `BoardMarks.tsx` marks on a still board; one file per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
+  `BoardMarks.tsx` marks on a still board; one file per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `PlayerPicker.tsx` (who is playing), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses. For sync: `changes.ts`,
-  `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app). `read.ts` passes questions to Gemini.
+  `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app). `read.ts` passes questions to Gemini, `players.ts` tells the names.
 - `server/`: code shared by Functions. `access.ts` verifies the Access token, `records.ts` holds the sync rules and
-  SQL, `http.ts` the answers, `gemini.ts` the call to Google, `wire.ts` how records travel (also for the browser).
+  SQL, `http.ts` the answers, `players.ts` the names of the players, `gemini.ts` the call to Google, `wire.ts` how records travel (also for the browser).
 - `pwa/`: `service-worker.js` (keeps the app's files on the device), `plugin.ts` (fills it in at build time and puts the
   home-screen icon in the page). `src/lib/useUpdate.ts` registers it. `scripts/make-icons.mjs` draws the PNG icons.
 - `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
@@ -155,6 +163,7 @@ Nothing is waiting. New work starts with a plan in `SPEC.md` and the owner's app
 - Clue words are matched by name only. Never interpret a clue, and never add a mark from one.
 - The app never solves, hints, checks answers, or adds a mark. No field may hold a solution; the
   schemas reject unknown fields, so keep them strict.
+- The players’ names are never in the repo, not even in tests or commit messages. Choosing a player is no protection; Access is.
 - Shading is worked out on screen and never saved.
 - Change walls and rooms only through `rooms.ts`, so the two stay in step. The outer border is always a
   wall and is not stored.

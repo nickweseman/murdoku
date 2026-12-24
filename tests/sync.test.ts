@@ -92,7 +92,7 @@ async function testDevice(build = 'one', storage = new IDBFactory()) {
     remove: (id: string) => here(() => store.deleteBoard(id)),
     everything: () => here(() => store.loadEverything()),
     board: async (id: string) => (await here(() => store.loadBoard(id))).draft,
-    attempts: async (id: string) => (await here(() => store.loadAttempts(id))).attempts,
+    attempts: async (id: string) => (await here(() => store.loadAttempts(id, 'player-1'))).attempts,
     waiting: () => here(() => sync.waiting()),
     run: () =>
       here(async () => {

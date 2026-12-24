@@ -10,11 +10,13 @@ import { SettingsSheet } from './components/SettingsSheet.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { PagesProvider } from './components/PagePanel.tsx';
 import { Player } from './components/play/Player.tsx';
+import { PlayerPicker } from './components/PlayerPicker.tsx';
 import { Sheet, sheetOpen } from './components/Sheet.tsx';
 import { WhichCopy } from './components/WhichCopy.tsx';
 import { loadBoard } from './lib/draftStore.ts';
 import { checkHealth } from './lib/health.ts';
 import { pagesArrived } from './lib/pages.ts';
+import { usePlayers } from './lib/players.ts';
 import { readPref, writePref } from './lib/prefs.ts';
 import { useAssets } from './lib/useAssets.ts';
 import { useAttempt } from './lib/useAttempt.ts';
@@ -27,6 +29,7 @@ import { redoTarget, undoTarget } from './model/history.ts';
 import { puzzleTitle } from './model/library.ts';
 import { parseSquare } from './model/geometry.ts';
 import { hiddenByEdit } from './model/play.ts';
+import { playerOf } from './model/players.ts';
 import { createPuzzle, type Puzzle } from './model/puzzle.ts';
 import { needsReview } from './model/review.ts';
 import { addPages } from './model/tracing.ts';
@@ -132,7 +135,9 @@ export function App() {
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
   const [mode, setMode] = useState<'build' | 'play'>(() => readPref('mode', 'build'));
-  const marks = useAttempt(draft?.puzzle.id, canSave, setProblem, keepBoard);
+  const [online, setOnline] = useState(false);
+  const { players, player, choose } = usePlayers(online);
+  const marks = useAttempt(draft?.puzzle.id, player, canSave, setProblem, keepBoard);
   /** Goes up when a sync or another tab changed something, so the library reads it again. */
   const [news, setNews] = useState(0);
   const sync = useSync(canSave, (keys) => {
@@ -148,7 +153,18 @@ export function App() {
   // A sync that worked proves that the sign-in is good again.
   useEffect(() => {
     if (sync.state === 'synced') setLoginExpired(false);
+    setOnline(sync.state === 'synced');
   }, [sync.state, setLoginExpired]);
+  const choosePlayer = async (id: string) => {
+    try {
+      // Strokes still being saved belong to the player who made them.
+      await library.settle();
+      await marks.settle();
+      choose(id);
+    } catch {
+      setProblem('Your last change isn’t saved yet, so the player wasn’t switched.');
+    }
+  };
   const signedOut = loginExpired || sync.state === 'signed-out';
   /** Something that was read but isn't used, after the player closed the notice. */
   const [ignored, setIgnored] = useState<string>();
@@ -159,6 +175,11 @@ export function App() {
     const found = boardId ? (await loadBoard(boardId)).draft?.puzzle : undefined;
     setAsking({ question, board: found });
   };
+  const askedMarks =
+    asking?.question.type === 'changed' && asking.question.mine.kind === 'attempt'
+      ? asking.question.mine.value
+      : undefined;
+  const askingAbout = askedMarks && players.find(({ id }) => id === playerOf(askedMarks))?.name;
   /** The step being labeled. */
   const [labeling, setLabeling] = useState<{ stepId: string | null }>();
   const [covered, setCovered] = useState<string>();
@@ -255,6 +276,12 @@ export function App() {
               <Icon name="edit" size={15} />
             </button>
           </h1>
+          <PlayerPicker
+            players={players}
+            player={player}
+            disabled={!canSave}
+            onChoose={(id) => void choosePlayer(id)}
+          />
           <div className="segments" role="group" aria-label="Build or play">
             <button
               aria-pressed={building}
@@ -443,7 +470,7 @@ export function App() {
 
         {draft && playing && (
           <Player
-            key={`${draft.puzzle.id} ${marks.replaced}`}
+            key={`${draft.puzzle.id} ${player} ${marks.replaced}`}
             puzzle={draft.puzzle}
             assets={assets.assets}
             state={marks}
@@ -480,6 +507,7 @@ export function App() {
             key={asking.question.key}
             question={asking.question}
             board={asking.board}
+            player={askingAbout}
             onClose={() => setAsking(undefined)}
             onAnswer={async (choice) => {
               try {
@@ -558,6 +586,7 @@ export function App() {
             openId={draft?.puzzle.id}
             actions={library}
             assets={assets}
+            player={player}
             marks={marks}
             news={news}
             onNew={() => setDialog('new')}

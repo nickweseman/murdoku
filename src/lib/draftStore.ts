@@ -7,6 +7,7 @@ import {
 import { readAssets, type Assets } from '../model/assets.ts';
 import { readDraft, type Draft } from '../model/draft.ts';
 import { sameData } from '../model/library.ts';
+import { playerOf } from '../model/players.ts';
 import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
 import { isPageId } from '../model/tracing.ts';
 
@@ -507,14 +508,20 @@ export function loadEverything(): Promise<{
   });
 }
 
-/** Attempts at one puzzle, the last one changed first. Unreadable ones are left alone and counted. */
-export function loadAttempts(puzzleId: string): Promise<{ attempts: Attempt[]; damaged: number }> {
+/**
+ * One player's attempts at one puzzle, the last one changed first. Unreadable ones are left alone and
+ * counted.
+ */
+export function loadAttempts(
+  puzzleId: string,
+  player: string,
+): Promise<{ attempts: Attempt[]; damaged: number }> {
   return inTransaction('readonly', async (store) => {
     const saved: unknown[] = await done(store('attempts').getAll());
     const attempts: Attempt[] = [];
     let damaged = 0;
     for (const item of saved as Attempt[]) {
-      if (item.puzzleId !== puzzleId) continue;
+      if (item.puzzleId !== puzzleId || playerOf(item) !== player) continue;
       const history: unknown = await done(store('attemptHistories').get(item.id));
       const parsed = attemptSchema.safeParse({ ...item, history });
       if (parsed.success) {
@@ -528,10 +535,16 @@ export function loadAttempts(puzzleId: string): Promise<{ attempts: Attempt[]; d
   });
 }
 
-/** When each board was last played, by puzzle id. */
-export function listPlayed(): Promise<Map<string, string>> {
+/** Every attempt of one player, without its history and not checked. */
+const attemptsOf = async (store: Stores, player: string) =>
+  ((await done(store('attempts').getAll())) as Partial<Attempt>[]).filter(
+    (attempt) => playerOf(attempt) === player,
+  );
+
+/** When this player last played each board, by puzzle id. */
+export function listPlayed(player: string): Promise<Map<string, string>> {
   return inTransaction('readonly', async (store) => {
-    const saved = (await done(store('attempts').getAll())) as Partial<Attempt>[];
+    const saved = await attemptsOf(store, player);
     const played = new Map<string, string>();
     for (const { puzzleId, updatedAt } of saved) {
       if (puzzleId && updatedAt && updatedAt > (played.get(puzzleId) ?? '')) {
@@ -544,10 +557,10 @@ export function listPlayed(): Promise<Map<string, string>> {
 
 export type Progress = 'in-progress' | 'finished';
 
-/** How far each puzzle got, by puzzle id. An attempt that was restarted doesn't count. */
-export function listProgress(): Promise<Map<string, Progress>> {
+/** How far this player got, by puzzle id. An attempt that was restarted doesn't count. */
+export function listProgress(player: string): Promise<Map<string, Progress>> {
   return inTransaction('readonly', async (store) => {
-    const saved = (await done(store('attempts').getAll())) as Partial<Attempt>[];
+    const saved = await attemptsOf(store, player);
     const progress = new Map<string, Progress>();
     for (const { puzzleId, status } of saved.sort((a, b) =>
       (a.updatedAt ?? '').localeCompare(b.updatedAt ?? ''),
@@ -560,10 +573,10 @@ export function listProgress(): Promise<Map<string, Progress>> {
   });
 }
 
-/** The marks of the attempt each puzzle would open with, by puzzle id. Only for pictures. */
-export function listMarks(): Promise<Map<string, BoardState>> {
+/** The marks of the attempt each puzzle would open with for this player. Only for pictures. */
+export function listMarks(player: string): Promise<Map<string, BoardState>> {
   return inTransaction('readonly', async (store) => {
-    const saved = (await done(store('attempts').getAll())) as Partial<Attempt>[];
+    const saved = await attemptsOf(store, player);
     const latest = new Map<string, Partial<Attempt>>();
     for (const attempt of saved) {
       const { puzzleId, status, updatedAt = '' } = attempt;

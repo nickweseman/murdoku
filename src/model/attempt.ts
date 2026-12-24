@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createHistory, historySchema } from './history.ts';
-import { idSchema, timestampSchema, type Puzzle } from './puzzle.ts';
+import { FIRST_PLAYER, idSchema, timestampSchema, type Puzzle } from './puzzle.ts';
 
 /**
  * One attempt at a puzzle. It holds only what the player did: row and column shading is worked out on
@@ -96,6 +96,8 @@ export const attemptSchema = z
     schemaVersion: z.literal(ATTEMPT_SCHEMA_VERSION),
     id: idSchema,
     puzzleId: idSchema,
+    /** Whose marks these are. Left out for the first player; read it with `playerOf`. */
+    player: idSchema.optional(),
     status: z.enum(['in-progress', 'finished', 'abandoned']),
     board: boardStateSchema,
     /** By person. */
@@ -162,12 +164,17 @@ export const emptyBoard = (): BoardState => ({
   margins: {},
 });
 
-export function createAttempt(puzzle: Pick<Puzzle, 'id'>, now = new Date()): Attempt {
+export function createAttempt(
+  puzzle: Pick<Puzzle, 'id'>,
+  now = new Date(),
+  player?: string,
+): Attempt {
   const timestamp = now.toISOString();
   return {
     schemaVersion: ATTEMPT_SCHEMA_VERSION,
     id: crypto.randomUUID(),
     puzzleId: puzzle.id,
+    ...(player !== undefined && player !== FIRST_PLAYER && { player }),
     status: 'in-progress',
     board: emptyBoard(),
     clueMarks: {},

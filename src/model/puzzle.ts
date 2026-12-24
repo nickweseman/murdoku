@@ -8,6 +8,9 @@ import { isEdgeInGrid, isSquareInGrid } from './geometry.ts';
  */
 export const PUZZLE_SCHEMA_VERSION = 1;
 
+/** Owns every attempt that doesn't say whose it is, such as the ones from before there were two. */
+export const FIRST_PLAYER = 'player-1';
+
 export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 export const squareSchema = z.string().regex(/^(0|[1-9]\d?),(0|[1-9]\d?)$/);
 const edgeKeySchema = z.string().regex(/^[hv]:(0|[1-9]\d?):(0|[1-9]\d?)$/);

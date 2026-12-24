@@ -613,3 +613,16 @@ making and deleting a temporary database for the restore rehearsal.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
   inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
   same history. (Done in 4B and 4C.)
+
+## Two players record (2026-12-24)
+
+"Change 4" in `SPEC.md`. The owner chose shared boards with separate marks, and the first player as the owner of all older marks.
+
+- **Built:** an optional `player` on attempts, a dropdown in the header (a letter on the phone), `/api/players`, and the library's
+  progress, dates and pictures by player. The question about two copies says whose marks they are. No migration.
+- **Why no rewriting of older marks:** changing every attempt would have made each device ask about marks waiting on another one.
+- **Checked:** 353 tests, and the built app in the built-in Chromium with local D1, two origins as two devices and a 375-pixel screen: marks
+  and undo stay apart, both players' marks arrive on the other device, and an undo there comes back.
+- **Not checked:** a real phone, Edge, and choosing a player while offline.
+- **Known:** in Play on a 375-pixel phone the title has only 47 pixels left. An app from before this change says that the second player's
+  marks couldn't be synced until it is updated.

@@ -190,6 +190,6 @@ export function restart(attempt: Attempt, now = new Date()): { old: Attempt; fre
   const status = attempt.status === 'finished' ? 'finished' : 'abandoned';
   return {
     old: touched({ ...attempt, status }, now),
-    fresh: createAttempt({ id: attempt.puzzleId }, now),
+    fresh: createAttempt({ id: attempt.puzzleId }, now, attempt.player),
   };
 }

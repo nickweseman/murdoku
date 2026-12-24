@@ -33,7 +33,8 @@ export type SaveState = 'saving' | 'saved' | 'failed';
 
 /** What the library screen can do. Each one throws if the change couldn't be saved. */
 export interface LibraryActions {
-  list: () => Promise<{
+  /** Progress, dates and marks are the ones of this player. */
+  list: (player: string) => Promise<{
     puzzles: Puzzle[];
     damaged: number;
     progress: Map<string, Progress>;
@@ -180,13 +181,13 @@ export function useDraft(onProblem: (text: string) => void) {
     };
     return {
       settle,
-      async list() {
+      async list(player) {
         await saver.settled();
         return {
           ...(await listPuzzles()),
-          progress: await listProgress(),
-          played: await listPlayed(),
-          marks: await listMarks(),
+          progress: await listProgress(player),
+          played: await listPlayed(player),
+          marks: await listMarks(player),
         };
       },
       async open(id) {

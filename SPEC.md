@@ -393,7 +393,7 @@ Keep the puzzle separate from each attempt at it, so replaying or editing never 
 - **Attempt:** puzzle, marks by square and person, X marks, placements, used clues, notes by person and room, general note, rules, time, history with labels and branches, revision
 - **Import:** original photos, corner positions, raw model result, confidence levels, final corrections
 
-There is one solver, so no player accounts. Shading is calculated on screen and never saved as marks. Draw the board as SVG so walls and icons stay sharp at any zoom. Use pointer events for dragging, because browser drag-and-drop is unreliable on touch screens.
+Two players share the boards and keep their own attempts (Change 4). There are no accounts or passwords. Shading is calculated on screen and never saved as marks. Draw the board as SVG so walls and icons stay sharp at any zoom. Use pointer events for dragging, because browser drag-and-drop is unreliable on touch screens.
 
 ## Hosting
 
@@ -578,6 +578,29 @@ Lines match by their number on the board as it is now: row 3 continues in row 3.
 
 **Done when:** the owner has looked at it on the phone and the computer.
 
+## Change 4: two players
+
+**Approved Dec 24, 2026.** A dropdown at the top says who is playing. It has two names and no passwords. It keeps people’s marks apart; it isn’t security, because anyone who can open the app can pick either name. Signing in through Cloudflare Access stays as it is.
+
+- **Shared:** boards, page photos, own objects and portraits. A board is entered once, and both can play it.
+- **Each player’s own:** everything in an attempt (marks, placements, lists, notes, rules, tries, undo history, time, finished or not) and earlier attempts. The library shows the progress, last played date and marks of the player chosen.
+- **The dropdown:** in the header on the computer and the phone, usable in Build and Play. Switching first saves what is open, then shows the same board with the other player’s marks. If saving fails, nothing switches.
+- **Sync:** both players’ marks go to every device, so either can continue on the phone or the computer, also offline. Each device remembers who was chosen last there; choosing on one device doesn’t switch the other.
+- **Settings stay per device,** as now.
+- **Deleting a board** deletes both players’ marks, and the question before it says so. The full export and restore cover both players.
+
+### Saved data
+
+- An attempt gets an optional `player`, a neutral id. An attempt without one belongs to the first player, so existing marks need no rewriting and older export files still work.
+- The two names are kept in the existing `settings` table in D1, not in the public repo. A signed-in route reads them, and the device remembers them for offline use. Until they are known, the dropdown says “Player 1” and “Player 2”.
+- No database migration. A device with the older app can’t read the new marks until it is updated; it says so and loses nothing.
+
+### Done when
+
+- Both names are in the dropdown on the phone and the computer.
+- Each player’s marks on one board stay apart, and each can start on one device and continue on the other.
+- The marks made before this change are all there, under the first player.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -639,7 +662,7 @@ Report accuracy separately for grid size, walls, objects, occupancy, room names 
 | Checking | None; no rule warnings and no answers stored |
 | Hints | Left out |
 | Devices | Phone and computer equally, for playing and building |
-| Solvers | One |
+| Solvers | Two, chosen from a dropdown, without passwords (Change 4) |
 | Books | Volumes 1, 2 and 3 |
 
 ## Known unknowns
@@ -671,3 +694,4 @@ Neither of these blocks the build.
 - **2026-12-24: phases 6B, 6C and 7 are built in one run, with one sign-off.** Portraits are cropped from the page automatically. A board that was read from a page can’t be played until the player accepts it. Settings stay on each device. Clue word help matches words only: it never interprets a clue or adds a mark.
 - **2026-12-24: everything on murdoku.com can be built.** The owner asked that no object, floor, room or person of the official cases be missing. The art stays original.
 - **2026-12-24: visual polish (Change 3).** DM Sans and Fraunces are added to the public repo with their licenses. Brass is the accent, but selections on the board stay blue. On the phone, Settings and Help stay inside Boards. Nothing about saved data changes.
+- **2026-12-24: two players (Change 4).** Boards are shared and marks are separate. Marks from before belong to the first player. The names are in the private database, because the repo is public. Building and publishing were approved together.
