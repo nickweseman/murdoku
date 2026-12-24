@@ -26,50 +26,19 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   sync with migration `0002` (`4f8c2e8`), sync in the app (`de1ad68`), offline opening, updates and home-screen icon
   (`b08ad13`). The approval didn't say which devices or steps were tried. At sign-off the live database held 3 boards,
   each uploaded once, and no marks: a change or marks going between real devices had not been seen there.
-- **Phase 5: BUILT, waiting for the owner's sign-off.** Photo capture, straightening and tracing (`aabeca2`, `27b5512` and the
-  commit after it), with the page viewer and crops from a page. No real page, phone or HEIC file has been tried.
+- **Phase 5: CLOSED / approved (owner, 2026-12-24).** Page photos: capture, lining up, tracing, page viewer and crops from a
+  page (`aabeca2`, `27b5512`, `0170926`). Asked whether a real page lined up on the phone and the computer, the owner said yes.
+  They didn't mention the size guess, HEIC files or a photo syncing between devices.
 - `npm test` 208/208.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 5 sign-off: the owner lines up a photo of a real page on the phone and the computer and draws over it. If the lines
-drift in the middle of a curved page, four corners aren't enough; more points along the edges would be the next step.
-Then Phase 6, which needs a plan first.
+Phase 6: Gemini page reading and review. It needs a plan the owner approves first, and the owner has to make the AI Studio key
+and store it as an encrypted Cloudflare secret. The page photos and corners are already there ("Phase 5 record").
 
-### Phase 5 plan (approved by the owner, 2026-12-24)
-
-One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and both extras (page viewer, crops from a page).
-
-- **5A, built:** page photos are pictures with ids starting `page-`, in the same store and R2 bucket, so there is no migration
-  and no new storage version. They are never loaded with the other assets, because they are large. `Puzzle.photos` lists up
-  to four; `Grid.photo` holds the page, corners (parts of the photo's size), printed size and place from `Grid.origin`.
-  An older build can't read a board with a photo and leaves it alone until it is updated.
-- **5B, built:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
-  and columns with a guess.
-- **5C, built:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
-  portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.
-- `photoImport.ts` and the `photo_imports` table wait for Phase 6. Its `grids` repeat what `Grid.photo` now holds.
-
-**How it works**
-
-- **Start from a photo** makes a new 6×6 board with the pages on it and opens Case details, Photos. An undrawn grid takes
-  the printed size; a drawn one keeps its own (`placePhoto`). Every step can be undone.
-- The size guess (`guessSize`) looks for thin dark lines at equal distances. It runs only for an undrawn grid that never had
-  a photo, after a corner has moved, and stops when the player uses plus or minus.
-- Turning a page saves a turned copy under a new id. Page photos are never deleted from the device or R2.
-- `usePage` looks on this device, then on the server. `useStraightened` keeps the last eight results in memory.
-- The strength and on/off choice (key P) stay on the device. The photo shows only in Build.
-- `heic-to` (LGPL-3.0, 3.2 MB) is fetched only for a HEIC file the browser can't open. `pwa/plugin.ts` leaves such parts out of
-  the offline files; the service worker's install check would fail with them, because the page doesn't name them.
-
-**Checks (2026-12-24):** `tests/tracing.test.ts` straightens made-up tilted pages with noise (lines within a twentieth of a
-square) and guesses sizes from 6×6 to 16×16. In the built-in Chromium with a made-up 12-megapixel page: lining up by mouse
-and with imitated touch and pinch, the guess, drawing over it, a turned page, a second grid, the page viewer and a portrait
-crop, at 1280×800 and an emulated 375×812.
-
-**Not checked:** a real phone, Edge, a real page (glare, shadows, curves), converting a real HEIC file, page photos going
-through the live server, and the size of the full export with many pages in it.
+Still open from Phase 5: if lines ever drift in the middle of a curved page, add more points along the edges. Watch the size
+of the full export as pages add up.
 
 Still open from Phase 4: once real marks have synced, look at the live processing time (10 ms limit) and errors.
 
@@ -255,6 +224,40 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Phase 5 record (2026-12-24)
+
+One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and both extras (page viewer, crops from a page).
+
+- **5A, built:** page photos are pictures with ids starting `page-`, in the same store and R2 bucket, so there is no migration
+  and no new storage version. They are never loaded with the other assets, because they are large. `Puzzle.photos` lists up
+  to four; `Grid.photo` holds the page, corners (parts of the photo's size), printed size and place from `Grid.origin`.
+  An older build can't read a board with a photo and leaves it alone until it is updated.
+- **5B, built:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
+  and columns with a guess.
+- **5C, built:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
+  portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.
+- `photoImport.ts` and the `photo_imports` table wait for Phase 6. Its `grids` repeat what `Grid.photo` now holds.
+
+**How it works**
+
+- **Start from a photo** makes a new 6×6 board with the pages on it and opens Case details, Photos. An undrawn grid takes
+  the printed size; a drawn one keeps its own (`placePhoto`). Every step can be undone.
+- The size guess (`guessSize`) looks for thin dark lines at equal distances. It runs only for an undrawn grid that never had
+  a photo, after a corner has moved, and stops when the player uses plus or minus.
+- Turning a page saves a turned copy under a new id. Page photos are never deleted from the device or R2.
+- `usePage` looks on this device, then on the server. `useStraightened` keeps the last eight results in memory.
+- The strength and on/off choice (key P) stay on the device. The photo shows only in Build.
+- `heic-to` (LGPL-3.0, 3.2 MB) is fetched only for a HEIC file the browser can't open. `pwa/plugin.ts` leaves such parts out of
+  the offline files; the service worker's install check would fail with them, because the page doesn't name them.
+
+**Checks (2026-12-24):** `tests/tracing.test.ts` straightens made-up tilted pages with noise (lines within a twentieth of a
+square) and guesses sizes from 6×6 to 16×16. In the built-in Chromium with a made-up 12-megapixel page: lining up by mouse
+and with imitated touch and pinch, the guess, drawing over it, a turned page, a second grid, the page viewer and a portrait
+crop, at 1280×800 and an emulated 375×812.
+
+**Not checked by Claude:** a real phone, Edge, a real page (the owner reported that one lined up), converting a real HEIC file, page photos going
+through the live server, and the size of the full export with many pages in it.
 
 ### Phase 4D record (2026-12-23)
 
