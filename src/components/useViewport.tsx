@@ -76,6 +76,19 @@ export function useViewport({ rows, columns }: GridSize, margin: number) {
     return () => element.removeEventListener('wheel', onWheel);
   }, [zoomAt]);
 
+  /** Moves the board so that a place on it shows, if it doesn't already. */
+  const reveal = useCallback(
+    (x: number, y: number) => {
+      setView((v) => {
+        const at = { x: v.x + x * v.scale, y: v.y + y * v.scale };
+        const inside = at.x > 40 && at.y > 40 && at.x < size.width - 40 && at.y < size.height - 40;
+        if (inside || fitted.current) return v;
+        return { ...v, x: size.width / 2 - x * v.scale, y: size.height / 2 - y * v.scale };
+      });
+    },
+    [size],
+  );
+
   const toFrame = (clientX: number, clientY: number): Point => {
     const box = frame.current!.getBoundingClientRect();
     return { x: clientX - box.left, y: clientY - box.top };
@@ -118,6 +131,7 @@ export function useViewport({ rows, columns }: GridSize, margin: number) {
     view,
     fit,
     zoomAt,
+    reveal,
     toFrame,
     toBoard,
     pointers,

@@ -30,14 +30,17 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   page (`aabeca2`, `27b5512`, `0170926`). Asked whether a real page lined up on the phone and the computer, the owner said yes.
   They didn't mention the size guess, HEIC files or a photo syncing between devices.
 - **Bug fixes after a full review (2026-12-24):** done; waiting for the owner to try them. See "Bug fix record".
-- **Phase 6: in progress.** Plan approved (owner, 2026-12-24), one sign-off after 6C. 6A is built; see "Phase 6 plan and record".
-- `npm test` 249/249.
+- **Phase 6A: CLOSED / approved (owner, 2026-12-24).** The Gemini route, the questions, measuring walls.
+- **Phases 6B, 6C and 7: in progress as one run with one sign-off (plan approved by the owner, 2026-12-24).** 6B and 6C are
+  built; see "Phase 6 plan and record".
+- `npm test` 272/272.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 6B: turn the answers into a board (see "Phase 6 plan and record"). Before that, or alongside, ask the two larger models
-the same questions: their free requests ran out on 2026-12-24. Two or three requests each are enough to compare.
+Phase 7: 7A settings, highlights and clue word help; 7B print and help; 7C thumbnails with marks, envelopes, sound and
+animations. Then check every included row of both parity tables in `SPEC.md`. The two larger Gemini models still have to be
+compared: their free requests ran out on 2026-12-24. Two or three requests each are enough.
 
 Still open from Phase 5: if lines ever drift in the middle of a curved page, add more points along the edges. Watch the size
 of the full export as pages add up.
@@ -80,14 +83,16 @@ Still open from Phase 4: once real marks have synced, look at the live processin
 ### Phase 6 plan and record
 
 Approved by the owner on 2026-12-24. Approval covers pushing each step, the 12 free color printables in `test-pages/`, and sending
-them to Gemini. The key is a Cloudflare secret (Production) and is in the git-ignored `.env` for local work. Cropping portraits
-from the page by itself was offered as an extra and is not approved.
+them to Gemini. The key is a Cloudflare secret (Production) and is in the git-ignored `.env` for local work. The owner
+also approved cropping portraits from the page automatically.
 
 - **6A, built:** the route, the questions and answers, measuring walls, and a comparison on test pages. Nothing visible.
-- **6B:** answers become rooms, walls, doors, windows, floors, objects, people and clues, as one undo step, asking first when
-  something is drawn. A printed legend overrides occupancy. Unknown objects become custom objects cropped from the page.
-- **6C:** amber outlines, "Next uncertain item", "Accept board", Play locked until then, and messages for limits, no connection
-  and failed reads. What is left to review is saved in the puzzle, so it syncs; an older build can't open such a board.
+- **6B, built:** answers become rooms, walls, doors, windows, floors, objects, people, portraits and clues, as one undo step. The
+  box says so first when something is drawn. A printed legend overrides occupancy. Unknown objects become custom objects
+  cropped from the page.
+- **6C, built:** amber outlines, "Next uncertain item" (key N), "Looks right", "Accept board", Play locked until then, and messages
+  for limits, no connection and failed reads. What is left to review is `Puzzle.review`, so it syncs; an older build can't open
+  such a board.
 - Gemini's raw answer stays on the device that asked, and corrections aren't logged, so `photoImport.ts` and the
   `photo_imports` table stay unused.
 
@@ -99,6 +104,20 @@ from the page by itself was offered as an extra and is not approved.
 - `POST /api/read` adds the key and passes the body on unread, because of the 10 ms limit. It sends spaces until Google
   answers, so the status is always 200 and a refusal is in `error.code` (`answerText`).
 - `walls.ts` measures how thick each printed line is, then joins squares where their whole border looks least like a wall.
+
+**How 6B and 6C work**
+
+- `pageReading.ts` decides what to ask and what an answer may change; `assemble.ts` draws it; `review.ts` holds the open questions.
+  `readPage.ts` makes the pictures and asks, `useReading.ts` runs it for the open board.
+- Answers are kept in the `state` store as `reading <puzzleId>` until the board is deleted. Each is tied to the photo, corners and size it
+  was asked about (`about`), and `used` says which are on the board. Missing parts can be added later without touching the rest.
+- A question is sent once. Only the player can ask again, because refused requests count too. At most 3 run at once.
+- If everything arrived and the board wasn't changed meanwhile, it is drawn at once. Otherwise the player taps "Use what was read".
+- `evenLight` takes shadow and lamplight off a photo before measuring and asking. Clean pages stay as they are. On a tilted, shaded
+  test photo it brought most tables and rugs back.
+- Amber comes from our own checks: a doubtful wall, a room without a name, every door and window, a spot with little or nothing
+  drawn, a drawn spot without an object, large objects, something the legend doesn't list, `[?]` in a clue.
+- Changing a doubtful thing settles it (`settleReview`, inside `commitPuzzle`), and undo brings the question back.
 
 **What was found (2026-12-24)**
 
@@ -174,15 +193,15 @@ making and deleting a temporary database for the restore rehearsal.
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
-- `src/lib/`: `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
+- `src/lib/`: `settings.ts` (choices kept on this device), `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
   `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
-  `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
+  `ReadPage.tsx` (asking), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
   corners on), `PagePanel.tsx` (the page beside the clues), `Portrait.tsx`, `TextField.tsx` (saves when left),
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; one file
   per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.

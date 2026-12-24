@@ -51,6 +51,10 @@ const floorId = oneOf(floorIds, 'plain');
 const roomAnswer = z.object({
   key: z.string().describe('The letter used for this room in roomMap'),
   name: z.string().describe('The printed room name, or empty when none is printed'),
+  labelSquares: z
+    .array(z.string())
+    .optional()
+    .describe('The squares its printed name lies on, as "row,column"'),
   floor: floorId,
   confidence: sure,
 });
@@ -80,6 +84,14 @@ const personAnswer = z.object({
   clue: z.string(),
   isVictim: z.boolean(),
   group: z.string().describe('A printed heading the person is under, or empty'),
+  portraitPage: z
+    .number()
+    .optional()
+    .describe('The number of the picture with their portrait, from 1'),
+  portraitBox: z
+    .array(z.number())
+    .optional()
+    .describe('The drawn portrait on the card as [ymin, xmin, ymax, xmax], from 0 to 1000'),
   confidence: sure,
 });
 const legendAnswer = z.object({
@@ -112,6 +124,7 @@ The other pictures are the whole pages.
 
 roomMap: exactly ${rows} lists of exactly ${columns} letters. Every room gets its own letter. Rooms are closed off by THICK black lines. Thin lines are only the squares. A change of floor without a thick line is not a new room. Use "." for squares that are cut away and not part of the board. Follow the thick lines square by square; rooms can be L-shaped or go around other rooms.
 rooms: one entry for each letter. The names are in white labels, and a label can stick out over a neighboring room. If a room only has a number printed on its floor, that is its name.
+labelSquares: read the blue numbers of the squares that the printed name lies on. Go through every label on the board, and make sure each one has an entry in rooms.
 floor: the room's main floor, one of: plain, ${floorIds.join(', ')}. otherFloors: squares inside a room whose floor differs from it, such as water or sand.
 openings: doors and windows drawn on the lines between squares or on the outer edge. Often there are none.
 confidence: "low" when it could be something else, "medium" when you had to judge.`;
@@ -128,6 +141,7 @@ confidence: "low" when part is hidden or it could be something else, "medium" wh
 const TEXT_PROMPT = `
 These pictures are the pages of one puzzle.
 people: every person card in reading order, with the printed name and the complete clue, copied word for word with its punctuation. Join lines broken by the layout with a space. Write [?] in place of any word you can't read; never guess it. isVictim is true for the card that is marked as the victim. A clue text that calls the person the victim stays in the clue.
+portraitPage and portraitBox: where the person's drawn portrait is, tight around the picture itself and without the name or the clue. Measured on the whole picture, from 0 to 1000 each way. Leave both out when no portrait is printed.
 generalClues: extra clues or notes for this case that are not on a person's card. specialRules: rules made for this case only, such as who may be where. Put each text in one of the two, not both. Leave out the standard explanations printed with every puzzle: how to play, one person per row and column, what "beside" means, that the killer was alone with the victim, and advertising.
 legend: every item under "can be occupied" or "cannot be occupied", with the closest type id, or "other". The ids: ${typeIds.join(', ')}.
 title, caseNumber, difficulty: as printed, or empty.
@@ -228,7 +242,13 @@ export interface RoomsReading {
   /** Index into `rooms` for each square key. Cut-away and unread squares are left out. */
   roomOf: Record<string, number>;
   missing: string[];
-  rooms: { name: string; floor?: string; sure: Sure }[];
+  rooms: {
+    name: string;
+    floor?: string;
+    /** Squares that the printed name lies on. */
+    label?: string[];
+    sure: Sure;
+  }[];
   floors: Record<string, string>;
   openings: { edge: string; kind: 'door' | 'window'; sure: Sure }[];
   /** Parts of the answer that made no sense and were left out. */
@@ -284,9 +304,11 @@ export function readRooms(text: string, rows: number, columns: number): RoomsRea
   const keys = [...new Set(named.map((room) => room.key))];
   const rooms: RoomsReading['rooms'] = keys.map((key) => {
     const room = named.find((r) => r.key === key)!;
+    const label = readSquares(room.labelSquares ?? [], whole, drop);
     return {
       name: room.name.trim().slice(0, 80),
       ...(room.floor !== 'plain' && { floor: room.floor }),
+      ...(label.length > 0 && { label }),
       sure: room.confidence,
     };
   });
@@ -344,16 +366,60 @@ export function readObjects(text: string, part: Part): ObjectsReading | undefine
   return { objects, dropped };
 }
 
+/** Where a portrait is printed. Everything is a part of the page's size. */
+export interface PortraitSpot {
+  /** Index into the pages that were sent. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function readSpot(page: number | undefined, box: number[] | undefined): PortraitSpot | undefined {
+  if (!box || box.length !== 4 || !box.every((n) => n >= 0 && n <= 1000)) return undefined;
+  const [top, left, bottom, right] = box.map((n) => n / 1000) as [number, number, number, number];
+  const [width, height] = [right - left, bottom - top];
+  // A portrait is a small part of the page, and never a thin strip.
+  if (width < 0.02 || height < 0.02 || width > 0.4 || height > 0.4) return undefined;
+  if (width / height > 3 || height / width > 3) return undefined;
+  return { page: Math.max(0, Math.round(page ?? 1) - 1), x: left, y: top, width, height };
+}
+
+const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1]!;
+
+/** Portraits on one page are printed at one size, so a box that differs a lot is a slip. */
+function likeTheOthers(people: TextReading['people']): TextReading['people'] {
+  const spots = people.flatMap((person) => person.portrait ?? []);
+  if (spots.length < 3) return people;
+  const [width, height] = [middle(spots.map((s) => s.width)), middle(spots.map((s) => s.height))];
+  const near = (a: number, b: number) => a < b * 1.6 && b < a * 1.6;
+  return people.map(({ portrait, ...person }) =>
+    portrait && near(portrait.width, width) && near(portrait.height, height)
+      ? { ...person, portrait }
+      : person,
+  );
+}
+
 export interface TextReading {
   title: string;
   caseNumber: string;
   difficulty: string;
-  people: { name: string; clue: string; isVictim: boolean; group: string; sure: Sure }[];
+  people: {
+    name: string;
+    clue: string;
+    isVictim: boolean;
+    group: string;
+    sure: Sure;
+    portrait?: PortraitSpot;
+  }[];
   generalClues: string[];
   specialRules: string[];
   legend: { name: string; type: string; canBeOccupied: boolean }[];
   dropped: number;
 }
+
+const optional = (portrait: PortraitSpot | undefined) => (portrait ? { portrait } : {});
 
 /** Undefined when nothing could be used. */
 export function readText(text: string): TextReading | undefined {
@@ -371,14 +437,17 @@ export function readText(text: string): TextReading | undefined {
     title: words(answer.title, 200),
     caseNumber: words(answer.caseNumber, 40),
     difficulty: words(answer.difficulty, 40),
-    people: readable(answer.people, personAnswer, drop).map((person) => ({
-      name: words(person.name, 80),
-      clue: words(person.clue, 2000),
-      isVictim: person.isVictim,
-      group: words(person.group, 80),
-      // A gap the model left has to be looked at, however sure it says it is.
-      sure: person.clue.includes('[?]') ? 'low' : person.confidence,
-    })),
+    people: likeTheOthers(
+      readable(answer.people, personAnswer, drop).map((person) => ({
+        name: words(person.name, 80),
+        clue: words(person.clue, 2000),
+        isVictim: person.isVictim,
+        group: words(person.group, 80),
+        // A gap the model left has to be looked at, however sure it says it is.
+        sure: person.clue.includes('[?]') ? ('low' as const) : person.confidence,
+        ...optional(readSpot(person.portraitPage, person.portraitBox)),
+      })),
+    ),
     generalClues: texts(answer.generalClues),
     specialRules: texts(answer.specialRules),
     legend: readable(answer.legend, legendAnswer, drop).map((item) => ({

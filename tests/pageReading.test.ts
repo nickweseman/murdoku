@@ -1,0 +1,403 @@
+import { describe, expect, it } from 'vitest';
+import { readSettings } from '../src/lib/settings.ts';
+import type { Measured } from '../src/model/assemble.ts';
+import { readableName } from '../src/model/assemble.ts';
+import { commitPuzzle, commit, createDraft, undo, type Draft } from '../src/model/draft.ts';
+import { edgeKey, squareKey } from '../src/model/geometry.ts';
+import { addObject, isOccupiable, moveObject } from '../src/model/objects.ts';
+import {
+  currentJob,
+  isUsable,
+  putOnBoard,
+  questionsFor,
+  wouldReplace,
+  type ReadingJob,
+} from '../src/model/pageReading.ts';
+import { puzzleSchema, type Puzzle } from '../src/model/puzzle.ts';
+import { readRooms, readText } from '../src/model/reading.ts';
+import { renameRoom, resizeBoard, roomAt } from '../src/model/rooms.ts';
+import { acceptBoard, checkItem, needsReview, openItems } from '../src/model/review.ts';
+import { measureBusy } from '../src/model/walls.ts';
+
+const CORNERS = [
+  { x: 0, y: 0 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+];
+const GRID = 'grid-1';
+
+/** A 6 × 6 board with a page: a left room of three columns and a right one. */
+function board(): Draft {
+  const draft = createDraft(6, 6);
+  const photo = { pictureId: 'page-1', corners: CORNERS, rows: 6, columns: 6 };
+  return {
+    ...draft,
+    puzzle: {
+      ...draft.puzzle,
+      photos: ['page-1'],
+      grids: [
+        { ...draft.puzzle.grids[0]!, id: GRID, photo: { ...photo, at: { row: 0, column: 0 } } },
+      ],
+    },
+  };
+}
+function measured(
+  busy: Record<string, number> = {},
+  change: Record<string, number> = {},
+): Measured {
+  const lines = new Map<string, number>();
+  for (let row = 0; row < 6; row++) {
+    for (let column = 0; column < 6; column++) {
+      if (row > 0) lines.set(edgeKey(row, column, 'top'), 0);
+      if (column > 0) lines.set(edgeKey(row, column, 'left'), column === 3 ? 1 : 0);
+    }
+  }
+  for (const [edge, share] of Object.entries(change)) lines.set(edge, share);
+  return { lines, busy };
+}
+const rooms = {
+  roomMap: Array.from({ length: 6 }, () => ['A', 'A', 'A', 'B', 'B', 'B']),
+  rooms: [
+    { key: 'A', name: 'KITCHEN', floor: 'tile', confidence: 'high', labelSquares: ['1,2'] },
+    { key: 'B', name: 'Dining Room', floor: 'plain', confidence: 'high' },
+  ],
+  otherFloors: [],
+  openings: [{ kind: 'door', square: '2,3', side: 'right', confidence: 'high' }],
+};
+const thing = (type: string, name: string, ...squares: string[]) => ({
+  type,
+  name,
+  squares,
+  confidence: 'high',
+});
+const text = {
+  title: 'THE LAST SUPPER',
+  caseNumber: '12',
+  difficulty: 'hard',
+  people: [
+    { name: 'Ann', clue: 'She was beside a [?].', isVictim: false, group: '', confidence: 'high' },
+    { name: 'Bo', clue: '', isVictim: true, group: '', confidence: 'high' },
+  ],
+  generalClues: ['The killer left a glove.'],
+  specialRules: [],
+  legend: [
+    { name: 'Table', type: 'table', canBeOccupied: true },
+    { name: 'Chairs', type: 'chair', canBeOccupied: true },
+    { name: 'Gong', type: 'other', canBeOccupied: false },
+  ],
+};
+const job = (answers: Record<string, unknown>, used: string[] = []): ReadingJob => ({
+  puzzleId: 'p',
+  about: {},
+  answers: Object.fromEntries(Object.entries(answers).map(([k, v]) => [k, JSON.stringify(v)])),
+  problems: {},
+  used,
+});
+const ROOMS = `rooms:${GRID}`;
+const OBJECTS = `objects:${GRID}:0`;
+const whys = (puzzle: Puzzle, kind: string) =>
+  puzzle.review!.filter((item) => item.kind === kind).map((item) => item.why);
+
+describe('putting a page on the board', () => {
+  const all = {
+    text,
+    [ROOMS]: rooms,
+    [OBJECTS]: {
+      objects: [
+        thing('chair', 'chair', '1,1'),
+        thing('table', 'table', '2,2', '2,3'),
+        thing('other', 'gong', '5,5'),
+        thing('other', 'Gong', '6,6'),
+        thing('lamp', 'lamp', '3,1'),
+        thing('bed', 'bed', '4,4', '4,5'),
+      ],
+    },
+  };
+  const busy: Record<string, number> = Object.fromEntries(
+    ['0,0', '1,1', '1,2', '4,4', '5,5', '3,3', '3,4', '4,0'].map((square) => [square, 0.5]),
+  );
+  busy['2,0'] = 0;
+  const read = () => putOnBoard(board().puzzle, job(all), { [GRID]: measured(busy) }, []);
+
+  it('draws rooms, floors, doors, objects and people, and saves', () => {
+    const { puzzle, created, used } = read();
+    expect(puzzleSchema.safeParse(puzzle).error).toBeUndefined();
+    const [grid] = puzzle.grids;
+    expect(grid!.rooms.map((room) => [room.name, room.squares.length])).toEqual([
+      ['Kitchen', 18],
+      ['Dining Room', 18],
+    ]);
+    expect(grid!.floors['0,0']).toBe('tile');
+    expect(grid!.floors['0,5']).toBeUndefined();
+    expect(grid!.edges['v:1:3']).toBe('door');
+    expect(puzzle).toMatchObject({ title: 'The Last Supper', difficulty: 'Hard' });
+    expect(puzzle.source.caseNumber).toBe('12');
+    expect(puzzle.people.map((p) => [p.name, p.isVictim])).toEqual([
+      ['Ann', false],
+      ['Bo', true],
+    ]);
+    expect(used.sort()).toEqual([`drawn:${GRID}`, OBJECTS, ROOMS, 'text'].sort());
+    // Both gongs share one new object, named as it was read first.
+    expect(created.map((c) => c.object.name)).toEqual(['gong']);
+    expect(grid!.objects.filter((o) => o.type === created[0]!.object.id)).toHaveLength(2);
+  });
+
+  it('follows the printed legend and turns what lies the other way', () => {
+    const { objects } = read().puzzle.grids[0]!;
+    expect(isOccupiable(objects.find((o) => o.type === 'table')!)).toBe(true);
+    expect(objects.find((o) => o.type === 'chair')!.canBeOccupied).toBeUndefined();
+    expect(objects.find((o) => o.type === 'bed')!.rotation).toBe(90);
+  });
+
+  it('asks about what our own checks doubt, however sure the answer is', () => {
+    const { puzzle } = read();
+    const about = (type: string) => {
+      const object = puzzle.grids[0]!.objects.find((o) => o.type === type)!;
+      return puzzle.review!.find((item) => item.targetId === object.id)?.why;
+    };
+    expect(about('chair')).toBeUndefined();
+    expect(about('table')).toMatch(/how many squares/);
+    expect(about('lamp')).toMatch(/nothing is drawn.*legend/);
+    expect(whys(puzzle, 'opening')).toHaveLength(1);
+    expect(whys(puzzle, 'person')).toEqual([expect.stringContaining('[?]')]);
+    expect(puzzle.review!.filter((item) => item.kind === 'square').map((i) => i.squares)).toEqual([
+      ['4,0'],
+    ]);
+  });
+
+  it('marks a doubtful wall once, with all its pieces', () => {
+    const lines = measured({}, { 'v:2:3': 0.1, 'v:3:3': 0.1, 'h:1:0': 0.9 });
+    const { puzzle } = putOnBoard(board().puzzle, job({ [ROOMS]: rooms }), { [GRID]: lines }, []);
+    const walls = puzzle.review!.filter((item) => item.kind === 'wall').map((i) => i.edges);
+    expect(walls).toHaveLength(2);
+    expect(walls).toContainEqual(['v:2:3', 'v:3:3']);
+    expect(walls).toContainEqual(['h:1:0']);
+  });
+
+  it('leaves out squares that are cut away at the edge, and asks about them', () => {
+    const map = rooms.roomMap.map((row, r) => row.map((k, c) => (r === 0 && c === 5 ? '.' : k)));
+    map[3]![1] = '.';
+    const { puzzle } = putOnBoard(
+      board().puzzle,
+      job({ [ROOMS]: { ...rooms, roomMap: map } }),
+      { [GRID]: measured() },
+      [],
+    );
+    expect(puzzle.grids[0]!.missing).toEqual(['0,5']);
+    expect(whys(puzzle, 'cut')).toHaveLength(1);
+  });
+
+  it('adds the missing parts later without touching what was done since', () => {
+    const first = putOnBoard(
+      board().puzzle,
+      job({ [OBJECTS]: { objects: [thing('table', 'table', '2,2')] } }),
+      { [GRID]: measured() },
+      [],
+    );
+    const { id } = roomAt(first.puzzle.grids[0]!, '0,0')!;
+    const named = {
+      ...first.puzzle,
+      grids: [renameRoom(first.puzzle.grids[0]!, id, 'My name')],
+    };
+    const later = putOnBoard(
+      named,
+      job({ ...all, [OBJECTS]: { objects: [thing('table', 'table', '2,2')] } }, first.used),
+      { [GRID]: measured() },
+      [],
+    );
+    const [grid] = later.puzzle.grids;
+    expect(grid!.rooms.map((room) => room.name)).toEqual(['My name', 'Dining Room']);
+    expect(grid!.objects).toHaveLength(1);
+    expect(isOccupiable(grid!.objects[0]!)).toBe(true);
+    expect(later.puzzle.people).toHaveLength(2);
+  });
+
+  it('keeps people who are already there, with their ids and colors', () => {
+    const before = read().puzzle;
+    const again = putOnBoard(before, job({ text }), {}, []).puzzle;
+    expect(again.people.map(({ id, color }) => [id, color])).toEqual(
+      before.people.map(({ id, color }) => [id, color]),
+    );
+    expect(again.generalClues).toEqual(before.generalClues);
+  });
+
+  it('has printed squares and player marks in the same place after the board was moved', () => {
+    const start = board();
+    const context = { newId: () => crypto.randomUUID(), remembered: [] };
+    const moved = resizeBoard(start.puzzle.grids[0]!, 'top', 1, context);
+    const { puzzle } = putOnBoard(
+      { ...start.puzzle, grids: [moved] },
+      job({ [ROOMS]: rooms }),
+      { [GRID]: measured() },
+      [],
+    );
+    expect(puzzle.grids[0]).toMatchObject({ rows: 6, columns: 6 });
+    expect(puzzle.grids[0]!.origin ?? { row: 0, column: 0 }).toEqual({ row: 0, column: 0 });
+  });
+});
+
+describe('the answers that are kept', () => {
+  it('forgets answers about other corners and knows when undo took the board away', () => {
+    const { puzzle } = board();
+    const id = puzzle.id;
+    const fresh = { ...currentJob(puzzle, undefined), answers: { [ROOMS]: '{}', text: '{}' } };
+    expect(currentJob(puzzle, fresh).answers).toEqual(fresh.answers);
+    const [grid] = puzzle.grids;
+    const photo = { ...grid!.photo!, rows: 7 };
+    const changed = { ...puzzle, grids: [{ ...grid!, photo }] };
+    expect(Object.keys(currentJob(changed, fresh).answers)).toEqual(['text']);
+    expect(currentJob(puzzle, { ...fresh, used: [`drawn:${GRID}`, 'text'] }).used).toEqual([]);
+    expect(currentJob({ ...puzzle, id: 'other' }, fresh).answers).toEqual({});
+    expect(id).toBe(fresh.puzzleId);
+  });
+
+  it('asks three questions about a small board, and more about a large one', () => {
+    const { puzzle } = board();
+    expect(questionsFor(puzzle)).toHaveLength(3);
+    const [grid] = puzzle.grids;
+    const large = { ...grid!, photo: { ...grid!.photo!, rows: 16, columns: 16 } };
+    expect(questionsFor({ ...puzzle, grids: [large] })).toHaveLength(6);
+  });
+
+  it('says when something drawn would be replaced', () => {
+    const { puzzle } = board();
+    expect(wouldReplace(puzzle, job({}))).toBe(false);
+    const drawn = { ...puzzle, grids: [addObject(puzzle.grids[0]!, 'chair', ['0,0'], 'a')] };
+    expect(wouldReplace(drawn, job({}))).toBe(true);
+    expect(wouldReplace(drawn, job({}, [`drawn:${GRID}`]))).toBe(false);
+  });
+
+  it('refuses answers with nothing in them', () => {
+    const { puzzle } = board();
+    expect(isUsable(puzzle, { about: 'text' }, 'Sorry, I can’t.')).toBe(false);
+    expect(isUsable(puzzle, { about: 'rooms', gridId: GRID }, '{"roomMap":[]}')).toBe(false);
+    expect(isUsable(puzzle, { about: 'text' }, JSON.stringify(text))).toBe(true);
+  });
+});
+
+describe('looking the board over', () => {
+  const start = (): Draft => {
+    const draft = board();
+    const answers = {
+      text,
+      [ROOMS]: rooms,
+      [OBJECTS]: { objects: [thing('sofa', 'sofa', '2,2', '2,3'), thing('lamp', 'lamp', '3,1')] },
+    };
+    const result = putOnBoard(draft.puzzle, job(answers), { [GRID]: measured() }, []);
+    return commitPuzzle(draft, result.puzzle);
+  };
+
+  it('is one undo step', () => {
+    const draft = start();
+    expect(draft.history.steps).toHaveLength(1);
+    expect(needsReview(draft.puzzle)).toBe(true);
+    const back = undo(draft).puzzle;
+    expect(needsReview(back)).toBe(false);
+    expect(back.people).toEqual([]);
+  });
+
+  it('counts a changed thing as looked at, and undo brings the question back', () => {
+    const draft = start();
+    const [sofa] = draft.puzzle.grids[0]!.objects;
+    const count = openItems(draft.puzzle).length;
+    const moved = commit(draft, moveObject(draft.puzzle.grids[0]!, sofa!.id, 3, 1));
+    expect(openItems(moved.puzzle)).toHaveLength(count - 1);
+    expect(openItems(moved.puzzle).some((item) => item.targetId === sofa!.id)).toBe(false);
+    expect(openItems(undo(moved).puzzle)).toHaveLength(count);
+  });
+
+  it('keeps the questions in place when rows are added at the top', () => {
+    const draft = start();
+    const count = openItems(draft.puzzle).length;
+    const context = { newId: () => crypto.randomUUID(), remembered: [] };
+    const next = commit(draft, resizeBoard(draft.puzzle.grids[0]!, 'top', 1, context));
+    expect(openItems(next.puzzle)).toHaveLength(count);
+    expect(next.puzzle.review!.find((item) => item.kind === 'opening')!.edges).toEqual(['v:2:3']);
+  });
+
+  it('opens for playing once it is accepted', () => {
+    const draft = start();
+    const [first] = draft.puzzle.review!;
+    const checked = checkItem(draft.puzzle, first!.id);
+    expect(checked.review).toHaveLength(draft.puzzle.review!.length - 1);
+    const accepted = acceptBoard(checked);
+    expect(needsReview(accepted)).toBe(false);
+    expect(puzzleSchema.safeParse(accepted).success).toBe(true);
+  });
+});
+
+describe('what is taken from answers', () => {
+  it('gives a name to the room it is printed in, even when the squares are wrong', () => {
+    const map = rooms.roomMap.map((row) => row.map(() => 'B'));
+    const answer = { ...rooms, roomMap: map };
+    const { puzzle } = putOnBoard(
+      board().puzzle,
+      job({ [ROOMS]: answer }),
+      { [GRID]: measured() },
+      [],
+    );
+    expect(roomAt(puzzle.grids[0]!, '0,0')!.name).toBe('Kitchen');
+    expect(readRooms(JSON.stringify(answer), 6, 6)!.rooms[0]!.label).toEqual(['0,1']);
+  });
+
+  it('writes capitals in a readable way', () => {
+    expect(readableName('SANTA’S LODGE')).toBe('Santa’s Lodge');
+    expect(readableName('BAR')).toBe('BAR');
+    expect(readableName('McDuff')).toBe('McDuff');
+  });
+
+  it('keeps portraits that look like the others and drops odd ones', () => {
+    const person = (name: string, portraitBox: number[]) => ({
+      name,
+      clue: 'x',
+      isVictim: false,
+      group: '',
+      confidence: 'high',
+      portraitPage: 1,
+      portraitBox,
+    });
+    const people = [
+      person('A', [100, 100, 200, 170]),
+      person('B', [100, 300, 200, 370]),
+      person('C', [100, 500, 205, 575]),
+      person('D', [100, 100, 450, 480]),
+      person('E', [0, 0, 1200, 10]),
+    ];
+    const found = readText(JSON.stringify({ ...text, people }))!.people;
+    expect(found.map((p) => p.portrait !== undefined)).toEqual([true, true, true, false, false]);
+    expect(found[0]!.portrait).toMatchObject({ page: 0, x: 0.1, y: 0.1 });
+  });
+
+  it('tells a drawn square from an empty one, also in dim light', () => {
+    for (const paper of [250, 130]) {
+      const [size, side] = [40, 4 * 40 + 40];
+      const data = new Uint8ClampedArray(side * side * 4).fill(paper);
+      for (let y = 0; y < side; y++) {
+        for (let x = 0; x < side; x++) {
+          const [column, row] = [Math.floor(x / size - 0.5), Math.floor(y / size - 0.5)];
+          const drawn = row === 1 && column === 2 && (x + y) % 6 < 3;
+          if (drawn) data.fill(paper * 0.3, (y * side + x) * 4, (y * side + x) * 4 + 3);
+        }
+      }
+      const busy = measureBusy({ data, width: side, height: side }, 4, 4, 0.5);
+      expect(busy[squareKey(1, 2)]).toBeGreaterThan(0.2);
+      expect(busy[squareKey(2, 2)]).toBeLessThan(0.05);
+    }
+  });
+});
+
+describe('settings', () => {
+  it('ignores what makes no sense and keeps the rest', () => {
+    const read = readSettings({
+      theme: 'purple',
+      volume: 900,
+      timer: true,
+      wallSize: 10,
+      extra: 1,
+    });
+    expect(read).toMatchObject({ theme: 'device', volume: 50, timer: true, wallSize: 10 });
+    expect(read).not.toHaveProperty('extra');
+    expect(readSettings(undefined).model).toBe('gemini-3.5-flash-lite');
+  });
+});

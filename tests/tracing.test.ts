@@ -4,6 +4,7 @@ import { addObject } from '../src/model/objects.ts';
 import { createGrid, puzzleSchema } from '../src/model/puzzle.ts';
 import { resizeBoard } from '../src/model/rooms.ts';
 import {
+  evenLight,
   areUsable,
   DEFAULT_CORNERS,
   guessSize,
@@ -169,5 +170,43 @@ describe('a photo behind a board', () => {
     expect(removed.puzzle.grids[0]!.photo).toBeUndefined();
     expect(undo(removed).puzzle.grids).toEqual(next.puzzle.grids);
     expect(removePage(removed.puzzle, 'page-2')).not.toHaveProperty('photos');
+  });
+});
+
+describe('the light on a page', () => {
+  /** Paper with some ink on it, under light that depends on the place. */
+  const page = (light: (u: number, v: number) => number) => {
+    const [width, height] = [480, 360];
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const ink = x % 40 < 4 || (x > 300 && y > 200 && x < 380 && y < 280);
+        const value = (ink ? 60 : 245) * light(x / width, y / height);
+        data.set([value, value * 0.98, value * 0.9], (y * width + x) * 4);
+      }
+    }
+    return { data, width, height };
+  };
+  const at = ({ data, width }: { data: Uint8ClampedArray; width: number }, x: number, y: number) =>
+    data[(y * width + x) * 4]!;
+
+  it('takes a shadow away and keeps the ink dark', () => {
+    const shaded = page((u, v) => (0.4 + 0.6 * u) * (1 - 0.2 * v));
+    const even = evenLight(shaded);
+    for (const [x, y] of [
+      [20, 340],
+      [20, 20],
+      [460, 20],
+      [460, 340],
+      [260, 180],
+    ] as const) {
+      expect(at(even, x, y)).toBeGreaterThan(230);
+      expect(at(even, x - (x % 40) + 1, y)).toBeLessThan(90);
+    }
+  });
+
+  it('leaves a page in good light alone', () => {
+    const clean = page(() => 1);
+    expect(evenLight(clean)).toBe(clean);
   });
 });

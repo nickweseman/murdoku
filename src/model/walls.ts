@@ -76,6 +76,51 @@ export function measureLines(
   return lines;
 }
 
+/**
+ * How much is drawn on each square: the part of its middle where the picture changes sharply, from 0
+ * to 1. The top is left out, because room names are printed there. Tells whether an object stands there.
+ */
+export function measureBusy(
+  flat: Pixels,
+  rows: number,
+  columns: number,
+  margin: number,
+): Record<string, number> {
+  const { data, width, height } = flat;
+  const wide = width / (columns + 2 * margin);
+  const tall = height / (rows + 2 * margin);
+  const [ACROSS, DOWN] = [30, 24];
+  const light = (x: number, y: number) => {
+    const column = Math.min(width - 1, Math.max(0, Math.round((x + margin) * wide)));
+    const row = Math.min(height - 1, Math.max(0, Math.round((y + margin) * tall)));
+    const at = (row * width + column) * 4;
+    return data[at]! * 0.3 + data[at + 1]! * 0.6 + data[at + 2]! * 0.1;
+  };
+  // In dim light every difference is smaller, so it is compared with the brightest parts.
+  const lights: number[] = [];
+  for (let i = 0; i < 4000; i++) {
+    lights.push(light((columns * ((i * 37) % 4000)) / 4000, (rows * i) / 4000));
+  }
+  const sharp = 40 * Math.max(0.4, lights.sort((a, b) => a - b)[3800]! / 250);
+
+  const busy: Record<string, number> = {};
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const at = (i: number, j: number) =>
+        light(column + 0.15 + (0.7 * i) / ACROSS, row + 0.3 + (0.55 * j) / DOWN);
+      let count = 0;
+      for (let i = 1; i < ACROSS; i++) {
+        for (let j = 1; j < DOWN; j++) {
+          const here = at(i, j);
+          if (Math.abs(here - at(i, j - 1)) + Math.abs(here - at(i - 1, j)) > sharp) count++;
+        }
+      }
+      busy[squareKey(row, column)] = count / ((ACROSS - 1) * (DOWN - 1));
+    }
+  }
+  return busy;
+}
+
 /** How much the lines straight before and after a line say about it. */
 const NEIGHBORS = 0.3;
 

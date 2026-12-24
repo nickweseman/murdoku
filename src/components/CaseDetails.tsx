@@ -29,6 +29,9 @@ interface Props {
   addPicture: (data: string) => string;
   /** False when this device's storage can't be opened. Then photos can't be kept. */
   canSave: boolean;
+  onRead: () => void;
+  /** The person to open at once. */
+  personId?: string;
   onClose: () => void;
 }
 
@@ -144,8 +147,8 @@ function CaseTabBody({ puzzle, onEdit }: Props) {
   );
 }
 
-function PeopleTab({ puzzle, onEdit, addPicture }: Props) {
-  const [openId, setOpenId] = useState<string>();
+function PeopleTab({ puzzle, onEdit, addPicture, personId }: Props) {
+  const [openId, setOpenId] = useState(personId);
   const [text, setText] = useState('');
   const [pasting, setPasting] = useState(puzzle.people.length === 0);
   const found = parsePeople(text);

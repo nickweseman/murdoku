@@ -89,6 +89,7 @@ export function PhotosTab(props: {
   puzzle: Puzzle;
   canSave: boolean;
   onEdit: (change: (puzzle: Puzzle) => Puzzle) => void;
+  onRead: () => void;
 }) {
   const { puzzle, onEdit } = props;
   const { grids } = puzzle;
@@ -169,6 +170,11 @@ export function PhotosTab(props: {
               </div>
             );
           })}
+          {grids.some((grid) => grid.photo) && (
+            <button className="button primary self-start px-4" onClick={props.onRead}>
+              Read the page…
+            </button>
+          )}
           {grids.every((grid) => grid.photo) && grids.length < MAX_GRIDS && (
             <button className="button self-start px-3" onClick={() => setLining(createGrid())}>
               <Icon name="plus" size={18} /> Another grid is printed on the page

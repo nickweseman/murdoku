@@ -379,6 +379,8 @@ export async function dropBoard(store: Stores, id: string): Promise<string[]> {
   const attempts = await attemptIds(store, id);
   store('puzzles').delete(id);
   store('histories').delete(id);
+  // What Gemini answered about its pages.
+  store('state').delete(`reading ${id}`);
   for (const attemptId of attempts) {
     store('attempts').delete(attemptId);
     store('attemptHistories').delete(attemptId);

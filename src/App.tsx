@@ -3,6 +3,7 @@ import { Builder } from './components/Builder.tsx';
 import { CaseDetails } from './components/CaseDetails.tsx';
 import { Icon } from './components/Icon.tsx';
 import { Library } from './components/Library.tsx';
+import { ReadPage } from './components/ReadPage.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { PagesProvider } from './components/PagePanel.tsx';
 import { Player } from './components/play/Player.tsx';
@@ -17,12 +18,14 @@ import { useAttempt } from './lib/useAttempt.ts';
 import { useDraft } from './lib/useDraft.ts';
 import type { Question } from './lib/sync.ts';
 import { useSync, type SyncState } from './lib/useSync.ts';
+import { useReading } from './lib/useReading.ts';
 import { useUpdate } from './lib/useUpdate.ts';
 import { redoTarget, undoTarget } from './model/history.ts';
 import { puzzleTitle } from './model/library.ts';
 import { parseSquare } from './model/geometry.ts';
 import { hiddenByEdit } from './model/play.ts';
 import { createPuzzle, type Puzzle } from './model/puzzle.ts';
+import { needsReview } from './model/review.ts';
 import { addPages } from './model/tracing.ts';
 import { labelPoint, redoPlay, undoPlay } from './model/session.ts';
 
@@ -79,7 +82,11 @@ export function App() {
   } = useDraft(setProblem);
   const loginExpired = useSignedOut();
   const update = useUpdate();
-  const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people' | 'photos'>();
+  const [dialog, setDialog] = useState<
+    'library' | 'new' | 'details' | 'people' | 'photos' | 'read'
+  >();
+  /** The person to open in the people list. */
+  const [personId, setPersonId] = useState<string>();
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
   const [mode, setMode] = useState<'build' | 'play'>(() => readPref('mode', 'build'));
@@ -107,7 +114,24 @@ export function App() {
   /** The step being labeled. */
   const [labeling, setLabeling] = useState<{ stepId: string | null }>();
   const [covered, setCovered] = useState<string>();
-  const playing = mode === 'play' && marks.attempt !== undefined;
+  // A board that was read from a page has to be looked over first.
+  const locked = draft !== undefined && needsReview(draft.puzzle);
+  const building = mode === 'build' || locked;
+  const playing = !building && marks.attempt !== undefined;
+  const latestDialog = useRef(dialog);
+  useEffect(() => {
+    latestDialog.current = dialog;
+  });
+  const reading = useReading(draft?.puzzle, {
+    own: assets.assets.customObjects,
+    addMissing: assets.addMissing,
+    onEdit: editPuzzle,
+    onProblem: setProblem,
+    onDone: (complete) => {
+      const open = latestDialog.current;
+      if (open === undefined || open === 'read') setDialog(complete ? undefined : 'read');
+    },
+  });
   const history = playing ? marks.attempt!.history : draft?.history;
   const undoHere = playing ? () => marks.change((a) => undoPlay(a)) : undo;
   const redoHere = playing ? () => marks.change((a) => redoPlay(a)) : redo;
@@ -170,15 +194,20 @@ export function App() {
           <button
             className="button px-3"
             disabled={!draft}
-            title={mode === 'build' ? 'Mark this board' : 'Change this board'}
+            title={building ? 'Mark this board' : 'Change this board'}
             onClick={() => {
+              if (locked) {
+                setMode('build');
+                setProblem('Look the board over first. Tap Accept board when it is right.');
+                return;
+              }
               const next = mode === 'build' ? 'play' : 'build';
               setMode(next);
               writePref('mode', next);
             }}
           >
-            <Icon name={mode === 'build' ? 'place' : 'edit'} size={18} />
-            {mode === 'build' ? 'Play' : 'Build'}
+            <Icon name={building ? 'place' : 'edit'} size={18} />
+            {building ? 'Play' : 'Build'}
           </button>
           <button
             className="button wide-only px-3"
@@ -260,6 +289,23 @@ export function App() {
               </button>
             </p>
           )}
+          {reading.busy && dialog !== 'read' && (
+            <p>
+              Reading the page: {reading.asks.filter((a) => a.answered).length} of{' '}
+              {reading.asks.length} parts done.{' '}
+              <button className="underline" onClick={() => setDialog('read')}>
+                Show
+              </button>
+            </p>
+          )}
+          {!reading.busy && reading.unused > 0 && dialog !== 'read' && (
+            <p>
+              Something was read from the page and isn’t on the board yet.{' '}
+              <button className="underline" onClick={() => setDialog('read')}>
+                Show
+              </button>
+            </p>
+          )}
           {sync.questions.length > 0 && (
             <p>
               {sync.questions.length === 1
@@ -318,16 +364,22 @@ export function App() {
             onLabel={(stepId) => setLabeling({ stepId })}
           />
         )}
-        {draft && mode === 'build' && (
+        {draft && building && (
           <Builder
             key={`${draft.puzzle.id} ${restarts}`}
             draft={draft}
             shortcuts={!dialog && !asking}
             onEdit={edit}
+            onEditPuzzle={editPuzzle}
             onProblem={setProblem}
             custom={assets.assets.customObjects}
             onSaveCustom={assets.saveObject}
             onPhotos={() => setDialog('photos')}
+            onRead={() => setDialog('read')}
+            onDetails={(id) => {
+              setPersonId(id);
+              setDialog(id ? 'people' : 'details');
+            }}
           />
         )}
         <footer className="no-print build">
@@ -424,6 +476,14 @@ export function App() {
             onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
           />
         )}
+        {dialog === 'read' && draft && (
+          <ReadPage
+            puzzle={draft.puzzle}
+            reading={reading}
+            onPhotos={() => setDialog('photos')}
+            onClose={() => setDialog((now) => (now === 'read' ? undefined : now))}
+          />
+        )}
         {(dialog === 'details' || dialog === 'people' || dialog === 'photos') && draft && (
           <CaseDetails
             puzzle={draft.puzzle}
@@ -431,7 +491,13 @@ export function App() {
             canSave={canSave}
             onEdit={editPuzzle}
             addPicture={assets.addPicture}
-            onClose={() => setDialog(undefined)}
+            personId={personId}
+            onRead={() => setDialog('read')}
+            onClose={() => {
+              setPersonId(undefined);
+              // Reading opens its own box in place of this one.
+              setDialog((now) => (now === 'read' ? now : undefined));
+            }}
           />
         )}
       </div>

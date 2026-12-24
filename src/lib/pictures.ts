@@ -36,7 +36,11 @@ export async function loadPicture(source: Blob | string): Promise<HTMLImageEleme
  * Cuts and shrinks a picture, and returns it as a data URL. Drawing it again also drops the location
  * and other details a phone stores in its photos.
  */
-export function cropPicture(image: HTMLImageElement, crop: Crop, longest = 320): string {
+export function cropPicture(
+  image: HTMLImageElement | HTMLCanvasElement,
+  crop: Crop,
+  longest = 320,
+): string {
   const scale = Math.min(1, longest / Math.max(crop.width, crop.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(crop.width * scale));

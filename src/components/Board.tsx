@@ -61,6 +61,8 @@ export interface BoardHandle {
   toBoard: (clientX: number, clientY: number) => Point;
   /** Screen pixels per square. */
   scale: () => number;
+  /** Brings a place into view, in squares. */
+  reveal: (x: number, y: number) => void;
   /** Whether a screen position is over this board's frame. */
   contains: (clientX: number, clientY: number) => boolean;
 }
@@ -117,6 +119,10 @@ interface Props {
   landedIds: string[];
   /** The page photo behind the board, and how strongly it shows, from 0 to 1. */
   photoStrength: number;
+  /** Places from a page that should be looked at. */
+  review: { id: string; squares: string[]; edges: string[] }[];
+  /** The one being looked at. */
+  reviewId?: string;
   rememberedRooms: () => Room[];
   /** Any press on this board, before it does anything. */
   onPress?: () => void;
@@ -166,6 +172,7 @@ export function Board(props: Props) {
   useImperativeHandle(props.ref, () => ({
     toBoard,
     scale: () => view.scale,
+    reveal: viewport.reveal,
     contains: (x, y) => {
       const box = frame.current!.getBoundingClientRect();
       return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
@@ -587,6 +594,7 @@ export function Board(props: Props) {
                 </g>
               ),
           )}
+          {!stroke && !drag && <ReviewMarks places={props.review} currentId={props.reviewId} />}
           {drag?.kind === 'box' && <SelectBox {...boxOf(drag.from, drag.to)} />}
           {!moving &&
             handles.map((h) => (
@@ -774,6 +782,37 @@ function TracedPhoto(props: { grid: Grid; address: string; strength: number }) {
       preserveAspectRatio="none"
       opacity={props.strength}
     />
+  );
+}
+
+/** Amber outlines around what the app isn't sure about. */
+function ReviewMarks(props: { places: Props['review']; currentId?: string }) {
+  const { places, currentId } = props;
+  // The current one last, so it lies on top.
+  const sorted = [...places].sort(
+    (a, b) => Number(a.id === currentId) - Number(b.id === currentId),
+  );
+  return (
+    <g fill="none" strokeLinecap="round" pointerEvents="none">
+      {sorted.map(({ id, squares, edges }) => {
+        const d = edgesPath(edges.length > 0 ? edges : outlineEdges(squares));
+        const now = id === currentId;
+        return (
+          <g key={id}>
+            {now && squares.length > 0 && (
+              <path d={squaresPath(squares)} fill="#f0a500" fillOpacity=".25" />
+            )}
+            <path d={d} stroke="#fff" strokeWidth={now ? 0.2 : 0.12} />
+            <path
+              d={d}
+              stroke="#e08a00"
+              strokeWidth={now ? 0.13 : 0.07}
+              strokeDasharray={now ? undefined : '.16 .14'}
+            />
+          </g>
+        );
+      })}
+    </g>
   );
 }
 

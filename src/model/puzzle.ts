@@ -117,6 +117,18 @@ export const personSchema = z.strictObject({
   isVictim: z.boolean(),
 });
 
+/** Something read from a page photo that the player should look at. */
+export const reviewItemSchema = z.strictObject({
+  id: idSchema,
+  kind: z.enum(['room', 'wall', 'opening', 'cut', 'object', 'square', 'person', 'case']),
+  gridId: idSchema.optional(),
+  /** The room, object or person. */
+  targetId: idSchema.optional(),
+  squares: z.array(squareSchema).optional(),
+  edges: z.array(edgeKeySchema).optional(),
+  why: text(300),
+});
+
 export const puzzleSchema = z
   .strictObject({
     schemaVersion: z.literal(PUZZLE_SCHEMA_VERSION),
@@ -136,6 +148,8 @@ export const puzzleSchema = z
     people: z.array(personSchema),
     /** Photos of the book's pages, as picture ids. */
     photos: z.array(idSchema).max(4).optional(),
+    /** Here from reading a page until the player accepts the board. Playing waits for that. */
+    review: z.array(reviewItemSchema).max(1000).optional(),
     generalClues: z.array(text(2000)),
     specialRules: z.array(text(2000)),
     /** Goes up by one on every saved change. */
@@ -166,6 +180,7 @@ export type BoardObject = z.infer<typeof boardObjectSchema>;
 export type GridPhoto = z.infer<typeof gridPhotoSchema>;
 export type Grid = z.infer<typeof gridSchema>;
 export type Person = z.infer<typeof personSchema>;
+export type ReviewItem = z.infer<typeof reviewItemSchema>;
 export type Puzzle = z.infer<typeof puzzleSchema>;
 
 /** Blank graph paper. */

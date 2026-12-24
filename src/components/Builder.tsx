@@ -11,7 +11,7 @@ import {
   rotateObject,
   toggleOccupiable,
 } from '../model/objects.ts';
-import type { Grid } from '../model/puzzle.ts';
+import type { Grid, Puzzle, ReviewItem } from '../model/puzzle.ts';
 import { claimRegion, joinArea, renameRoom, roomAt, type RoomContext } from '../model/rooms.ts';
 import {
   copySelection,
@@ -25,13 +25,16 @@ import {
   selectRoom,
   type Selection,
 } from '../model/selection.ts';
+import { isUndrawn } from '../model/tracing.ts';
 import type { DrawOptions, FillKind, LineKind } from '../model/strokes.ts';
+import { checkItem, acceptBoard, openItems, reviewPlaces } from '../model/review.ts';
 import { readPref, writePref } from '../lib/prefs.ts';
 import { Board, type BoardHandle, type QuickAction, type Tool } from './Board.tsx';
 import { FloorSwatch } from './BoardArt.tsx';
 import { GridTabs } from './GridTabs.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Palette } from './Palette.tsx';
+import { ReviewBar } from './ReviewBar.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
 import { sheetOpen } from './Sheet.tsx';
 
@@ -100,6 +103,8 @@ function helpFor(tool: Tool, options: DrawOptions, several: boolean, stampType?:
   }
 }
 
+const NO_PLACES: ReturnType<typeof reviewPlaces> = [];
+
 const newContext = (draft: Draft, gridId: string): RoomContext => ({
   newId: () => crypto.randomUUID(),
   remembered: rememberedRooms(draft, gridId),
@@ -111,10 +116,14 @@ export function Builder(props: {
   /** False while a dialog is open, so typing there doesn't draw. */
   shortcuts: boolean;
   onEdit: (change: (grid: Grid) => Grid, gridId?: string) => void;
+  onEditPuzzle: (change: (puzzle: Puzzle) => Puzzle) => void;
   onProblem: (text: string) => void;
   custom: CustomObject[];
   onSaveCustom: (object: CustomObject) => void;
   onPhotos: () => void;
+  onRead: () => void;
+  /** Opens a person, or the case details without one. */
+  onDetails: (personId?: string) => void;
 }) {
   const { draft } = props;
   const { grids } = draft.puzzle;
@@ -141,6 +150,33 @@ export function Builder(props: {
     writePref('photo', next);
   };
   const togglePhoto = () => changePhoto({ ...photo, shown: !photo.shown });
+
+  const items = openItems(draft.puzzle);
+  const [reviewId, setReviewId] = useState<string>();
+  const reviewing = items.find((item) => item.id === reviewId);
+  const showItem = (item: ReviewItem | undefined) => {
+    setReviewId(item?.id);
+    setChosen(NOTHING);
+    const on = grids.find((g) => g.id === item?.gridId);
+    if (!item || !on) return;
+    setActiveId(on.id);
+    // The next tap should change it, whatever tool was used before.
+    setTool('select');
+    setStampType(undefined);
+    if (item.kind === 'object') setChosen({ objectIds: [item.targetId!] });
+    const place = reviewPlaces(draft.puzzle, on).find(({ id }) => id === item.id);
+    const [axis, r, c] = (place?.edges[0] ?? '').split(':');
+    const [row, column] = axis
+      ? [Number(r), Number(c)]
+      : (place?.squares[0] ?? '0,0').split(',').map(Number);
+    boards.current.get(on.id)?.reveal(column! + 0.5, row! + 0.5);
+  };
+  /** Marks it as looked at and goes on to the next. */
+  const checked = (item: ReviewItem) => {
+    const next = items[items.indexOf(item) + 1] ?? items.find((other) => other !== item);
+    props.onEditPuzzle((p) => checkItem(p, item.id));
+    showItem(next);
+  };
 
   const grid = currentGrid(draft, activeId);
   const selection = presentSelection(grid, chosen);
@@ -210,12 +246,17 @@ export function Builder(props: {
     const match = TOOLS.find((t) => t.key === key);
     if (match) return run(() => chooseTool(match.tool));
     if (key === 'p' && grids.some((g) => g.photo)) return run(togglePhoto);
+    if (key === 'n' && items.length > 0) {
+      const at = reviewing ? items.indexOf(reviewing) : -1;
+      return run(() => showItem(items[(at + 1) % items.length]));
+    }
     if (key === 'escape') {
       return run(() => {
         setSeveral(false);
         if (stampType || joining) chooseTool('select');
         setJoining(undefined);
         setChosen(NOTHING);
+        setReviewId(undefined);
       });
     }
     if (isEmpty(selection)) return;
@@ -286,6 +327,20 @@ export function Builder(props: {
   return (
     <>
       <main className="app-board">
+        {draft.puzzle.review && (
+          <ReviewBar
+            puzzle={draft.puzzle}
+            items={items}
+            current={reviewing}
+            onChoose={showItem}
+            onChecked={checked}
+            onOpen={(item) => props.onDetails(item.targetId)}
+            onAccept={() => {
+              showItem(undefined);
+              props.onEditPuzzle(acceptBoard);
+            }}
+          />
+        )}
         <GridTabs grids={grids} activeId={grid.id} onChoose={setActiveId} />
         <div className="boards">
           {grids.map((g) => (
@@ -305,6 +360,8 @@ export function Builder(props: {
                 dropTarget={dropTarget?.gridId === g.id ? dropTarget.squares : undefined}
                 landedIds={landedIds}
                 photoStrength={photo.shown ? photo.strength / 100 : 0}
+                review={draft.puzzle.review ? reviewPlaces(draft.puzzle, g) : NO_PLACES}
+                reviewId={reviewId}
                 rememberedRooms={() => rememberedRooms(draft, g.id)}
                 onPress={() => {
                   if (g.id === grid.id) return;
@@ -341,6 +398,11 @@ export function Builder(props: {
         </div>
         {grids.some((g) => g.photo) && (
           <div className="photo-strength no-print">
+            {grids.some((g) => g.photo && isUndrawn(g)) && (
+              <button className="button primary px-3" onClick={props.onRead}>
+                Read the page
+              </button>
+            )}
             <button
               className="button round"
               aria-label="Page photo"
@@ -452,7 +514,7 @@ export function Builder(props: {
         </div>
         {!draft.puzzle.photos && (
           <button className="button wide-only px-3" onClick={props.onPhotos}>
-            <Icon name="photo" size={18} /> Trace a photo
+            <Icon name="photo" size={18} /> Start from a photo
           </button>
         )}
       </nav>

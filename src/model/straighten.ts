@@ -182,3 +182,113 @@ export function guessSize(
   );
   return best.rows ? { rows: best.rows, columns: best.columns } : undefined;
 }
+
+// --- Light ----------------------------------------------------------------------------------------
+
+const CELLS = 16;
+/** Terms of a surface that bends once each way, which is how light falls on a page. */
+const terms = (u: number, v: number) => [1, u, v, u * v, u * u, v * v];
+
+/** Solves a small set of equations by elimination. The last number in each row is the answer. */
+function solve(rows: number[][]): number[] {
+  const n = rows.length;
+  for (let i = 0; i < n; i++) {
+    let best = i;
+    for (let j = i + 1; j < n; j++) {
+      if (Math.abs(rows[j]![i]!) > Math.abs(rows[best]![i]!)) best = j;
+    }
+    [rows[i], rows[best]] = [rows[best]!, rows[i]!];
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const share = rows[j]![i]! / rows[i]![i]!;
+      for (let k = i; k <= n; k++) rows[j]![k]! -= share * rows[i]![k]!;
+    }
+  }
+  return rows.map((row, i) => row[n]! / row[i]!);
+}
+
+/**
+ * Takes shadow and warm lamplight off a photo of a page, by finding how bright the paper is in
+ * every part. Returns the same object when the light is even already.
+ */
+export function evenLight(photo: Pixels): Pixels {
+  const { data, width, height } = photo;
+  // The bright end of each part of the page, which is mostly paper.
+  const paper: { u: number; v: number; colors: number[] }[] = [];
+  const step = Math.max(1, Math.floor(Math.min(width, height) / CELLS / 24));
+  for (let row = 0; row < CELLS; row++) {
+    for (let column = 0; column < CELLS; column++) {
+      const counts = [0, 1, 2].map(() => new Uint32Array(256));
+      let total = 0;
+      const bottom = Math.floor(((row + 1) * height) / CELLS);
+      const right = Math.floor(((column + 1) * width) / CELLS);
+      for (let y = Math.floor((row * height) / CELLS); y < bottom; y += step) {
+        for (let x = Math.floor((column * width) / CELLS); x < right; x += step) {
+          const at = (y * width + x) * 4;
+          for (let c = 0; c < 3; c++) counts[c]![data[at + c]!]!++;
+          total++;
+        }
+      }
+      const colors = counts.map((count) => {
+        let level = 255;
+        for (let seen = 0; level > 1; level--) {
+          seen += count[level]!;
+          if (seen >= total * 0.1) break;
+        }
+        return Math.log(level);
+      });
+      paper.push({ u: (column + 0.5) / CELLS, v: (row + 0.5) / CELLS, colors });
+    }
+  }
+
+  const surfaces = [0, 1, 2].map((c) => {
+    let kept = paper;
+    let surface: number[] = [];
+    // Parts without paper are darker than the rest. Each round leaves out more of them.
+    for (let round = 0; round < 8; round++) {
+      const rows = Array.from({ length: 6 }, () => new Array<number>(7).fill(0));
+      for (const { u, v, colors } of kept) {
+        const t = [...terms(u, v), colors[c]!];
+        for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) rows[i]![j]! += t[i]! * t[j]!;
+      }
+      surface = solve(rows);
+      const next = paper.filter(({ u, v, colors }) => {
+        const light = terms(u, v).reduce((sum, term, i) => sum + term * surface[i]!, 0);
+        return colors[c]! > light - 0.06;
+      });
+      if (next.length < 60) break;
+      kept = next;
+    }
+    return surface;
+  });
+  if (surfaces.some((surface) => surface.some((value) => !Number.isFinite(value)))) return photo;
+  const lightAt = (c: number, u: number, v: number) => {
+    const [a, b, d, e, f, g] = surfaces[c]! as [number, number, number, number, number, number];
+    return Math.exp(a + b * u + d * v + e * u * v + f * u * u + g * v * v);
+  };
+  const isEven = [0, 1, 2].every((c) => {
+    const seen = [0, 0.5, 1].flatMap((v) => [0, 0.5, 1].map((u) => lightAt(c, u, v)));
+    // Colored paper is darker too, but the same everywhere.
+    return Math.min(...seen) > 150 && Math.max(...seen) / Math.min(...seen) < 1.55;
+  });
+  if (isEven) return photo;
+
+  const result = new Uint8ClampedArray(data.length);
+  // Light changes slowly, so it is worked out once for every few pixels.
+  const wide = 8;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x += wide) {
+      const gains = [0, 1, 2].map((c) =>
+        Math.min(4, Math.max(0.8, 248 / lightAt(c, x / width, y / height))),
+      );
+      const end = Math.min(width, x + wide);
+      for (let i = (y * width + x) * 4; i < (y * width + end) * 4; i += 4) {
+        result[i] = data[i]! * gains[0]!;
+        result[i + 1] = data[i + 1]! * gains[1]!;
+        result[i + 2] = data[i + 2]! * gains[2]!;
+        result[i + 3] = 255;
+      }
+    }
+  }
+  return { data: result, width, height };
+}

@@ -1,0 +1,120 @@
+import { useSyncExternalStore } from 'react';
+import { READING_MODELS } from '../model/reading.ts';
+import { readPref, writePref } from './prefs.ts';
+
+/** Display and behavior choices. They stay on this device, so a phone and a computer can differ. */
+const DEFAULTS = {
+  shade: true,
+  shadeObjects: true,
+  xOnObjects: false,
+  style: 'person',
+  struckAs: 'struck',
+  placedAs: 'portrait',
+  peopleAs: 'cards',
+  lineNumbers: false,
+  symbols: false,
+  timer: false,
+  guides: true,
+
+  /** The meaning of clue words, on pointing or tapping. */
+  clueWords: true,
+  plainDirections: false,
+  largerClues: false,
+  lightTerms: true,
+  lightObjects: true,
+  lightRooms: true,
+  lightPeople: true,
+  lightLines: true,
+
+  theme: 'device',
+  /** All from 0 to 100, with 50 as drawn before there were settings. */
+  labelSize: 50,
+  objectSize: 50,
+  wallSize: 50,
+  xSize: 50,
+  texture: 50,
+  shadow: 50,
+
+  sound: false,
+  volume: 50,
+  vibration: true,
+  animations: true,
+  opening: 'pop',
+  envelopes: true,
+  hideFinishedMarks: false,
+
+  model: 'gemini-3.5-flash-lite',
+};
+
+export type Settings = Omit<
+  typeof DEFAULTS,
+  'style' | 'struckAs' | 'placedAs' | 'peopleAs' | 'theme' | 'opening' | 'model'
+> & {
+  style: 'person' | 'squares';
+  struckAs: 'struck' | 'hidden';
+  placedAs: 'portrait' | 'letter';
+  peopleAs: 'cards' | 'list';
+  theme: 'device' | 'light' | 'dark';
+  opening: 'pop' | 'falling' | 'none';
+  model: (typeof READING_MODELS)[number];
+};
+
+const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
+  style: ['person', 'squares'],
+  struckAs: ['struck', 'hidden'],
+  placedAs: ['portrait', 'letter'],
+  peopleAs: ['cards', 'list'],
+  theme: ['device', 'light', 'dark'],
+  opening: ['pop', 'falling', 'none'],
+  model: READING_MODELS,
+};
+
+/** Leaves out whatever an older or newer version wrote that makes no sense here. */
+export function readSettings(saved: unknown): Settings {
+  const found = (typeof saved === 'object' && saved !== null ? saved : {}) as Record<
+    string,
+    unknown
+  >;
+  const next: Record<string, unknown> = { ...DEFAULTS };
+  for (const [key, normal] of Object.entries(DEFAULTS)) {
+    const value = found[key];
+    if (typeof value !== typeof normal) continue;
+    const choices = CHOICES[key as keyof Settings];
+    if (choices && !choices.includes(value as string)) continue;
+    if (typeof value === 'number' && !(value >= 0 && value <= 100)) continue;
+    next[key] = value;
+  }
+  return next as Settings;
+}
+
+// The timer had a choice of its own before there were settings.
+let now = readSettings({
+  timer: readPref('timer', false),
+  ...readPref<Record<string, unknown>>('settings', {}),
+});
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((listener) => listener());
+
+export const settings = (): Settings => now;
+
+export function changeSettings(fields: Partial<Settings>): void {
+  now = { ...now, ...fields };
+  writePref('settings', now);
+  tell();
+}
+export const resetSettings = () => changeSettings(readSettings({ model: now.model }));
+
+// Another tab changed them.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key !== 'murdoku settings') return;
+    now = readSettings(readPref('settings', {}));
+    tell();
+  });
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+export const useSettings = (): Settings => useSyncExternalStore(subscribe, settings);

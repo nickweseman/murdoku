@@ -10,6 +10,7 @@ import {
   undoTarget,
   type History,
 } from './history.ts';
+import { settleReview } from './review.ts';
 import { createPuzzle, puzzleSchema, type Grid, type Puzzle, type Room } from './puzzle.ts';
 
 /**
@@ -52,7 +53,8 @@ export function commit(draft: Draft, grid: Grid, now = new Date()): Draft {
 }
 
 /** Records one step anywhere in the puzzle. An edit that changed nothing isn't a step. */
-export function commitPuzzle(draft: Draft, puzzle: Puzzle, now = new Date()): Draft {
+export function commitPuzzle(draft: Draft, changed: Puzzle, now = new Date()): Draft {
+  const puzzle = settleReview(draft.puzzle, changed);
   const { version, updatedAt } = draft.puzzle;
   const changes = diff(draft.puzzle, { ...puzzle, version, updatedAt });
   if (changes.length === 0) return draft;
