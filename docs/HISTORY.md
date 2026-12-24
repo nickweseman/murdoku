@@ -623,6 +623,10 @@ making and deleting a temporary database for the restore rehearsal.
 - **Why no rewriting of older marks:** changing every attempt would have made each device ask about marks waiting on another one.
 - **Checked:** 353 tests, and the built app in the built-in Chromium with local D1, two origins as two devices and a 375-pixel screen: marks
   and undo stay apart, both players' marks arrive on the other device, and an undo there comes back.
-- **Not checked:** a real phone, Edge, and choosing a player while offline.
+- **Published:** commit `51e2074`, deployed to production on 2026-12-24. The names were added to the live `settings` table (it was empty)
+  through the Cloudflare connector, with an insert that never overwrites. Local D1 has invented names.
+- **Found on the way:** the type check caught a crash while no board is loaded yet (`useAttempt`). Tests can't import a file from
+  `functions/`, because its Cloudflare types aren't known there, so the query is in `server/players.ts`.
+- **Not checked:** the live site, a real phone, Edge, and choosing a player while offline.
 - **Known:** in Play on a 375-pixel phone the title has only 47 pixels left. An app from before this change says that the second player's
   marks couldn't be synced until it is updated.

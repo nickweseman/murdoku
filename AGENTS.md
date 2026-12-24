@@ -27,6 +27,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | 8 | Several grids ("Change 2" in `SPEC.md`) | 2026-12-24 | `ae94dff`, `c5ef7a6` |
 | – | Second audit list, all its fixes | 2026-12-24 | `71fc3ce`, `c5ef7a6`, `26c2af0` |
 | – | Visual polish ("Change 3" in `SPEC.md`) | 2026-12-24 | `5b4664f` |
+| – | Two players ("Change 4" in `SPEC.md`) | Plan only, 2026-12-24 | `51e2074` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -50,7 +51,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 
 - **Compare the larger Gemini models** (`gemini-4-hydrogen`, `gemini-3.8-flash`) with `gemini-3.5-flash-lite`, the default. Two or three
   requests each, once the free limit has reset. Use `ask2.mjs` and `score.mjs` in `test-pages/tools`.
-- **Never seen working by Claude:** a real phone, Edge for Phase 7, reading a page on the live site, a photo taken by hand, a real printer, sound
+- **Signing in as the second player:** the Access policy still allows only the owner’s email. Another email has to be added there by the owner.
+- **Never seen working by Claude:** two players on the live site, a real phone, Edge for Phase 7, reading a page on the live site, a photo taken by hand, a real printer, sound
   by ear. If the owner reports trouble, start there.
 - **Curved pages:** if lines drift in the middle of a page, add more points along the edges.
 - **Limits to watch:** the size of the full export as pages add up, and live processing time (10 ms) with long real histories.
