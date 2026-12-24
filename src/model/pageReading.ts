@@ -10,6 +10,7 @@ import {
 } from './assemble.ts';
 import type { CustomObject } from './customObjects.ts';
 import { isEdgeInGrid, parseSquare, squareKey } from './geometry.ts';
+import { pathTo, type History } from './history.ts';
 import type { Grid, GridPhoto, Puzzle, ReviewItem } from './puzzle.ts';
 import {
   boardParts,
@@ -47,6 +48,13 @@ export interface ReadingJob {
   problems: Record<string, AskProblem>;
   /** Answers that are on the board already, and `drawn:<grid>` once its walls are. */
   used: string[];
+  /**
+   * The undo step that put each answer on the board. Undo leaves that step, and redo comes back to it.
+   * Jobs from before this was kept don't have it.
+   */
+  placed?: { stepId: string | null; keys: string[] }[];
+  /** Answers whose step is still behind the board, even when the player has cleared the grid since. */
+  applied?: string[];
 }
 
 export const keyOfAsk = (ask: Ask): string =>
@@ -76,14 +84,44 @@ export const questionsFor = (puzzle: Puzzle): Ask[] => [
 const photoText = ({ photo }: Grid) =>
   JSON.stringify([photo?.pictureId, photo?.corners, photo?.rows, photo?.columns]);
 
-function isStillThere(puzzle: Puzzle, key: string): boolean {
+/** False when the player has cleared what an answer drew, so it can be used again. */
+function isStillThere(puzzle: Puzzle, key: string, answer: string | undefined): boolean {
   const gridId = key.split(':')[1];
-  if (gridId === undefined) return puzzle.people.length > 0;
+  if (gridId === undefined) {
+    // Some pages only have a title or a legend, and then nobody can be missing.
+    if (puzzle.people.length > 0) return true;
+    return answer !== undefined && !readText(answer)?.people.length;
+  }
   return puzzle.grids.some((grid) => grid.id === gridId && !isUndrawn(grid));
 }
 
+/** Answers whose undo step is behind the board as it is now. */
+function appliedKeys(job: ReadingJob, history: Pick<History, 'steps' | 'current'>): string[] {
+  const known = new Set<string | null>([null, ...history.steps.map((step) => step.id)]);
+  const path = new Set(pathTo(history, history.current));
+  // Without its step, such as after a damaged history, an answer counts as used.
+  const placed = (job.placed ?? []).filter(({ stepId }) => known.has(stepId));
+  const dated = new Set(placed.flatMap(({ keys }) => keys));
+  return [
+    ...new Set([
+      ...job.used.filter((key) => !dated.has(key)),
+      ...placed.filter(({ stepId }) => path.has(stepId)).flatMap(({ keys }) => keys),
+    ]),
+  ];
+}
+
+/** Notes which step put the answers on the board that `before` didn't have there yet. */
+export function withPlaced(before: ReadingJob, used: string[], stepId: string | null): ReadingJob {
+  const keys = used.filter((key) => !before.used.includes(key));
+  return { ...before, used, placed: [...(before.placed ?? []), { stepId, keys }] };
+}
+
 /** The job for the board as it is now. Answers about other photos or corners are forgotten. */
-export function currentJob(puzzle: Puzzle, job: ReadingJob | undefined): ReadingJob {
+export function currentJob(
+  puzzle: Puzzle,
+  job: ReadingJob | undefined,
+  history: Pick<History, 'steps' | 'current'> = { steps: [], current: null },
+): ReadingJob {
   const about: Record<string, string> = { text: JSON.stringify(puzzle.photos ?? []) };
   for (const grid of readableGrids(puzzle)) about[grid.id] = photoText(grid);
   const before = job?.puzzleId === puzzle.id ? job : undefined;
@@ -93,13 +131,21 @@ export function currentJob(puzzle: Puzzle, job: ReadingJob | undefined): Reading
   };
   const keep = <T>(items: Record<string, T> = {}) =>
     Object.fromEntries(Object.entries(items).filter(([key]) => isCurrent(key)));
+  const applied = before ? appliedKeys(before, history).filter(isCurrent) : [];
+  // Without a step, only the board can tell whether undo took an answer away.
+  const answerOf = (key: string) =>
+    before?.placed?.some(({ keys }) => keys.includes(key)) ? before.answers[key] : undefined;
   return {
     puzzleId: puzzle.id,
     about,
     answers: keep(before?.answers),
     problems: keep(before?.problems),
-    // Undo can have taken it off the board again.
-    used: (before?.used ?? []).filter((key) => isCurrent(key) && isStillThere(puzzle, key)),
+    used: applied.filter((key) => isStillThere(puzzle, key, answerOf(key))),
+    placed: (before?.placed ?? []).map(({ stepId, keys }) => ({
+      stepId,
+      keys: keys.filter(isCurrent),
+    })),
+    applied,
   };
 }
 
@@ -264,7 +310,9 @@ function addHeadings(
   for (const { id, name, photo, rooms } of puzzle.grids) {
     const key = `rooms:${id}`;
     const answer = job.answers[key];
-    if (name || !photo || !answer || job.used.includes(key) || !isUsed(key)) continue;
+    // An answer can be used again after the grid was cleared by hand, but it has named the grid before.
+    const hadIts = (job.applied ?? job.used).includes(key);
+    if (name || !photo || !answer || hadIts || !isUsed(key)) continue;
     const reading = readRooms(answer, photo.rows, photo.columns);
     if (!reading?.heading) continue;
     const heading = readableName(reading.heading);

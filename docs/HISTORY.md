@@ -58,6 +58,23 @@ the server refused to delete one with newer marks, and a normal deletion went th
 **Not checked:** a real Volume 3 page, so no printed heading has been read; a real phone; a real printer; the live site after signing in; on screen
 fixes 19 and 20.
 
+### Third bug fix record (2026-12-24)
+
+The last four items of the second audit list.
+
+- *Answers after Undo:* the job now keeps the undo step that put each answer on the board, instead of guessing from what the board
+  holds. A page with only a title or a legend counts as used, and Undo makes answers usable again when a board was drawn before. A
+  grid name that the player cleared stays cleared when the grid is wiped by hand and drawn again; after Undo it is named again,
+  because then it never had the name.
+- *Enlarged clue:* words with an explanation show it, inside the box. Names of rooms and people aren't underlined there, because the
+  board they would light up is covered.
+- *Board:* the note dot follows the size of the room names; the builder's grips move outside the line numbers; the X and the eraser
+  show where they work, blocking objects and placed people included.
+- *Library:* closing it while an envelope opens leaves the case sealed. The check asks the dialog itself, because Chromium can send its
+  `close` event 300 ms late. Thumbnails wait for the latest stroke.
+
+**Checks:** four new tests for the first item. The rest was tried in the built-in browser (Chromium) at computer size.
+
 ### Second bug fix record (2026-12-24)
 
 A second audit of Phases 1 to 7 listed 40 items. These are 32 of them; the other 8 (grid names and tabs, pinned clues, clue words,

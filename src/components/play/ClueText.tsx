@@ -14,6 +14,8 @@ export function ClueText(props: {
   puzzle: Puzzle;
   text: string;
   className?: string;
+  /** Only words with an explanation, where the board can't be seen. */
+  termsOnly?: boolean;
   onPoint: (word: PointedWord | undefined) => void;
 }) {
   const { puzzle, text, onPoint } = props;
@@ -30,8 +32,8 @@ export function ClueText(props: {
     <span className={props.className}>
       {segments.map((segment, i) => {
         const { term, rooms, objects, people, grids } = segment;
-        const known = term ?? segment.line ?? rooms[0] ?? objects[0] ?? people[0] ?? grids[0];
-        if (!known) return segment.text;
+        const place = segment.line ?? rooms[0] ?? objects[0] ?? people[0] ?? grids[0];
+        if (!term && (props.termsOnly || !place)) return segment.text;
         const point = (element: Element) =>
           onPoint({ segment, box: element.getBoundingClientRect() });
         return (

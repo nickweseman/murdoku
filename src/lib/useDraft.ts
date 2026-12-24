@@ -119,19 +119,21 @@ export function useDraft(onProblem: (text: string) => void) {
     };
   }, [show, showBlank]);
 
+  /** Returns the board as it is after the change. */
   const update = useCallback(
     (change: (draft: Draft) => Draft) => {
       const before = latest.current;
-      if (!before) return;
+      if (!before) return undefined;
       const after = change(before);
-      if (after === before) return;
+      if (after === before) return after;
       latest.current = after;
       setDraft(after);
-      if (!canSaveRef.current) return;
+      if (!canSaveRef.current) return after;
       blankId.current = undefined;
       void saver.save({ draft: after, view: view.current });
       // Asks the browser not to clear the boards when space runs low. Some browsers ignore it.
       void navigator.storage?.persist?.().catch(() => {});
+      return after;
     },
     [saver],
   );

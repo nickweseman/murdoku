@@ -626,7 +626,10 @@ export function Player(props: {
       }),
     pointAt: setPointed,
     pointedPeople: namedPeople,
-    enlarge: setEnlarged,
+    enlarge: (id) => {
+      setPointed(undefined);
+      setEnlarged(id);
+    },
     clueGroup,
     setClueGroup,
   };
@@ -951,15 +954,24 @@ export function Player(props: {
         </div>
       </nav>
 
-      {pointed && <WordHelp word={pointed} onClose={() => setPointed(undefined)} />}
+      {pointed && !enlarged && <WordHelp word={pointed} onClose={() => setPointed(undefined)} />}
       {enlarged && (
-        <Sheet title={owners.get(enlarged)?.name ?? 'Clue'} onClose={() => setEnlarged(undefined)}>
+        <Sheet
+          title={owners.get(enlarged)?.name ?? 'Clue'}
+          onClose={() => {
+            setEnlarged(undefined);
+            setPointed(undefined);
+          }}
+        >
           <ClueText
             puzzle={puzzle}
             text={puzzle.people.find((p) => p.id === enlarged)?.clue ?? ''}
             className="text-2xl leading-snug"
-            onPoint={() => {}}
+            termsOnly
+            onPoint={setPointed}
           />
+          {/* Inside the box, because nothing outside it can be on top of it. */}
+          {pointed && <WordHelp word={pointed} onClose={() => setPointed(undefined)} />}
         </Sheet>
       )}
       {dialog?.kind === 'room' && (

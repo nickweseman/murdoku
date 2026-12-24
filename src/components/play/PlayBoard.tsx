@@ -342,6 +342,13 @@ export function PlayBoard(props: Props) {
     return place.gridId === grid.id && open.has(square) && owner ? [{ square, owner }] : [];
   });
   const placedSquares = new Set(placed.map(({ square }) => square));
+  /** Whether a click there would do something, so the tool shows on that square. */
+  const reaches = (ghost: NonNullable<Props['ghost']>, square: string) => {
+    const there = placed.find((place) => place.square === square)?.owner;
+    if (there) return ghost === 'erase' && (!props.eraseOwner || there.id === ownerId);
+    if (open.has(square)) return true;
+    return look.xOnObjects && blocked.has(square) && (ghost === 'x' || ghost === 'erase');
+  };
   const marked = shownMarks(shown, grid, look.xOnObjects);
   const mine = ownerId ? owners.get(ownerId) : undefined;
   const possible = mine
@@ -416,17 +423,11 @@ export function PlayBoard(props: Props) {
               style={delay(1)}
               opacity={isLit(label.roomId!) ? 1 : 0.85}
             >
-              <NameBox label={label} lit={isLit(label.roomId!)} />
-              {props.noted.has(label.roomId!) && (
-                <circle
-                  cx={label.x + label.width / 2}
-                  cy={label.y - label.height / 2}
-                  r=".08"
-                  fill="#d2553f"
-                  stroke="#fff"
-                  strokeWidth=".02"
-                />
-              )}
+              <NameBox
+                label={label}
+                lit={isLit(label.roomId!)}
+                noted={props.noted.has(label.roomId!)}
+              />
             </g>
           ))}
           {marked.map(({ square, marks }) =>
@@ -451,7 +452,7 @@ export function PlayBoard(props: Props) {
               strokeWidth=".05"
             />
           )}
-          {hover && !stroke && props.ghost && open.has(hover) && !placedSquares.has(hover) && (
+          {hover && !stroke && props.ghost && reaches(props.ghost, hover) && (
             <Ghost square={hover} tool={props.ghost} owner={mine} symbol={props.symbol} />
           )}
           {props.cursor && <Cursor square={props.cursor} />}

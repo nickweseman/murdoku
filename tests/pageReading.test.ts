@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readSettings } from '../src/lib/settings.ts';
 import type { Measured } from '../src/model/assemble.ts';
 import { readableName } from '../src/model/assemble.ts';
-import { commitPuzzle, commit, createDraft, undo, type Draft } from '../src/model/draft.ts';
+import { commitPuzzle, commit, createDraft, redo, undo, type Draft } from '../src/model/draft.ts';
 import { edgeKey, squareKey } from '../src/model/geometry.ts';
 import { addObject, isOccupiable, moveObject } from '../src/model/objects.ts';
 import {
@@ -10,6 +10,7 @@ import {
   isUsable,
   putOnBoard,
   questionsFor,
+  withPlaced,
   wouldReplace,
   type ReadingJob,
 } from '../src/model/pageReading.ts';
@@ -337,6 +338,68 @@ describe('the answers that are kept', () => {
     expect(currentJob(puzzle, { ...fresh, used: [`drawn:${GRID}`, 'text'] }).used).toEqual([]);
     expect(currentJob({ ...puzzle, id: 'other' }, fresh).answers).toEqual({});
     expect(id).toBe(fresh.puzzleId);
+  });
+
+  /** Puts the answers on a board, the way `useReading` does. */
+  const put = (draft: Draft, before: ReadingJob) => {
+    const now = currentJob(draft.puzzle, before, draft.history);
+    const { puzzle, used } = putOnBoard(draft.puzzle, now, { [GRID]: measured() }, []);
+    const next = commitPuzzle(draft, puzzle);
+    return { draft: next, job: withPlaced(now, used, next.history.current) };
+  };
+  const usedOn = ({ puzzle, history }: Draft, now: ReadingJob) =>
+    currentJob(puzzle, now, history).used.sort();
+  const answered = (draft: Draft, answers: Record<string, unknown>): ReadingJob => ({
+    ...currentJob(draft.puzzle, undefined),
+    answers: job(answers).answers,
+  });
+
+  it('counts a page with only a title as used, until undo', () => {
+    const start = board();
+    const read = put(start, answered(start, { text: { ...text, people: [] } }));
+    expect(read.draft.puzzle.people).toEqual([]);
+    expect(usedOn(read.draft, read.job)).toContain('text');
+    expect(usedOn(undo(read.draft), read.job)).toEqual([]);
+  });
+
+  it('gives the answers back when undo brings an older drawing back, and redo uses them', () => {
+    const start = board();
+    const drawn = commit(start, addObject(start.puzzle.grids[0]!, 'chair', ['0,0'], 'a'));
+    const read = put(drawn, answered(drawn, { [ROOMS]: rooms }));
+    const all = [`drawn:${GRID}`, ROOMS];
+    expect(usedOn(read.draft, read.job)).toEqual(all);
+    const back = undo(read.draft);
+    expect(back.puzzle.grids[0]!.objects).toHaveLength(1);
+    expect(usedOn(back, read.job)).toEqual([]);
+    expect(usedOn(redo(back), read.job)).toEqual(all);
+    const again = put(back, read.job);
+    expect(again.draft.puzzle.grids[0]!.rooms.map((room) => room.name)).toContain('Kitchen');
+    expect(usedOn(again.draft, again.job)).toEqual(all);
+  });
+
+  it('goes by the board itself for answers from before the steps were kept', () => {
+    const start = board();
+    const read = put(start, answered(start, { [ROOMS]: rooms }));
+    const { placed: _, ...old } = read.job;
+    expect(usedOn(read.draft, old)).toEqual([`drawn:${GRID}`, ROOMS]);
+    expect(usedOn(undo(read.draft), old)).toEqual([]);
+  });
+
+  it('leaves a cleared name of a grid alone when its rooms are drawn again', () => {
+    const start = board();
+    const second = { ...createDraft(5, 5).puzzle.grids[0]!, id: 'grid-2' };
+    const two = { ...start, puzzle: { ...start.puzzle, grids: [start.puzzle.grids[0]!, second] } };
+    const read = put(two, answered(two, { [ROOMS]: { ...rooms, heading: 'PADDOCK' } }));
+    expect(read.draft.puzzle.grids[0]!.name).toBe('Paddock');
+    // Wiped by hand, not with undo.
+    const { photo, id } = two.puzzle.grids[0]!;
+    const wiped = commit(read.draft, { ...createDraft(6, 6).puzzle.grids[0]!, id, photo });
+    expect(usedOn(wiped, read.job)).toEqual([]);
+    const again = put(wiped, read.job).draft.puzzle.grids[0]!;
+    expect(again.rooms).toHaveLength(2);
+    expect(again.name).toBe('');
+    // Undo goes back to before it was named at all, so then it is named.
+    expect(put(undo(read.draft), read.job).draft.puzzle.grids[0]!.name).toBe('Paddock');
   });
 
   it('asks three questions about a small board, and more about a large one', () => {

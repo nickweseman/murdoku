@@ -122,14 +122,17 @@ export function Library(props: {
   });
   const picker = useRef<HTMLInputElement>(null);
 
+  const { settle: settleMarks } = props.marks;
   const reload = useCallback(async () => {
+    // The pictures show the latest stroke. If it can't be saved, the list still opens.
+    await settleMarks().catch(() => {});
     const found = await actions.list();
     setPuzzles(found.puzzles);
     setDamaged(found.damaged);
     setProgress(found.progress);
     setPlayed(found.played);
     setBoards(found.marks);
-  }, [actions]);
+  }, [actions, settleMarks]);
 
   useEffect(() => {
     reload().catch(() => setMessage('The boards on this device couldn’t be opened.'));
@@ -154,11 +157,15 @@ export function Library(props: {
     !progress.has(id) &&
     !wasOpened('envelopes', id) &&
     !wasOpened('opened', id);
+  const list = useRef<HTMLUListElement>(null);
   const open = async (puzzle: Puzzle) => {
     const sealed = isSealed(puzzle);
     if (sealed && canAnimate()) {
       setUnsealing(puzzle.id);
       await new Promise((next) => setTimeout(next, UNSEAL_MS));
+      // Closing the boards while the envelope opens leaves it sealed. The box itself knows first,
+      // because the browser can take a moment to tell that it was closed.
+      if (!list.current?.closest('dialog')?.open) return setUnsealing(undefined);
     }
     try {
       await actions.open(puzzle.id);
@@ -385,7 +392,7 @@ export function Library(props: {
             : 'No boards match.'}
         </p>
       )}
-      <ul className="library-list">
+      <ul ref={list} className="library-list">
         {shown.map((puzzle) => (
           <li key={puzzle.id} className="library-card" aria-current={puzzle.id === props.openId}>
             <button

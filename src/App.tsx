@@ -133,7 +133,7 @@ export function App() {
   useEffect(() => {
     latestDialog.current = dialog;
   });
-  const reading = useReading(draft?.puzzle, {
+  const reading = useReading(draft, {
     own: assets.assets.customObjects,
     addMissing: assets.addMissing,
     onEdit: editPuzzle,

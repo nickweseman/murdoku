@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Assets } from '../model/assets.ts';
 import {
   currentJob,
@@ -6,8 +6,10 @@ import {
   questionsFor,
   type Ask,
   type AskProblem,
+  withPlaced,
   type ReadingJob,
 } from '../model/pageReading.ts';
+import type { Draft } from '../model/draft.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { askAll, applyAnswers, loadJob, saveJob } from './readPage.ts';
 import { settings } from './settings.ts';
@@ -28,16 +30,18 @@ export interface ReadingState {
 
 /** Reading the pages of the open board. It goes on while other things are done. */
 export function useReading(
-  puzzle: Puzzle | undefined,
+  draft: Draft | undefined,
   actions: {
     own: Assets['customObjects'];
     addMissing: (found: Assets) => Promise<void>;
-    onEdit: (change: (puzzle: Puzzle) => Puzzle) => void;
+    /** Returns the board after the change. */
+    onEdit: (change: (puzzle: Puzzle) => Puzzle) => Draft | undefined;
     onProblem: (text: string) => void;
     /** `complete` is false when something couldn't be read. */
     onDone: (complete: boolean) => void;
   },
 ): ReadingState {
+  const puzzle = draft?.puzzle;
   const [stored, setStored] = useState<ReadingJob>();
   const [work, setWork] = useState<{ puzzleId: string; kind: 'asking' | 'drawing' }>();
   const [resting, setResting] = useState(false);
@@ -82,12 +86,12 @@ export function useReading(
       await now.addMissing({ customObjects: result.objects, pictures: result.pictures });
       // Saving those takes a moment, so the board can have changed again.
       let isDrawn = false;
-      now.onEdit((p) => {
+      const after = now.onEdit((p) => {
         isDrawn = isSame(p);
         return isDrawn ? result.puzzle : p;
       });
       if (!isDrawn) return giveUp();
-      const next = { ...job, used: result.used };
+      const next = withPlaced(job, result.used, after?.history.current ?? null);
       setStored(next);
       await saveJob(next);
       now.onDone(true);
@@ -98,7 +102,11 @@ export function useReading(
     }
   }, []);
 
-  const job = puzzle && currentJob(puzzle, stored);
+  const history = draft?.history;
+  const job = useMemo(
+    () => puzzle && currentJob(puzzle, stored, history),
+    [puzzle, stored, history],
+  );
   const asks = puzzle
     ? questionsFor(puzzle).map((ask) => {
         const key = keyOfAsk(ask);
@@ -108,7 +116,9 @@ export function useReading(
 
   const start = (afresh: boolean) => {
     if (!puzzle || work) return;
-    const from = afresh ? { ...job!, answers: {}, problems: {}, used: [] } : job!;
+    const from = afresh
+      ? { ...job!, answers: {}, problems: {}, used: [], placed: [], applied: [] }
+      : job!;
     const missing = questionsFor(puzzle).filter((ask) => !(keyOfAsk(ask) in from.answers));
     const abort = new AbortController();
     controller.current = abort;

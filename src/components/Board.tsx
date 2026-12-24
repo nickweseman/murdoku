@@ -149,7 +149,8 @@ interface Props {
 
 export function Board(props: Props) {
   const { grid, tool, options, stampType, selection, onEdit, onSelect } = props;
-  const viewport = useViewport(grid, MARGIN);
+  const { guides, lineNumbers } = useSettings();
+  const viewport = useViewport(grid, lineNumbers ? MARGIN + NUMBERS : MARGIN);
   const { frame, size, view, toFrame, toBoard, pointers } = viewport;
   const artId = useId();
   const photo = useStraightened(grid.photo);
@@ -287,7 +288,9 @@ export function Board(props: Props) {
         return;
       }
       const side =
-        canResize && !inside ? gripAt(at, grid, view.scale, finger ? 34 : 24) : undefined;
+        canResize && !inside
+          ? gripAt(at, grid, view.scale, finger ? 34 : 24, lineNumbers)
+          : undefined;
       if (side) {
         gesture.current = { kind: 'resize', side, from: at };
         return;
@@ -500,7 +503,6 @@ export function Board(props: Props) {
 
   // --- Drawing ----------------------------------------------------------------------------------
 
-  const { guides } = useSettings();
   const namingLabel = naming ? labels.find((label) => label.roomId === naming) : undefined;
   const namingRoom = shown.rooms.find((room) => room.id === naming);
   const erasing = stroke?.tool === 'erase' ? stroke.edges : [];
@@ -729,15 +731,28 @@ function stretchHandles(object: Grid['objects'][number], scale: number) {
 }
 
 const GRIP_GAP = 14;
+/** Pixels that the line numbers take on the right and below. The grips go outside them. */
+const NUMBERS = 16;
 
-function gripAt(at: Point, grid: Grid, scale: number, reach: number): Side | undefined {
-  const gap = GRIP_GAP / scale;
-  const middle: Record<Side, Point> = {
-    top: { x: grid.columns / 2, y: -gap },
-    bottom: { x: grid.columns / 2, y: grid.rows + gap },
-    left: { x: -gap, y: grid.rows / 2 },
-    right: { x: grid.columns + gap, y: grid.rows / 2 },
+function gripPlaces(grid: Grid, scale: number, lineNumbers: boolean): Record<Side, Point> {
+  const near = GRIP_GAP / scale;
+  const far = (lineNumbers ? GRIP_GAP + NUMBERS : GRIP_GAP) / scale;
+  return {
+    top: { x: grid.columns / 2, y: -near },
+    bottom: { x: grid.columns / 2, y: grid.rows + far },
+    left: { x: -near, y: grid.rows / 2 },
+    right: { x: grid.columns + far, y: grid.rows / 2 },
   };
+}
+
+function gripAt(
+  at: Point,
+  grid: Grid,
+  scale: number,
+  reach: number,
+  lineNumbers: boolean,
+): Side | undefined {
+  const middle = gripPlaces(grid, scale, lineNumbers);
   return SIDES.find(
     (side) => Math.hypot(middle[side].x - at.x, middle[side].y - at.y) * scale <= reach,
   );
@@ -747,22 +762,12 @@ function gripAt(at: Point, grid: Grid, scale: number, reach: number): Side | und
 function Grips(props: { grid: Grid; slide: Point; scale: number; active?: Side }) {
   const { grid, slide, scale } = props;
   const px = 1 / scale;
+  const places = gripPlaces(grid, scale, useSettings().lineNumbers);
   return (
     <g transform={`translate(${slide.x} ${slide.y})`}>
       {SIDES.map((side) => {
         const across = side === 'top' || side === 'bottom';
-        const x =
-          side === 'left'
-            ? -GRIP_GAP * px
-            : side === 'right'
-              ? grid.columns + GRIP_GAP * px
-              : grid.columns / 2;
-        const y =
-          side === 'top'
-            ? -GRIP_GAP * px
-            : side === 'bottom'
-              ? grid.rows + GRIP_GAP * px
-              : grid.rows / 2;
+        const { x, y } = places[side];
         const w = (across ? 36 : 7) * px;
         const h = (across ? 7 : 36) * px;
         return (

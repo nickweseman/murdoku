@@ -27,30 +27,18 @@ Phase 8 (several grids, "Change 2" in `SPEC.md`) is built and live, and waits fo
 - The approval of 6B, 6C and 7 didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. Not signed off yet.
-- Phase 8 is built, not signed off: `npm test` 343/343. 8A is the screens, names and shading; 8B is lining up, printed
+- Phase 8 is built, not signed off: `npm test` 347/347. 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Commits `ae94dff` and `c5ef7a6`. Not tried: a real
   Volume 3 page, a real phone, a real printer.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in, and wait for the owner's look: eight came with Phase 8 (numbers 4,
   5, 9, 16, 19, 20, 25, 33), the rest are in "Second bug fix record" in `docs/HISTORY.md`.
+- The last four items of that list (answers after Undo, enlarged clue, board polish, library) are fixed too: "Third bug fix record" in
+  `docs/HISTORY.md`.
 - The live build is the last commit on `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
-Next is the owner's sign-off of Phase 8 and the audit fixes, and then the round below. Other new work starts with a plan in `SPEC.md` and the owner's approval.
-
-**Next round: rest of the second audit list** (owner, 2026-12-24; its number 40, the `<link>` check in `index.html`, is done). Found in the
-code at `c5ef7a6`, not reproduced on screen, nothing fixed yet:
-
-1. **Cached answers after Undo** (`isStillThere` in `pageReading.ts`): a text answer without people (only a title or legend) counts as unused
-   every time. And when a page was read onto a board that was already drawn, Undo brings the old drawing back but its answers still count as
-   used. Make them usable again without asking Gemini. `addHeadings` also goes by `job.used`: a name the player cleared must stay cleared.
-2. **Enlarged clue** (`Player.tsx`, the sheet for `enlarged`): `onPoint` does nothing there, so tapping an underlined word does nothing. Show the
-   word help, or leave the underlines out.
-3. **Board polish:** put the dot for a room's note (`noted` in `PlayBoard.tsx`) where it follows `labelSize`, for example inside the scaled group of
-   `NameBox`. Keep the builder's `Grips` and `LineNumbers` from overlapping. Show `Ghost` over blocking objects for the X tool when `xOnObjects`
-   is on, and over placed people for the eraser.
-4. **Library:** closing it during the `UNSEAL_MS` wait must cancel opening the case. Await `marks.settle()` before `listMarks()` (`useDraft.ts`),
-   so thumbnails have the latest stroke.
+Next is the owner's sign-off of Phase 8 and the audit fixes, the last four items included. Other new work starts with a plan in `SPEC.md` and the owner's approval.
 
 **Small open ends, none urgent:**
 
@@ -92,6 +80,8 @@ code at `c5ef7a6`, not reproduced on screen, nothing fixed yet:
 - **Reading a page:** `readPage.ts` makes pictures and asks, `pageReading.ts` decides what an answer may change, `assemble.ts` draws it,
   `review.ts` holds the open questions (`Puzzle.review`, synced). Walls come from measuring (`walls.ts`); Gemini's rooms only give names
   and break ties. Its "confidence" is worthless, so amber comes from our own checks.
+- A reading job notes which undo step put each answer on the board (`placed`). An answer counts as used while that step is behind the
+  board, so undo gives it back and redo uses it again. Older jobs have no steps and go by what is on the board.
 - Answers stay on the device as `reading <puzzleId>` in the `state` store until the board is deleted.
 - `/api/read` always answers 200, because it sends spaces while waiting; a refusal is in `error.code` (`answerText`).
 - `gridTitle` ("Grid 2" without a name) is for showing. Clue words use only a grid’s own name. Names with their location come from

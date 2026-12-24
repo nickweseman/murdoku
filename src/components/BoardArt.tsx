@@ -406,7 +406,13 @@ export function Walls({ grid }: { grid: Grid }) {
   );
 }
 
-export function NameBox({ label, lit = false }: { label: RoomLabel; lit?: boolean }) {
+export function NameBox(props: {
+  label: RoomLabel;
+  lit?: boolean;
+  /** With the dot for a note. */
+  noted?: boolean;
+}) {
+  const { label, lit = false } = props;
   const { x, y, width, height } = label;
   const size = factor(useSettings().labelSize, 0.6, 1.5);
   return (
@@ -436,6 +442,16 @@ export function NameBox({ label, lit = false }: { label: RoomLabel; lit?: boolea
       >
         {label.text}
       </text>
+      {props.noted && (
+        <circle
+          cx={x + width / 2}
+          cy={y - height / 2}
+          r=".08"
+          fill="#d2553f"
+          stroke="#fff"
+          strokeWidth=".02"
+        />
+      )}
     </g>
   );
 }
