@@ -9,6 +9,7 @@ import { Sheet } from './components/Sheet.tsx';
 import { WhichCopy } from './components/WhichCopy.tsx';
 import { loadBoard } from './lib/draftStore.ts';
 import { checkHealth } from './lib/health.ts';
+import { pagesArrived } from './lib/pages.ts';
 import { readPref, writePref } from './lib/prefs.ts';
 import { useAssets } from './lib/useAssets.ts';
 import { useAttempt } from './lib/useAttempt.ts';
@@ -21,6 +22,7 @@ import { puzzleTitle } from './model/library.ts';
 import { parseSquare } from './model/geometry.ts';
 import { hiddenByEdit } from './model/play.ts';
 import { createPuzzle, type Puzzle } from './model/puzzle.ts';
+import { addPages } from './model/tracing.ts';
 import { labelPoint, redoPlay, undoPlay } from './model/session.ts';
 
 /** Asks for a new sign-in when the old one has expired. Checked again whenever the app reopens. */
@@ -74,7 +76,7 @@ export function App() {
   } = useDraft(setProblem);
   const loginExpired = useSignedOut();
   const update = useUpdate();
-  const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people'>();
+  const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people' | 'photos'>();
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
   const [mode, setMode] = useState<'build' | 'play'>(() => readPref('mode', 'build'));
@@ -88,6 +90,7 @@ export function App() {
     // Deleting or choosing a board can change its marks too.
     if (ids('attempt').length || ids('puzzle').length) marks.reload();
     if (ids('object').length || ids('picture').length) assets.reload();
+    if (ids('picture').length) pagesArrived();
     setNews((n) => n + 1);
   });
   const signedOut = loginExpired || sync.state === 'signed-out';
@@ -376,6 +379,15 @@ export function App() {
               : 'This replaces the board you’re working on. Undo brings it back.'
           }
           onClose={() => setDialog(undefined)}
+          onPhotos={
+            canSave
+              ? async (pages) => {
+                  await library.create(6, 6);
+                  editPuzzle((p) => addPages(p, pages));
+                  setDialog('photos');
+                }
+              : undefined
+          }
           onCreate={(rows, columns) => {
             setDialog(undefined);
             if (canSave) {
@@ -403,10 +415,11 @@ export function App() {
           onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
         />
       )}
-      {(dialog === 'details' || dialog === 'people') && draft && (
+      {(dialog === 'details' || dialog === 'people' || dialog === 'photos') && draft && (
         <CaseDetails
           puzzle={draft.puzzle}
-          tab={dialog === 'people' ? 'people' : 'case'}
+          tab={dialog === 'details' ? 'case' : dialog}
+          canSave={canSave}
           onEdit={editPuzzle}
           addPicture={assets.addPicture}
           onClose={() => setDialog(undefined)}

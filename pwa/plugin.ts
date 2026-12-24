@@ -31,7 +31,12 @@ export function offline(): Plugin {
       },
     ],
     generateBundle(_, bundle) {
-      const built = Object.values(bundle).filter((file) => file.fileName !== 'index.html');
+      const built = Object.values(bundle).filter(
+        (file) =>
+          file.fileName !== 'index.html' &&
+          // Parts that are fetched when needed, such as the photo converter, aren't named in the page.
+          !(file.type === 'chunk' && file.isDynamicEntry),
+      );
       const page = bundle['index.html'];
       if (page?.type !== 'asset') this.error('The page has to be built before the service worker.');
       const fixed = readdirSync(new URL('../public/', import.meta.url)).filter(

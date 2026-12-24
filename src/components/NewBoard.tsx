@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { MAX_PAGES } from '../model/tracing.ts';
+import { AddPages } from './Photos.tsx';
 import { Sheet } from './Sheet.tsx';
 
 const QUICK_SIZES = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
@@ -8,6 +10,8 @@ export function NewBoard(props: {
   title: string;
   note?: string;
   onCreate: (rows: number, columns: number) => void;
+  /** Starts from photos that were just saved. Missing where that isn't possible. */
+  onPhotos?: (pages: string[]) => Promise<void>;
   onClose: () => void;
 }) {
   const [rows, setRows] = useState(6);
@@ -53,6 +57,15 @@ export function NewBoard(props: {
       <button className="button primary px-4" onClick={() => props.onCreate(rows, columns)}>
         Create {rows} × {columns}
       </button>
+      {props.onPhotos && (
+        <div className="flex flex-col gap-2 border-t border-(--border) pt-4">
+          <p className="text-sm text-(--text-muted)">
+            Or draw over a photo of the page. If the board and the clues are on separate pages, take
+            up to four photos.
+          </p>
+          <AddPages label="Start from a photo" room={MAX_PAGES} onAdd={props.onPhotos} />
+        </div>
+      )}
     </Sheet>
   );
 }

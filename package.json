@@ -16,6 +16,7 @@
     "dev:cf": "npx --yes wrangler@4 pages dev dist --port 8788 --persist-to .wrangler/state --d1 DB=9eaa4248-4400-44ad-86c5-58aa6b0771de --r2 PHOTOS --binding ACCESS_DEV_BYPASS=localhost-only"
   },
   "dependencies": {
+    "heic-to": "^1.6.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "zod": "^4.0.0"

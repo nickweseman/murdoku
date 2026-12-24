@@ -304,6 +304,32 @@ button {
 .board.tool-select {
   cursor: default;
 }
+.line-up {
+  flex: 1;
+  min-height: 16rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--bg);
+}
+.sheet.wide > .sheet-body:has(> .line-up) {
+  height: 100%;
+}
+.page-view {
+  touch-action: none;
+  cursor: grab;
+}
+.page-view .corner {
+  fill: rgb(255 255 255 / 0.35);
+  stroke: #d2553f;
+  cursor: move;
+}
+/* An outline would be drawn in the photo's units, far too large. */
+.page-view .corner:focus {
+  outline: none;
+}
+.page-view .corner:focus-visible {
+  fill: rgb(255 207 63 / 0.6);
+}
 .quick-actions {
   position: absolute;
   border: 1px solid var(--border);

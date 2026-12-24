@@ -6,13 +6,30 @@ export interface Crop {
   height: number;
 }
 
-export function loadPicture(file: Blob): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+const open = (source: Blob | string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('Not a picture this browser can open'));
-    image.src = URL.createObjectURL(file);
+    image.src = typeof source === 'string' ? source : URL.createObjectURL(source);
   });
+
+/** iPhone photos. The file says so at its start, whatever its name is. */
+async function isHeic(file: Blob): Promise<boolean> {
+  const start = new TextDecoder('latin1').decode(await file.slice(4, 12).arrayBuffer());
+  return /^ftyp(hei|hev|mif1|msf1)/.test(start);
+}
+
+/** A file, or a picture kept as a data URL. */
+export async function loadPicture(source: Blob | string): Promise<HTMLImageElement> {
+  try {
+    return await open(source);
+  } catch (error) {
+    if (typeof source === 'string' || !(await isHeic(source))) throw error;
+    // Only Safari opens these by itself. The converter is large, so it's fetched when it's needed.
+    const { heicTo } = await import('heic-to');
+    return open(await heicTo({ blob: source, type: 'image/jpeg', quality: 0.92 }));
+  }
 }
 
 /**

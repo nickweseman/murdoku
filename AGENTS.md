@@ -26,8 +26,8 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   sync with migration `0002` (`4f8c2e8`), sync in the app (`de1ad68`), offline opening, updates and home-screen icon
   (`b08ad13`). The approval didn't say which devices or steps were tried. At sign-off the live database held 3 boards,
   each uploaded once, and no marks: a change or marks going between real devices had not been seen there.
-- **Phase 5: IN PROGRESS.** Plan approved by the owner on 2026-12-24 with both extras. 5A (photo storage, sync, export) is built.
-- `npm test` 195/195.
+- **Phase 5: IN PROGRESS.** Plan approved by the owner on 2026-12-24 with both extras. 5A (photo storage, sync, export) and 5B (choosing and lining up photos) are built.
+- `npm test` 208/208.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
@@ -42,7 +42,7 @@ One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and
   and no new storage version. They are never loaded with the other assets, because they are large. `Puzzle.photos` lists up
   to four; `Grid.photo` holds the page, corners (parts of the photo's size), printed size and place from `Grid.origin`.
   An older build can't read a board with a photo and leaves it alone until it is updated.
-- **5B:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
+- **5B, built:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
   and columns with a guess.
 - **5C:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
   portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.

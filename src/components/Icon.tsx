@@ -11,6 +11,7 @@ const PATHS = {
   duplicate: 'M9 9h11v11H9zM15 9V4H4v11h5',
   delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   person: 'M12 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM5 20c0-4 3-6 7-6s7 2 7 6',
+  photo: 'M4 7h4l2-3h4l2 3h4v12H4zM12 16.500a3.500 3.500 0 100-7 3.500 3.500 0 000 7z',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',

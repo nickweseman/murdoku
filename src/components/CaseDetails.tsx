@@ -7,16 +7,18 @@ import { gridTitle } from './GridTabs.tsx';
 import { Icon } from './Icon.tsx';
 import { NewBoard } from './NewBoard.tsx';
 import { PersonForm } from './PersonForm.tsx';
+import { PhotosTab } from './Photos.tsx';
 import { Initial, Portrait } from './Portrait.tsx';
 import { Sheet } from './Sheet.tsx';
 import { TextField } from './TextField.tsx';
 
-export type CaseTab = 'case' | 'people' | 'rules' | 'grids';
+export type CaseTab = 'case' | 'people' | 'rules' | 'grids' | 'photos';
 const TABS: { value: CaseTab; label: string }[] = [
   { value: 'case', label: 'Case' },
   { value: 'people', label: 'People' },
   { value: 'rules', label: 'General clues' },
   { value: 'grids', label: 'Grids' },
+  { value: 'photos', label: 'Photos' },
 ];
 
 interface Props {
@@ -24,6 +26,8 @@ interface Props {
   tab?: CaseTab;
   onEdit: (change: (puzzle: Puzzle) => Puzzle) => void;
   addPicture: (data: string) => string;
+  /** False when this device's storage can't be opened. Then photos can't be kept. */
+  canSave: boolean;
   onClose: () => void;
 }
 
@@ -63,6 +67,7 @@ export function CaseDetails(props: Props) {
         </>
       )}
       {tab === 'grids' && <GridsTab {...props} />}
+      {tab === 'photos' && <PhotosTab {...props} />}
     </Sheet>
   );
 }

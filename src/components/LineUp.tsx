@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from 'react';
+import { readPixels, usePage } from '../lib/pages.ts';
+import type { Grid, GridPhoto } from '../model/puzzle.ts';
+import {
+  areUsable,
+  DEFAULT_CORNERS,
+  guessSize,
+  onPhoto,
+  type Pixels,
+  type Spot,
+} from '../model/straighten.ts';
+import { isUndrawn } from '../model/tracing.ts';
+import { PageView } from './PageView.tsx';
+import { Sheet } from './Sheet.tsx';
+
+/** Sets a grid's corners on a page photo, and how many squares are printed between them. */
+export function LineUp(props: {
+  grid: Grid;
+  /** Ids of the page photos to choose from. */
+  pages: string[];
+  onDone: (photo: Omit<GridPhoto, 'at'>) => void;
+  onClose: () => void;
+}) {
+  const { grid, pages } = props;
+  const { photo } = grid;
+  const undrawn = isUndrawn(grid);
+  const [pictureId, setPictureId] = useState(photo?.pictureId ?? pages[0]!);
+  const [corners, setCorners] = useState<Spot[]>(photo?.corners ?? DEFAULT_CORNERS);
+  const [rows, setRows] = useState(photo?.rows ?? grid.rows);
+  const [columns, setColumns] = useState(photo?.columns ?? grid.columns);
+  /** The app only guesses until the player has said how many there are. */
+  const [guessing, setGuessing] = useState(!photo && undrawn);
+  const [guessed, setGuessed] = useState(false);
+  const page = usePage(pictureId);
+  const usable = areUsable(corners);
+
+  const pixels = useRef<{ page: string; read: Promise<Pixels> }>(undefined);
+  useEffect(() => {
+    // Until a corner is moved, there's nothing to go by.
+    if (!guessing || !page || corners === DEFAULT_CORNERS) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      if (pixels.current?.page !== page) pixels.current = { page, read: readPixels(page, 1600) };
+      const found = await pixels.current.read
+        .then((read) => guessSize(read, corners))
+        .catch(() => undefined);
+      if (stale) return;
+      setGuessed(found !== undefined);
+      if (!found) return;
+      setRows(found.rows);
+      setColumns(found.columns);
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [guessing, page, corners]);
+
+  const stepper = (label: string, value: number, set: (value: number) => void) => (
+    <span className="flex items-center gap-1">
+      <span className="-order-2 w-16">{label}</span>
+      {([-1, 1] as const).map((by) => (
+        <button
+          key={by}
+          className="button"
+          style={{ order: by }}
+          aria-label={`${by < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
+          disabled={value + by < 4 || value + by > 24}
+          onClick={() => {
+            setGuessing(false);
+            set(value + by);
+          }}
+        >
+          {by < 0 ? '−' : '+'}
+        </button>
+      ))}
+      <output className="w-7 text-center font-bold">{value}</output>
+    </span>
+  );
+
+  return (
+    <Sheet title="Line up the photo" wide onClose={props.onClose}>
+      <p className="text-sm text-(--text-muted)">
+        Drag the four dots onto the corners of the printed grid. Then set the rows and columns so
+        the blue lines lie on the printed ones.
+      </p>
+      {pages.length > 1 && (
+        <div className="chips" role="group" aria-label="Page">
+          {pages.map((id, i) => (
+            <button
+              key={id}
+              className="chip"
+              aria-pressed={id === pictureId}
+              onClick={() => setPictureId(id)}
+            >
+              Page {i + 1}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="line-up">
+        {page && (
+          <PageView page={page} corners={corners} onCorners={setCorners}>
+            {({ width, height }, scale) =>
+              usable && (
+                <path
+                  d={gridLines(corners, rows, columns, width, height)}
+                  fill="none"
+                  stroke="#1f7ae0"
+                  strokeOpacity=".85"
+                  strokeWidth={1.5 / scale}
+                />
+              )
+            }
+          </PageView>
+        )}
+        {page === null && <p className="p-4">This photo isn’t on this device yet.</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        {stepper('Rows', rows, setRows)}
+        {stepper('Columns', columns, setColumns)}
+        <p role="status" className="min-w-0 flex-1 basis-48 text-sm text-(--text-muted)">
+          {!usable
+            ? 'The corners are crossed or too close together.'
+            : guessing && guessed
+              ? 'The app guessed the count. Check it against the page.'
+              : undrawn
+                ? 'The board takes this size.'
+                : `The board keeps its size, ${grid.rows} × ${grid.columns}.`}
+        </p>
+        <button
+          className="button primary px-4"
+          disabled={!usable || !page}
+          onClick={() => props.onDone({ pictureId, corners, rows, columns })}
+        >
+          Done
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function gridLines(
+  corners: Spot[],
+  rows: number,
+  columns: number,
+  width: number,
+  height: number,
+): string {
+  const place = onPhoto(corners);
+  const at = (u: number, v: number) => {
+    const { x, y } = place(u, v);
+    return `${x * width} ${y * height}`;
+  };
+  let path = '';
+  for (let i = 0; i <= rows; i++) path += `M${at(0, i / rows)}L${at(1, i / rows)}`;
+  for (let i = 0; i <= columns; i++) path += `M${at(i / columns, 0)}L${at(i / columns, 1)}`;
+  return path;
+}
