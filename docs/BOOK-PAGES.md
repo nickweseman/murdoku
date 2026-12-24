@@ -112,6 +112,9 @@ data file as an example. Helpers write only their data files, send nothing anywh
   or an older app shows them without its picture.
 - **A new kind of marked square:** a flat object, and a line in `MARKS` in `transcript.ts`.
 - **A new kind of rule:** write it as text in `specialRules`. If it needs something to mark that the app can’t, tell the owner. New features are planned in `SPEC.md` first.
+- **A second photo of a page** (the first had a finger on it): correct the data file of the first photo, and give the new photo a file of kind `other` whose note says
+  which page it belongs to. Two files with the same case number would be refused. For a few corrected boards, make a small file to import, so the owner’s
+  “Use the file’s” touches only those: `node scripts/book/boards.mjs 8146 8148`, copy `boards.json` to another name, then run it again without numbers.
 - **An object that bends** needs art per square (`stretch: shape`). The check says so.
 
 ## More than one book
@@ -127,4 +130,5 @@ two photos may not have the same number. If a new `IMG_8110` is another photo, r
 
 | Photos | Book | Cases | State |
 | --- | --- | --- | --- |
-| 8110–8194 | Volume 2 | 1–80, complete | 80 boards made and each compared with its photo, 2026-12-24. Two are drafts, because a finger hides words of a rule |
+| 8110–8194 | Volume 2 | 1–80, complete | 80 boards made and each compared with its photo, 2026-12-24 |
+| 8195, 8196 | Volume 2 | 35 and 37 again | Second photos, 2026-12-24. They gave the words a finger had hidden in 8146 and 8148, so no board is a draft now |
