@@ -374,6 +374,11 @@ button {
   background: var(--surface);
   color: var(--text);
 }
+.sheet.medium {
+  width: min(36rem, calc(100vw - 1rem));
+  height: min(48rem, calc(100dvh - 1rem));
+  max-height: none;
+}
 .sheet.wide {
   width: min(64rem, calc(100vw - 1rem));
   height: calc(100dvh - 1rem);
@@ -448,7 +453,44 @@ button {
   }
 }
 
+.portrait {
+  border-radius: 0.625rem;
+  background: #fffdf8;
+}
+.portrait-option {
+  flex: none;
+  padding: 0.125rem;
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
+}
+.portrait-option[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+.initial {
+  display: grid;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 700;
+}
+.person-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.625rem 0.375rem 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  text-align: left;
+}
+
 @media (width < 56rem) {
+  .wide-only {
+    display: none;
+  }
   .board-slot[data-active='false'] {
     display: none;
   }
@@ -481,6 +523,10 @@ button {
   }
   .palette-bar select.field {
     flex-basis: 100%;
+  }
+  .palette-bar input.field {
+    flex-basis: 3rem;
+    padding: 0 0.5rem;
   }
   .palette-heading,
   .palette-empty {

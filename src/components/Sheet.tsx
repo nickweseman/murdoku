@@ -6,6 +6,7 @@ export function Sheet(props: {
   title: string;
   /** Fills the screen on a phone, and most of it on a computer. */
   wide?: boolean;
+  size?: 'medium';
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -19,7 +20,7 @@ export function Sheet(props: {
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
-      className={`sheet ${props.wide ? 'wide' : ''}`}
+      className={`sheet ${props.wide ? 'wide' : (props.size ?? '')}`}
       onClose={(event) => event.target === dialog.current && props.onClose()}
       onMouseDown={(event) => event.target === dialog.current && dialog.current.close()}
     >

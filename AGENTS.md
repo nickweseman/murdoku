@@ -24,8 +24,10 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   - Done: 2A (library), 2B (doors, windows, light lines, floors, cut-aways, resizing, labels, room menu).
     Selecting several things and the several-grids layout are in too.
   - 2C: 112 original objects in 14 themes, stretching, search, favorites, recent, suggestions, custom objects.
-  - Left: 2D people and clues; 2E adding and managing grids, and the six example boards; 3; 3b.
-  - `npm test` 102/102.
+  - 2D: people pasted or added one at a time, portraits, general clues, checklist. 2E: adding and removing
+    grids, and the shading choice.
+  - Left: recreating the six example boards; 3; 3b.
+  - `npm test` 109/109.
 - Details and reasons for both closed phases: "History" at the end of this file.
 
 ## Where work picks up next
@@ -82,14 +84,16 @@ stop only for a decision that is the owner's, and for sign-off at the end.
   `history.ts` (undo steps, shared by builder and attempts); `rooms.ts` (walls and rooms in step);
   `strokes.ts` (what a drag does); `library.ts` (find, copy, export, import); `objectTypes.ts` (the palette's data, search,
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
-  stretching); `selection.ts` (several things at once); `labels.ts`; `floors.ts`; `draft.ts` (the
+  stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
+  initials, checklist); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAssets.ts`, `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
-  `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`,
+  `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
+  `Portrait.tsx`, `TextField.tsx` (saves when left),
   `NewBoard.tsx`, `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses.

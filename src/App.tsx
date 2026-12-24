@@ -32,7 +32,7 @@ function useSignedOut(): boolean {
 export function App() {
   const { draft, saveState, damaged, canSave, library, edit, editPuzzle, undo, redo } = useDraft();
   const signedOut = useSignedOut();
-  const [dialog, setDialog] = useState<'library' | 'new' | 'details'>();
+  const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people'>();
   const [problem, setProblem] = useState<string>();
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
@@ -72,6 +72,14 @@ export function App() {
           </button>
         </h1>
         <button
+          className="button wide-only px-3"
+          disabled={!draft}
+          onClick={() => setDialog('people')}
+        >
+          <Icon name="person" size={18} />
+          People
+        </button>
+        <button
           className="button"
           aria-label="Undo"
           title="Undo (Ctrl+Z)"
@@ -98,7 +106,11 @@ export function App() {
         >
           <Icon name="library" />
         </button>
-        <button className="button px-3" onClick={() => setDialog('new')} disabled={!draft}>
+        <button
+          className="button wide-only px-3"
+          onClick={() => setDialog('new')}
+          disabled={!draft}
+        >
           <Icon name="new" size={18} />
           New
         </button>
@@ -181,10 +193,12 @@ export function App() {
           onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
         />
       )}
-      {dialog === 'details' && draft && (
+      {(dialog === 'details' || dialog === 'people') && draft && (
         <CaseDetails
           puzzle={draft.puzzle}
-          onSave={editPuzzle}
+          tab={dialog === 'people' ? 'people' : 'case'}
+          onEdit={editPuzzle}
+          addPicture={assets.addPicture}
           onClose={() => setDialog(undefined)}
         />
       )}
