@@ -18,8 +18,9 @@ npm run build
 npm run dev:cf
 ```
 
-Then open http://localhost:8788. For live reload while editing, also run `npm run dev` and open the
-address it prints; it passes `/api` requests to port 8788.
+Then open http://localhost:8788. For live reload while editing, run `npm run dev` and open the
+address it prints. It passes `/api` requests to port 8788, so keep `npm run dev:cf` running too if you need
+them; the board builder doesn't.
 
 ## Check it
 

@@ -9,7 +9,7 @@ dist/
 .DS_Store
 .idea/
 .claude/
-# Original spec with private hostname; SPEC.md is the public copy.
-/Murdoku board app spec.md
+# Original specs with private hostname; SPEC.md is the public copy.
+/Murdoku board app spec*.md
 # Import test pages (copyrighted; never commit)
 /test-pages/

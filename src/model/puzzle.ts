@@ -90,6 +90,8 @@ export const personSchema = z.strictObject({
     ])
     .optional(),
   clue: text(2000),
+  /** For clues such as "There was a man on the bed". Missing until the player says. */
+  gender: z.enum(['man', 'woman']).optional(),
   group: text(80).optional(),
   traits: z.array(text(80)),
   isVictim: z.boolean(),
@@ -122,6 +124,10 @@ export const puzzleSchema = z
   .superRefine((puzzle, ctx) => {
     if (hasDuplicateIds(puzzle.grids)) {
       ctx.addIssue({ code: 'custom', message: 'Two grids share an id' });
+    }
+    // Notes and rules refer to a room by id alone, whichever grid it is on.
+    if (hasDuplicateIds(puzzle.grids.flatMap((grid) => grid.rooms))) {
+      ctx.addIssue({ code: 'custom', message: 'Two rooms share an id' });
     }
     if (hasDuplicateIds(puzzle.people)) {
       ctx.addIssue({ code: 'custom', message: 'Two people share an id' });

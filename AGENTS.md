@@ -4,49 +4,94 @@ Murdoku Board: a private web app for building and hand-marking Murdoku boards fr
 used by one person on a phone and a computer. React + Vite front end on Cloudflare Pages, with Pages
 Functions, D1 (puzzles and attempts) and R2 (pictures), all behind Cloudflare Access.
 
-Read `SPEC.md` before starting work. One phase at a time; stop at each phase's "Done when" for the
-owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
+Read `SPEC.md` before starting work. It is the only spec: put changes there, and leave out the private
+address and names because the repo is public. One phase at a time; stop at each phase's "Done when" for
+the owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
 ## Status (as of 2026-12-23)
 
-- **Phase 0: CLOSED / PASS (owner, 2026-12-23).** Shipped: project setup, data model with validation,
-  D1 schema, Access token check on every `/api` route, and an empty app with a live status page. Code
-  commit `7912577`, setup notes `53e9997`.
-  - Tests: `npm test` 29/29; typecheck, build and format check pass.
-  - Signed out, every page and `/api` route tried returns 302 to Access on the custom domain, the
-    `pages.dev` address, a deployment address and an arbitrary preview address.
-  - The owner signed in on the phone and all three status lines show Working. A computer check was not
-    separately reported before approval.
-  - Full record, with the reasons behind each choice: "History" at the end of this file.
-- **Phase 1: plan approved (owner, 2026-12-23), not started.**
+- **Phase 0: CLOSED / PASS (owner, 2026-12-23).** Project setup, data model, D1 schema, sign-in checks
+  on every `/api` route, and the live site behind Access. Commits `7912577`, `53e9997`, `ac534c9`.
+- **Phase 1: CLOSED / approved (owner, 2026-12-23).** Builder core: SVG board with pan and zoom, wall
+  pen and eraser, rooms worked out from walls, room brush and box, room names, 12 original objects with
+  drag, stamp and quick actions, undo and redo, autosave on the device. The data model also covers the
+  updated spec's notes, rules, labels and history branches, with no screens for them.
+  - `npm test` 66/66; typecheck, build and format check pass.
+  - Checked in the desktop app's built-in Chromium only. Phase 1 had not been deployed when it was
+    approved, and no result from a real iPhone, Safari or Edge has been reported.
+- **Phase 2: not started. No plan approved yet.**
+- Details and reasons for both closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-1. Phase 1, builder core, in a fresh session. Approved order: SVG grid with pan and zoom; wall pen
-   and eraser; rooms worked out from walls, plus room brush and rectangle; a small starter set of
-   original objects with drag, stamp and quick actions; undo and redo; autosave on the device.
-   Syncing to D1 is Phase 4, so Phase 1 saves in the browser only.
-2. Things to know before starting Phase 1:
-   - `src/App.tsx` is only the Phase 0 status page, so Phase 1 replaces it. Keep the `Build` footer and
-     a way to notice an expired sign-in (`src/lib/health.ts`).
-   - Walls (`edges`) and rooms (`squares`) are stored separately and nothing keeps them in step yet.
-     Phase 1 has to write that logic: walls to rooms, painted room to walls, and names and colors
-     following the largest overlap. Put it in `src/model/` with tests, away from React.
-   - The schemas don't check that a square is missing under a room or object, or that the outer border
-     has walls. Decide how the builder treats those.
-   - Open choice: where autosave lives. `localStorage` is simplest; IndexedDB has room for the photos
-     and offline work in later phases. Settle it before writing autosave.
-   - Tests run in Node without a browser page. Testing components would need a new dev dependency.
-   - `GridSize` in `geometry.ts` has no limits; the 4 to 24 range is in `gridSchema`.
-3. Known gap: the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need to be
-   reachable without sign-in; settle this with the installable app work.
+**Phase 2, full builder**, in a fresh session. Read "Board builder" and "Library and settings" in
+`SPEC.md`. Write a plan and stop for the owner's approval before changing code. Done when all six example
+boards in the spec can be recreated on both devices.
+
+1. **Before building:** check that Phase 1 is committed, pushed and live (compare the page footer with
+   `git log`). Then ask the owner for the phone checks under "Not checked" in the Phase 1 record. Touch
+   problems are cheaper to fix before more tools are added.
+2. **Scope from the spec:** doors, windows and light boundaries; floors; label dragging; room types and
+   joined areas; stretching and L shapes; selecting and moving several things; palette themes, search,
+   favorites, recent items and suggestions; custom objects; resizing by the board's edge; cut-away
+   squares; several grids; people, clues and case details; magnified view on large boards; library.
+3. **Suggested order, not approved:** (a) library and saving several boards, because it changes how
+   boards are stored; (b) edges, floors, cut-aways, resizing and labels; (c) stretching, multi-select,
+   themes and custom objects; (d) people and clues; (e) several grids. The phase is large, so offer the
+   owner a try-out after each part.
+4. **What the current code assumes:**
+   - One board per device, under the key `current` in `draftStore.ts`. The library needs one record per
+     puzzle and must carry the existing `current` board over. Raise the IndexedDB version if the stores
+     change.
+   - New replaces the grid inside the same puzzle, and undo brings it back. With a library it must create
+     a new puzzle instead.
+   - `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid only. `commit` takes
+     a grid, so people, clues and titles need a version that takes a whole puzzle. History paths already
+     start at the puzzle, so its format doesn't need to change.
+   - `reconcileRooms` gives each closed area its own room. The schema allows one room with separate
+     areas, but this function would split it.
+   - Every stored edge separates rooms, so doors, windows and light boundaries already work in the room
+     logic. `Walls` in `Board.tsx` draws them all as plain walls. Only interior edges can be added now;
+     windows and doors on the outer border need their own path.
+   - Cut-away squares work in the room logic and the drawing. Objects can still be placed on them, and
+     `rooms.ts` has no function that cuts squares away.
+   - `floors` and `Room.label` are in the schema and unused. `labels.ts` chooses label positions.
+   - `PlacedArt` draws each picture at its type's fixed size, so stretched or L-shaped objects need new
+     drawing. Moving, turning and flipping already handle any shape.
+   - Objects may overlap and cross walls. Nothing warns about it.
+5. **Ask the owner in the plan:**
+   - Are the defaults for sofa and rug (can be occupied), and stove and lamp (can't), right?
+   - Custom object pictures: there are no save routes yet, and sync is Phase 4. Keeping them on the
+     device until then is the simplest choice.
+   - The Yacht, Smugglers' Cove, Windmill Road and F1 Race boards come from the books. Does the owner
+     have the pages, or are the samples on the official book page enough?
+
+### Notes for later phases
+
+- **Phase 3:** the model is ready: `gender` on a person; notes, rules and clue marks in `attempt.ts`;
+  labels and `goTo` in `history.ts`. To decide then:
+  - Whether undo covers striking a person off the list and ticking a clue. The spec lists only marks,
+    placements and rules, so both sit outside the history.
+  - How to show a note whose room is gone (merged or painted over). The note is kept.
+  - General clues have no ids, so they can't be ticked as used.
+- **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
+  inside `doc`; steps are only ever added, so they can go in rows of their own. Two open tabs each save
+  their own copy today, and the last one to change wins.
+- **Installable app:** the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need
+  to be reachable without sign-in.
 
 ## Layout
 
-- `src/`: React app. `src/model/` is the data model with no DOM or React: `geometry.ts` (square and
-  edge keys), `puzzle.ts`, `attempt.ts`, `photoImport.ts` (zod schemas, types, and blank-record
-  factories). `src/lib/health.ts` asks the server for its status.
+- `src/model/`: the data model and board logic, with no DOM or React. `geometry.ts` (square and edge
+  keys); `puzzle.ts`, `attempt.ts`, `photoImport.ts` (zod schemas, types, blank-record factories);
+  `history.ts` (undo steps, shared by builder and attempts); `rooms.ts` (walls and rooms in step);
+  `strokes.ts` (what a drag does); `objects.ts` (object types, placing, turning); `draft.ts` (the
+  saved board and its history).
+- `src/lib/`: `draftStore.ts` (IndexedDB), `useDraft.ts` (load, edit, save), `health.ts` (server and
+  sign-in status).
+- `src/components/`: `Board.tsx` (view, pointers, drawing), `Palette.tsx`, `ObjectArt.tsx`,
+  `labels.ts`, `NewBoard.tsx`, `Icon.tsx`. `src/App.tsx` holds the layout, tools and shortcuts.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses.
 - `server/`: code shared by Functions. `access.ts` verifies the Access token.
@@ -60,6 +105,16 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 - The app never solves, hints, checks answers, or adds a mark. No field may hold a solution; the
   schemas reject unknown fields, so keep them strict.
 - Shading is worked out on screen and never saved.
+- Change walls and rooms only through `rooms.ts`, so the two stay in step. The outer border is always a
+  wall and is not stored.
+- A stroke changes nothing until release; the preview is `applyStroke` on the current grid. Model edits
+  return the same grid object when nothing changed, which is how empty undo steps are avoided.
+- History only grows. Going back moves `current`; never delete steps, because the path left behind must
+  stay reopenable. Labels are stored apart from steps. Notes stay outside `board`, so a jump can't
+  change them.
+- Notes and rules point to people and rooms by id. Keep ids through renames and wall edits, and don't
+  drop entries whose person or room is missing.
+- If the saved board can't be loaded, nothing is saved, so a blank board can't overwrite it.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
 - Every `/api` route sits behind `functions/api/_middleware.ts`. Missing Access settings keep the API
@@ -87,7 +142,11 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   that process.
 - `npm run dev:cf` serves `dist/` on http://localhost:8788 with local D1 and R2 (`.wrangler/state`);
   run `npm run db:local` once first, and `npm run build` after changes.
-
+- For screen work, `npm run dev` alone is enough (http://localhost:5173). `/api/health` then answers 500
+  unless `npm run dev:cf` is also running; that is expected.
+- Built-in browser: take a screenshot before the first click by coordinates. To imitate touch, dispatch
+  `PointerEvent`s with `pointerType: 'touch'` and replace `setPointerCapture` with an empty function
+  first, because it rejects made-up pointer ids.
 - A new hostname looked up before its DNS record exists stays "not found" on the home router for up to
   30 minutes. Create the record first, or test over cellular.
 
@@ -115,6 +174,64 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 
 ## History
 
+### Phase 1 record (2026-12-23)
+
+**Commits:** find them with `git log`; everything from Phase 1 comes after `405350d`. Add the hash here with
+the next commit.
+
+**How it works**
+
+- *Drawing:* a drag becomes a `Stroke` (`startStroke`, `extendStroke`). `Board.tsx` shows
+  `applyStroke(grid, stroke)` as the live preview and commits the same result on release. A second finger
+  or an interrupted touch throws the stroke away.
+- *Rooms:* `reconcileRooms` finds the closed areas after each edge change and gives each to the room it
+  overlaps most.
+- *Objects:* `Palette.tsx` tracks its own drag and asks the board which squares are underneath. A tap
+  arms stamping instead.
+- *Saving:* every edit goes through `edit` in `useDraft.ts`, which records a step and saves at once.
+- *History:* a step holds before and after values by path. `current` is the point on screen and `tip` is
+  the end of the open branch, which is where redo leads. Undo and redo are both `goTo`.
+
+**Choices and reasons**
+
+- A closed area becomes a room by itself when it covers at most half of the board. A larger one stays
+  paper with a "+ Room" box, so closing the first small room doesn't color the whole board.
+- An area that closes again gets its old name, color and id back, looked up in the undo steps.
+- A brush stroke that leaves the room it started in grows that room. One that stays inside carves out a
+  new room. The rectangle always makes a new room.
+- The outer border is always a wall and isn't stored. Doors and windows on it will be.
+- Autosave uses IndexedDB, because it has room for photos later. An unreadable saved board is moved to a
+  `damaged-…` key in the same store, never deleted.
+- Naming opens on the click after a tap, because the browser moves the focus away if it opens earlier.
+- On a phone the object tray shrinks when a drawing tool is chosen, not during the stroke, because
+  resizing the board mid-stroke would move it under the finger.
+- The board stays light in the dark theme, so rooms and objects keep their colors.
+- The legend doesn't cover sofa, rug, stove and lamp. Their defaults are a guess.
+
+**Spec update, same day**
+
+- The owner supplied a newer spec, now merged into `SPEC.md`. The separate spec files are gone.
+- Undo became a tree with no step limit. The first version kept 500 board copies and dropped redo steps
+  after a new edit.
+- A person gained an optional `gender` (man or woman). An attempt gained notes, rules, clue marks and
+  the shared history, and lost per-clue notes, linear undo and redo, and snapshots. No attempt had ever
+  been saved, so schema version 1 and the D1 tables are unchanged.
+- Room ids must now be unique across a puzzle's grids, because notes and rules name a room by id alone.
+
+**Checks:** Vitest for all of `src/model/`. In the built-in Chromium at 1280×800 with a mouse: wall,
+erase, room box, palette drag, stamp, move, naming, keyboard shortcuts, undo, redo, branching and reload.
+At an emulated 375×812 with imitated touch: drawing, a pinch interrupting a stroke, palette drag, the New
+box and the light theme.
+
+**Not checked**
+
+- On a real iPhone: two-finger zoom, the keyboard opening on a tapped name box, and dragging an object up
+  out of the tray while sideways swipes scroll it.
+- Edge on the computer, a trackpad, boards larger than 9×9, and the expired sign-in notice on the live
+  site.
+- The room brush, flip, delete, right-click and arrow-key nudging were not all tried on screen. Their
+  logic is covered by tests, except right-click.
+
 ### Phase 0 record (2026-12-23)
 
 **Commits:** `7912577` all code; `53e9997` database id and Cloudflare setup notes; `ac534c9` sign-off.
@@ -129,8 +246,7 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
   no duplicate ids) and not completeness. Unique initials and a chosen victim belong in the builder.
 - `version` on a puzzle and `revision` on an attempt are there for the Phase 4 "which copy to keep"
   question. Nothing uses them yet.
-- Attempt history stores before and after values for each stroke. Phase 1 needs undo for the builder too;
-  the puzzle schema has no history field, so that is still to be designed.
+- Attempt history stores before and after values for each stroke. Phase 1 reused this for the builder.
 - The Access token is checked with the platform's own crypto, so there is no extra dependency. Signing keys
   are cached for an hour and fetched again when an unknown key appears.
 - Only `/api` runs server code. The page files hold nothing private and Access already guards them.
@@ -139,8 +255,7 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Preview deployments are off, and the project fails closed. Cloudflare's default would skip the server
   code once the free limit is reached.
 - The status page treats a redirect as "signed out", because that is how an expired Access login answers.
-- The repo is public (owner's choice), so `SPEC.md` has the private address and names removed. The
-  original spec is git-ignored in the project folder.
+- The repo is public (owner's choice), so `SPEC.md` has the private address and names removed.
 
 **How it was set up**
 
@@ -152,7 +267,9 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - The first migration was run through the connector and recorded in `d1_migrations` by hand.
 - The custom domain showed "pending", then "error", for about two minutes before turning active.
 
-**Checks:** as listed under Status, plus a fresh clone on 2026-12-23: `npm ci`, tests, build, format
+**Checks:** 29 tests, typecheck, build and format check. Signed out, every page and `/api` route tried
+returned 302 to Access on the custom domain, the `pages.dev` address, a deployment address and an arbitrary
+preview address. The owner signed in on the phone and all three status lines showed Working. Also a fresh clone on 2026-12-23: `npm ci`, tests, build, format
 check, `npm run db:local` and `npm run dev:cf` all worked from the README steps, and the live settings
 were read back and match "Cloudflare setup".
 

@@ -79,6 +79,28 @@ Checked on the live alpha site on Dec 23, 2026, at desktop size and at an emulat
 | Marks and time return after a reload | Included, and synced between devices |
 | Google sign-in | Replaced by Cloudflare Access |
 
+### Smaller features to match
+
+| Official game | This app |
+| --- | --- |
+| Typing a person’s initial selects them; X selects the X tool; Ctrl+Z undoes | Same; for two-character initials, type both |
+| Right-click puts an X on a square while a person stays selected | Same in Play mode; Build mode keeps right-click for quick actions |
+| X tool drags across several squares | Same, and one undo removes the whole stroke |
+| The selected tool shows on the square under the pointer | Same, showing the initial, X or eraser |
+| Side panels resize by dragging the divider; the board grows to fill the space | Same on a computer, with widths remembered |
+| Optional man and woman symbols on each person | Included; needed for clues such as “There was a man on the bed” |
+| Separate switches for highlighting clue terms, objects, rooms, people, and rows or columns | Included |
+| Optional larger clue text when pointing at a card | Included; press and hold the clue on a phone |
+| Setting that allows or prevents X on blocking objects, plus shading under them | Included; X prevented and shading on by default |
+| Print in color or black and white, with or without marks | Included |
+| Library shows an in-progress count, and thumbnails show current marks | Included |
+| Option to hide marks on finished puzzles in the library | Included |
+| Sort by difficulty, title, recently played, release date or status | Same, with date added replacing release date |
+| Cases sit in envelopes that open when first tapped | Included for new boards, with an off switch |
+| Choice of board-opening animation: pop or falling blocks | Included, plus none |
+| Sound volume slider | Included |
+| Double vibration when a case is solved | Short celebration when the player taps Mark finished |
+
 ### Deliberately not matched
 
 - **Hints and solution videos:** The app has no solver and no stored solutions.
@@ -137,7 +159,7 @@ Checked on the live alpha site on Dec 23, 2026, at desktop size and at an emulat
 ### People and clues
 
 - **Paste a list:** Lines such as “Andy: He was in the Pigsty” become people with initials and colors.
-- Add or edit one person at a time with a name, initial, color, clue, optional portrait, group and traits.
+- Add or edit one person at a time with a name, initial, color, clue, man or woman, and optional portrait, group and traits. Suggest man or woman from “He” or “She” in the clue, and let the player change it.
 - Build portraits from simple original parts, such as hair, hat, glasses and beard, or crop one from a photo.
 - Mark the victim. Initials must be unique; allow two characters when names clash.
 - Add general clues, special rules, difficulty, book, case number and page at any time.
@@ -218,7 +240,7 @@ A drag does one thing for the whole stroke, set by the first square touched. One
 
 - Each person shows a portrait, name, initial, color and clue.
 - Selecting a person highlights every square where they are marked possible.
-- Clues can be ticked as used, highlighted, and given a private note.
+- Clues can be ticked as used and highlighted. Notes about a clue go in that person’s note.
 - General clues and special rules stay pinned above the list.
 
 ### Phone and computer layouts
@@ -228,13 +250,54 @@ Both are first-class for playing and building. Follow the official game’s play
 - **Phone:** Board at the top, two-column clue cards scrolling underneath, and a fixed tool bar at the bottom. Large boards get plus and minus zoom buttons as well as pinch and pan.
 - **Computer:** People and clues on the left, board in the middle, tools on the right.
 
+### Undo and decision points
+
+The official game has a plain undo. This app adds labels, so the player can return straight to an important moment.
+
+- Undo and redo have no step limit and survive closing the app.
+- **Label this point** saves the current moment with the player’s own words, such as “Guessed Irene in the Bedroom”. Earlier steps can be labeled later.
+- A history panel lists every step in plain words, with labeled points standing out. A filter shows labels only.
+- Tapping a point previews that board. **Go back here** jumps to it in one step.
+- Nothing is lost by going back. If the player then makes a different move, the path they left is kept as a branch they can reopen.
+- Labels can be renamed or removed without changing the board.
+- Jumping back restores marks, placements and rules. Written notes stay as they are, so lessons from a wrong guess aren’t lost.
+
+### Notes
+
+- Every person and every room has its own free-text note, created automatically.
+- One notes page lists people first in initial order, including the victim, then every room by name:
+  - **A:** notes for Andy
+  - **B:** notes for Brent
+  - **Bedroom:** notes for the Bedroom
+  - **Conservatory:** notes for the Conservatory
+- There is also one general note for the whole case.
+- Tapping a person or room on the board can open its note, and a small dot shows which ones have text.
+- Notes save as the player types. They follow a person or room when it is renamed.
+
+### Player-written rules
+
+The player can select several people and rooms together, then record a rule about them. For example, select the Bedroom, the Bathroom and Irene, then choose “is in one of these rooms”.
+
+- **Selecting:** Shift-click on a computer, or turn on Select on a phone and tap each one. Rooms, people, rows, columns and single squares can be combined.
+- **Highlighting:** All selected rooms light up together, and selected people are outlined in the list.
+- **Rule choices:** is in one of these, is not in any of these, are together, are not together, is alone, or the player’s own wording.
+- With several people selected, the rule applies to each person, except for the two “together” choices.
+- **Rule list:** Each rule reads as a sentence, such as “Irene is in the Bedroom or Bathroom”. Tapping it highlights everyone and everywhere it mentions.
+- Rules also appear in the notes of each person and room they mention.
+- Rules can be edited, ticked off, turned off or deleted, and every change can be undone.
+- **Optional marking buttons:** Add Irene’s initial to every open square in these rooms, or strike out her initials everywhere else. Each button runs only when tapped and is one undo step.
+
+Saving a rule changes no marks. The app doesn’t check rules against the board, combine them or draw conclusions from them.
+
+On a phone, Clues, Notes, Rules and History are tabs under the board. On a computer, they are tabs in the left panel.
+
 ### Other controls
 
-- Unlimited undo and redo, kept after closing the app
-- Named snapshots, for trying a guess and going back
+- Undo and redo buttons always visible
+- A Label this point button beside undo
 - Optional timer with pause
 - Restart, with confirmation, keeping the old attempt in history
-- Keyboard: arrows move, initials toggle people, X crosses out, Enter places, Delete clears, Ctrl+Z undoes. While a person is selected, X still crosses out; Shift plus a letter always means an initial.
+- Keyboard: initials select a person, X selects the X tool, arrows move between squares, Space applies the selected person or tool, Enter places, Delete clears, Ctrl+Z undoes, Ctrl+Y redoes. If a person’s initial is X, Shift+X selects them.
 - Color is never the only signal; every person also has an initial
 
 ## Photo import
@@ -311,8 +374,8 @@ Keep the puzzle separate from each attempt at it, so replaying or editing never 
 - **Edge:** one grid-line segment between two squares or on the border; type is wall, door, window or light boundary; stored once, never once per side
 - **Room:** stable id, name, type, tint, squares
 - **Object:** type, squares covered, rotation, layer, occupancy override
-- **Person:** name, initial, color, portrait, clue, group, traits, victim flag
-- **Attempt:** puzzle, marks by square and person, X marks, placements, clue notes, time, undo history, snapshots, revision
+- **Person:** name, initial, color, portrait, clue, man or woman, group, traits, victim flag
+- **Attempt:** puzzle, marks by square and person, X marks, placements, used clues, notes by person and room, general note, rules, time, history with labels and branches, revision
 - **Import:** original photos, corner positions, raw model result, confidence levels, final corrections
 
 There is one solver, so no player accounts. Shading is calculated on screen and never saved as marks. Draw the board as SVG so walls and icons stay sharp at any zoom. Use pointer events for dragging, because browser drag-and-drop is unreliable on touch screens.
@@ -348,11 +411,11 @@ Stop after each phase for the owner to try it on his phone and computer.
 | 0 | Conventions, data model, empty app on Cloudflare Pages behind Access | The address opens for the owner and nobody else, and he approves the plan |
 | 1 | Builder core: grid, walls, room brush, objects, undo, autosave | The owner builds a 6×6 board on both devices and enjoys it; revise until he does |
 | 2 | Full builder: floors, stretching, themes, custom objects, people, several grids, library | All six example boards can be recreated on both devices |
-| 3 | Play mode and the Build / Play switch | A full case can be marked, undone, closed and resumed on both devices |
+| 3 | Play mode, notes, player-written rules, labeled history, and the Build / Play switch | A full case can be marked, undone, closed and resumed on both devices |
 | 4 | Sync, offline use, export and restore | Work moves between phone and computer, and a restore has been tested |
 | 5 | Photo capture, straightening and tracing | A page photo lines up with the grid and can be drawn over |
 | 6 | Gemini page reading and review | Test pages import and can be corrected faster than building from scratch |
-| 7 | Snapshots, print, help, display settings and polish | Every included row in the parity table works |
+| 7 | Print, help, display settings and polish | Every included row in both parity tables works |
 
 ## Acceptance checks
 
@@ -376,6 +439,11 @@ Stop after each phase for the owner to try it on his phone and computer.
 - [ ] Text in a photo that looks like code or an instruction appears only as plain text.
 - [ ] The Gemini key doesn’t appear in the browser, repo or logs.
 - [ ] Someone not on the Access list can’t open the site, a preview address or any server route.
+- [ ] Jumping to a labeled point restores that exact board, and the path left behind can be reopened.
+- [ ] Notes are unchanged after jumping back.
+- [ ] Every person and room has a note, and renaming a room keeps its note.
+- [ ] Selecting the Bedroom, Bathroom and Irene creates one readable rule and changes no marks.
+- [ ] Tapping that rule highlights both rooms and Irene together.
 
 ### Import test pages
 

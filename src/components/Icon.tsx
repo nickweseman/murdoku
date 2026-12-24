@@ -1,0 +1,38 @@
+const PATHS = {
+  select: 'M6 3l12 9-5.5 1L15 19l-2.5 1-2.5-6-4 3.500z',
+  wall: 'M4 20V8h9V4h7M4 20h.01M20 4h.01',
+  erase: 'M9 19h11M5 14l8-9 6 5.500-7.500 8.500H9z M9 9.500l6 5.500',
+  brush: 'M20 4L10.500 13.500M8 13c-3 0-3 4-5 5 4 2.500 8 1 8-2 0-1.500-1.200-3-3-3z',
+  rectangle: 'M4 6h16v12H4z',
+  undo: 'M8 5L4 9l4 4M4 9h10a5.500 5.500 0 010 11h-3',
+  redo: 'M16 5l4 4-4 4M20 9H10a5.500 5.500 0 000 11h3',
+  rotate: 'M19 5v5h-5M19 10a7.500 7.500 0 10.500 5',
+  flip: 'M12 3v18M9 7L4 17h5zM15 7l5 10h-5z',
+  duplicate: 'M9 9h11v11H9zM15 9V4H4v11h5',
+  delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  person: 'M12 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM5 20c0-4 3-6 7-6s7 2 7 6',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  new: 'M6 3h8l4 4v14H6zM12 10v7M8.500 13.500h7',
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
