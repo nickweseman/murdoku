@@ -21,10 +21,11 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
     that everything works. No check in Edge on the computer has been reported.
 - **Phases 2, 3 and 3b: in progress as one run.** On 2026-12-23 the owner approved the Phase 2 plan and
   then asked for all three to be built before the next sign-off. Finished parts go live as they are done.
-  - Done: 2A (library).
-  - Left: 2B edges, floors, cut-aways, resizing, labels; 2C stretching, multi-select, palette, custom
-    objects; 2D people and clues; 2E several grids and the six example boards; 3; 3b.
-  - `npm test` 77/77.
+  - Done: 2A (library), 2B (doors, windows, light lines, floors, cut-aways, resizing, labels, room menu).
+    Selecting several things and the several-grids layout are in too.
+  - Left: 2C stretchable art, palette themes, custom objects; 2D people and clues; 2E adding and managing
+    grids, and the six example boards; 3; 3b.
+  - `npm test` 97/97.
 - Details and reasons for both closed phases: "History" at the end of this file.
 
 ## Where work picks up next
@@ -36,16 +37,12 @@ stop only for a decision that is the owner's, and for sign-off at the end.
 
 - `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid only. `commitPuzzle`
   records a step anywhere in the puzzle.
-- `reconcileRooms` gives each closed area its own room. The schema allows one room with separate
-  areas, but this function would split it.
-- Every stored edge separates rooms, so doors, windows and light boundaries already work in the room
-  logic. `Walls` in `Board.tsx` draws them all as plain walls. Only interior edges can be added now;
-  windows and doors on the outer border need their own path.
-- Cut-away squares work in the room logic and the drawing. Objects can still be placed on them, and
-  `rooms.ts` has no function that cuts squares away.
-- `floors` and `Room.label` are in the schema and unused. `labels.ts` chooses label positions.
+- `reconcileRooms` follows each closed area of a room on its own, so joined areas stay joined. Blank areas
+  that a change left alone stay blank.
+- `Grid.origin` counts rows added at the top and columns at the left. Player marks must be stored relative
+  to it, so resizing never moves them.
 - `PlacedArt` draws each picture at its type's fixed size, so stretched or L-shaped objects need new
-  drawing. Moving, turning and flipping already handle any shape.
+  drawing. Moving, turning, flipping and stretching the squares already work.
 - Objects may overlap and cross walls. Nothing warns about it.
 
 **Decided with the plan (owner, 2026-12-23):**
@@ -81,13 +78,16 @@ stop only for a decision that is the owner's, and for sign-off at the end.
 - `src/model/`: the data model and board logic, with no DOM or React. `geometry.ts` (square and edge
   keys); `puzzle.ts`, `attempt.ts`, `photoImport.ts` (zod schemas, types, blank-record factories);
   `history.ts` (undo steps, shared by builder and attempts); `rooms.ts` (walls and rooms in step);
-  `strokes.ts` (what a drag does); `library.ts` (find, copy, export, import); `objects.ts` (object types, placing, turning); `draft.ts` (the
+  `strokes.ts` (what a drag does); `library.ts` (find, copy, export, import); `objects.ts` (object types, placing, turning,
+  stretching); `selection.ts` (several things at once); `labels.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
-- `src/components/`: `Board.tsx` (view, pointers, drawing), `Palette.tsx`, `ObjectArt.tsx`,
-  `labels.ts`, `NewBoard.tsx`, `Icon.tsx`. `src/App.tsx` holds the layout, tools and shortcuts.
+- `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
+  grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
+  `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx`, `Library.tsx`, `CaseDetails.tsx`,
+  `NewBoard.tsx`, `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses.
 - `server/`: code shared by Functions. `access.ts` verifies the Access token.

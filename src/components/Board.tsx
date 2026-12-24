@@ -1,8 +1,6 @@
 import {
-  useCallback,
-  useEffect,
+  useId,
   useImperativeHandle,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -10,58 +8,88 @@ import {
   type Ref,
 } from 'react';
 import { flushSync } from 'react-dom';
+import { squareKey, type Side } from '../model/geometry.ts';
+import { labelAt, nearestInside, roomLabels, type RoomLabel } from '../model/labels.ts';
 import {
   dropSquares,
-  movedSquares,
   objectAt,
   objectBounds,
+  objectType,
+  setObjectSquares,
   stackedObjects,
+  stretchedSquares,
+  type StretchHandle,
 } from '../model/objects.ts';
-import type { BoardObject, Grid, Room } from '../model/puzzle.ts';
-import { type RoomContext } from '../model/rooms.ts';
+import type { Grid, Room } from '../model/puzzle.ts';
+import { changeRoom, clampResize, resizeBoard, roomAt, type RoomContext } from '../model/rooms.ts';
+import {
+  clampShift,
+  isEmpty,
+  moveSelection,
+  NOTHING,
+  outlineEdges,
+  selectInBox,
+  selectionSquares,
+  selectRoom,
+  squareBounds,
+  toggleObject,
+  type Selection,
+} from '../model/selection.ts';
 import {
   applyStroke,
   extendStroke,
   rectangleBounds,
   squareAtPoint,
   startStroke,
+  type DrawOptions,
   type DrawTool,
   type Point,
   type Stroke,
 } from '../model/strokes.ts';
-import { BoardDefs, edgesPath, Floor, INK, squaresPath, Walls } from './BoardArt.tsx';
+import { BoardDefs, edgesPath, Floor, NameBox, squaresPath, Walls } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
-import { labelAt, roomLabels, type RoomLabel } from './labels.ts';
 import { PlacedArt } from './ObjectArt.tsx';
+import { useViewport, ZoomButtons, type Pinch, type View } from './useViewport.tsx';
 
-export type Tool = 'select' | DrawTool | 'stamp';
+/** `join` waits for a tap on the area to join to a room. */
+export type Tool = 'select' | DrawTool | 'stamp' | 'join';
 
 export interface BoardHandle {
   /** Screen position to square units. */
   toBoard: (clientX: number, clientY: number) => Point;
   /** Screen pixels per square. */
   scale: () => number;
-}
-
-interface View {
-  x: number;
-  y: number;
-  scale: number;
+  /** Whether a screen position is over this board's frame. */
+  contains: (clientX: number, clientY: number) => boolean;
 }
 
 type Gesture =
   | { kind: 'draw'; label?: RoomLabel }
   | { kind: 'stamp' }
+  | { kind: 'join' }
   | { kind: 'pan'; view: View; tap: boolean; label?: RoomLabel }
-  | { kind: 'move'; id: string; grabX: number; grabY: number; lift: number }
-  | { kind: 'pinch'; view: View; middle: Point; distance: number }
+  | { kind: 'box'; from: Point; before: Selection }
+  | { kind: 'move'; selection: Selection; from: Point; lift: number; tapped?: string }
+  | { kind: 'label'; label: RoomLabel; dx: number; dy: number }
+  | { kind: 'stretch'; id: string; handle: StretchHandle; from: Point }
+  | { kind: 'resize'; side: Side; from: Point }
+  | { kind: 'pinch'; start: Pinch }
   /** After a pinch, until every finger is up. */
   | { kind: 'done' };
 
-const MARGIN = 18;
+/** Something being dragged, before it is let go. */
+type Drag =
+  | { kind: 'move'; selection: Selection; dx: number; dy: number; lift: number }
+  | { kind: 'label'; roomId: string; at: Point }
+  | { kind: 'stretch'; id: string; squares: string[] }
+  | { kind: 'resize'; side: Side; by: number }
+  | { kind: 'box'; from: Point; to: Point };
+
+const MARGIN = 26;
 const TAP_SLOP = 6;
-const MAX_SCALE = 180;
-const MIN_SCALE = 12;
+/** Below this many pixels per square, drawing by finger shows a magnifier. */
+const SMALL_SQUARE = 40;
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
 
 const QUICK_ACTIONS: { action: QuickAction; icon: IconName; label: string }[] = [
   { action: 'rotate', icon: 'rotate', label: 'Rotate' },
@@ -75,32 +103,36 @@ interface Props {
   ref?: Ref<BoardHandle>;
   grid: Grid;
   tool: Tool;
+  options: DrawOptions;
   /** The object type being stamped. */
   stampType?: string;
-  selected?: BoardObject;
+  selection: Selection;
+  /** Taps add to the selection, and drags select everything in a box. */
+  several: boolean;
   selectedOccupiable: boolean;
   /** Squares lit up by a drag from the palette. */
   dropTarget?: string[];
-  landedId?: string;
+  landedIds: string[];
   rememberedRooms: () => Room[];
+  /** Any press on this board, before it does anything. */
+  onPress?: () => void;
   onEdit: (change: (grid: Grid) => Grid) => void;
-  onSelect: (id: string | undefined) => void;
+  onSelect: (selection: Selection) => void;
   onStamp: (squares: string[]) => void;
-  onMove: (id: string, top: number, left: number) => void;
+  onJoin: (square: string) => void;
+  onLand: (ids: string[]) => void;
   onQuickAction: (action: QuickAction) => void;
   onRename: (roomId: string, name: string) => void;
+  onRoomMenu: (roomId: string) => void;
   /** Makes a room of a blank area and returns its id. */
   onClaim: (squares: string[]) => string;
 }
 
 export function Board(props: Props) {
-  const { grid, tool, stampType, selected, onEdit, onSelect } = props;
-  const frame = useRef<HTMLDivElement>(null);
-  const svg = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const [view, setView] = useState<View>({ x: 0, y: 0, scale: 40 });
-  /** False once the player has zoomed or panned, so resizing doesn't undo it. */
-  const fitted = useRef(true);
+  const { grid, tool, options, stampType, selection, onEdit, onSelect } = props;
+  const viewport = useViewport(grid, MARGIN);
+  const { frame, size, view, toFrame, toBoard, pointers } = viewport;
+  const artId = useId();
 
   const [stroke, setStrokeState] = useState<Stroke>();
   const strokeRef = useRef<Stroke>(undefined);
@@ -110,131 +142,96 @@ export function Board(props: Props) {
   };
   /** Room ids stay the same through one stroke, so the preview and the result match. */
   const strokeRooms = useRef<{ ids: string[]; remembered: Room[] }>({ ids: [], remembered: [] });
-  const [moving, setMoving] = useState<{ id: string; top: number; left: number; lift: number }>();
+  const [drag, setDrag] = useState<Drag>();
   const [stampAt, setStampAt] = useState<Point>();
   const [naming, setNaming] = useState<string>();
+  const [byFinger, setByFinger] = useState(false);
 
-  const pointers = useRef(new Map<number, Point>());
   const gesture = useRef<Gesture>(undefined);
   const pressed = useRef<Point>({ x: 0, y: 0 });
   const moved = useRef(false);
   const tappedLabel = useRef<RoomLabel>(undefined);
 
-  // --- View -------------------------------------------------------------------------------------
-
-  const fit = useCallback(() => {
-    fitted.current = true;
-    const { width, height } = frame.current!.getBoundingClientRect();
-    const scale = Math.max(
-      MIN_SCALE,
-      Math.min(110, (width - 2 * MARGIN) / grid.columns, (height - 2 * MARGIN) / grid.rows),
-    );
-    setSize({ width, height });
-    setView({
-      scale,
-      x: (width - grid.columns * scale) / 2,
-      y: (height - grid.rows * scale) / 2,
-    });
-  }, [grid.rows, grid.columns]);
-
-  useLayoutEffect(() => {
-    fit();
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry!.contentRect;
-      if (fitted.current) fit();
-      else setSize({ width, height });
-    });
-    observer.observe(frame.current!);
-    return () => observer.disconnect();
-  }, [fit]);
-
-  const zoomAt = useCallback((at: Point, factor: number) => {
-    fitted.current = false;
-    setView((v) => {
-      const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor));
-      const ratio = scale / v.scale;
-      return { scale, x: at.x - (at.x - v.x) * ratio, y: at.y - (at.y - v.y) * ratio };
-    });
-  }, []);
-
-  // React's own wheel listener can't stop the page from zooming.
-  useEffect(() => {
-    const element = frame.current!;
-    const onWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      const box = element.getBoundingClientRect();
-      const pixels = event.deltaMode === 1 ? event.deltaY * 30 : event.deltaY;
-      zoomAt(
-        { x: event.clientX - box.left, y: event.clientY - box.top },
-        Math.exp(-Math.max(-120, Math.min(120, pixels)) * (event.ctrlKey ? 0.01 : 0.002)),
-      );
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
-    return () => element.removeEventListener('wheel', onWheel);
-  }, [zoomAt]);
-
-  const toFrame = (clientX: number, clientY: number): Point => {
-    const box = frame.current!.getBoundingClientRect();
-    return { x: clientX - box.left, y: clientY - box.top };
-  };
-  const toBoard = (clientX: number, clientY: number): Point => {
-    const { x, y } = toFrame(clientX, clientY);
-    return { x: (x - view.x) / view.scale, y: (y - view.y) / view.scale };
-  };
-  useImperativeHandle(props.ref, () => ({ toBoard, scale: () => view.scale }));
+  useImperativeHandle(props.ref, () => ({
+    toBoard,
+    scale: () => view.scale,
+    contains: (x, y) => {
+      const box = frame.current!.getBoundingClientRect();
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    },
+  }));
 
   // --- What is on screen ------------------------------------------------------------------------
 
-  // During a stroke this is the board as it would be on release.
-  const shown = useMemo(
-    () => (stroke ? applyStroke(grid, stroke, roomContext(strokeRooms.current)) : grid),
-    [grid, stroke],
-  );
+  // During a stroke or drag this is the board as it would be on release.
+  const shown = useMemo(() => {
+    const context = roomContext(strokeRooms.current);
+    if (stroke) return applyStroke(grid, stroke, context);
+    if (drag?.kind === 'stretch') return setObjectSquares(grid, drag.id, drag.squares);
+    if (drag?.kind === 'label') return changeRoom(grid, drag.roomId, { label: drag.at });
+    if (drag?.kind === 'resize') return resizeBoard(grid, drag.side, drag.by, context);
+    return grid;
+  }, [grid, stroke, drag]);
   const labels = useMemo(() => roomLabels(shown), [shown]);
   const objects = useMemo(() => stackedObjects(shown), [shown]);
+  const moving = drag?.kind === 'move' ? drag : undefined;
 
   const target = useMemo(() => {
     if (props.dropTarget) return props.dropTarget;
     if (moving) {
-      const object = grid.objects.find((o) => o.id === moving.id);
-      return object && movedSquares(object, Math.round(moving.top), Math.round(moving.left), grid);
+      const { dr, dc } = clampShift(
+        grid,
+        moving.selection,
+        Math.round(moving.dy),
+        Math.round(moving.dx),
+      );
+      return selectionSquares(grid, moving.selection).map((square) => {
+        const [row, column] = square.split(',').map(Number) as [number, number];
+        return squareKey(row + dr, column + dc) as string;
+      });
     }
     if (tool === 'stamp' && stampType && stampAt) return dropSquares(stampType, stampAt, grid);
     return undefined;
   }, [props.dropTarget, moving, tool, stampType, stampAt, grid]);
 
+  const chosen = !isEmpty(selection);
+  const single =
+    selection.objectIds.length === 1 && !selection.roomId
+      ? shown.objects.find((object) => object.id === selection.objectIds[0])
+      : undefined;
+  const handles = useMemo(
+    () => (single && tool === 'select' ? stretchHandles(single, view.scale) : []),
+    [single, tool, view.scale],
+  );
+  const canResize = tool === 'select' && !chosen;
+
   // --- Pointers ---------------------------------------------------------------------------------
 
   const cancel = () => {
     setStroke(undefined);
-    setMoving(undefined);
+    setDrag(undefined);
     setStampAt(undefined);
   };
 
-  const pinchPoints = () => {
-    const [a, b] = [...pointers.current.values()] as [Point, Point];
-    return {
-      middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
-    };
-  };
-
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    props.onPress?.();
     const at = toBoard(event.clientX, event.clientY);
     const onBoard =
       at.x > -0.4 && at.y > -0.4 && at.x < grid.columns + 0.4 && at.y < grid.rows + 0.4;
     const inside = at.x >= 0 && at.y >= 0 && at.x < grid.columns && at.y < grid.rows;
     if (event.button === 2) {
-      if (inside && !gesture.current) onSelect(objectAt(grid, squareAtPoint(at, grid))?.id);
+      const object = inside && !gesture.current && objectAt(grid, squareAtPoint(at, grid));
+      if (object && !selection.objectIds.includes(object.id)) onSelect({ objectIds: [object.id] });
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, toFrame(event.clientX, event.clientY));
+    const finger = event.pointerType !== 'mouse';
+    setByFinger(finger);
 
     if (pointers.current.size === 2) {
       cancel();
-      fitted.current = false;
-      gesture.current = { kind: 'pinch', view, ...pinchPoints() };
+      gesture.current = { kind: 'pinch', start: viewport.startPinch() };
       return;
     }
     if (pointers.current.size > 2) return;
@@ -242,34 +239,73 @@ export function Board(props: Props) {
     pressed.current = toFrame(event.clientX, event.clientY);
     moved.current = false;
     tappedLabel.current = undefined;
-    const label = tool === 'stamp' ? undefined : labelAt(labels, at);
+    strokeRooms.current = { ids: [], remembered: props.rememberedRooms() };
+    const several = props.several || event.shiftKey;
 
-    if (event.button === 1 || (!onBoard && tool !== 'stamp')) {
-      gesture.current = { kind: 'pan', view, tap: event.button !== 1 };
-    } else if (tool === 'select') {
-      const object = inside && !label ? objectAt(grid, squareAtPoint(at, grid)) : undefined;
-      if (object) {
-        const { top, left } = objectBounds(object);
-        onSelect(object.id);
-        gesture.current = {
-          kind: 'move',
-          id: object.id,
-          grabX: at.x - left,
-          grabY: at.y - top,
-          // Raise it so a finger doesn't hide it. The squares that light up stay under the finger.
-          lift: event.pointerType === 'mouse' ? 0.08 : 0.7,
-        };
-      } else {
-        gesture.current = { kind: 'pan', view, tap: true, label };
+    if (event.button === 1) {
+      gesture.current = { kind: 'pan', view, tap: false };
+      return;
+    }
+    if (tool === 'select') {
+      const reach = finger ? 24 : 14;
+      const handle = handles
+        .map((h) => ({ h, distance: Math.hypot(h.x - at.x, h.y - at.y) * view.scale }))
+        .filter(({ distance }) => distance <= reach)
+        .sort((a, b) => a.distance - b.distance)[0]?.h;
+      // Inside the object a drag still moves it, however small the squares are.
+      if (handle && single && !single.squares.includes(squareAt(at))) {
+        gesture.current = { kind: 'stretch', id: single.id, handle: handle.handle, from: at };
+        return;
       }
+      const side =
+        canResize && !inside ? gripAt(at, grid, view.scale, finger ? 34 : 24) : undefined;
+      if (side) {
+        gesture.current = { kind: 'resize', side, from: at };
+        return;
+      }
+    }
+    if (!onBoard && tool !== 'stamp') {
+      gesture.current = { kind: 'pan', view, tap: true };
+      return;
+    }
+
+    // A name box can lie across a wall, where it would be in the way of a door or window.
+    const onWalls = tool === 'wall' && (options.line === 'door' || options.line === 'window');
+    const label = tool === 'stamp' || tool === 'join' || onWalls ? undefined : labelAt(labels, at);
+    if (tool === 'join') {
+      gesture.current = { kind: 'join' };
     } else if (tool === 'stamp') {
       gesture.current = { kind: 'stamp' };
       setStampAt(at);
+    } else if (tool === 'select') {
+      if (label?.roomId && !several && !selection.roomId) {
+        gesture.current = { kind: 'label', label, dx: label.x - at.x, dy: label.y - at.y };
+        return;
+      }
+      const square = squareAtPoint(at, grid);
+      const object = inside && !label ? objectAt(grid, square) : undefined;
+      const inRoom = inside && selection.roomId && roomAt(grid, square)?.id === selection.roomId;
+      // Raise it so a finger doesn't hide it. The squares that light up stay under the finger.
+      const lift = finger ? 0.7 : 0.08;
+      if (label?.roomId && several) {
+        onSelect(selectRoom(grid, label.roomId));
+        gesture.current = { kind: 'pan', view, tap: false };
+      } else if (inRoom || (object && selection.objectIds.includes(object.id))) {
+        const tapped = several ? object?.id : undefined;
+        gesture.current = { kind: 'move', selection, from: at, lift, tapped };
+      } else if (object) {
+        const next = several ? toggleObject(selection, object.id) : { objectIds: [object.id] };
+        onSelect(next);
+        gesture.current = { kind: 'move', selection: next, from: at, lift };
+      } else if (several) {
+        gesture.current = { kind: 'box', from: at, before: selection };
+      } else {
+        gesture.current = { kind: 'pan', view, tap: true, label };
+      }
     } else {
-      strokeRooms.current = { ids: [], remembered: props.rememberedRooms() };
       gesture.current = { kind: 'draw', label };
       // On a name box, wait for a drag before drawing, because a tap there means naming.
-      if (!label) setStroke(startStroke(tool, at, grid));
+      if (!label) setStroke(startStroke(tool, at, grid, options));
     }
   };
 
@@ -283,49 +319,69 @@ export function Board(props: Props) {
     pointers.current.set(event.pointerId, here);
     const current = gesture.current;
     if (!current) return;
-
-    if (current.kind === 'pinch') {
-      if (pointers.current.size !== 2) return;
-      const { middle, distance } = pinchPoints();
-      const start = current.view;
-      const scale = Math.min(
-        MAX_SCALE,
-        Math.max(MIN_SCALE, (start.scale * distance) / current.distance),
-      );
-      const ratio = scale / start.scale;
-      setView({
-        scale,
-        x: middle.x - (current.middle.x - start.x) * ratio,
-        y: middle.y - (current.middle.y - start.y) * ratio,
-      });
-      return;
-    }
+    if (current.kind === 'pinch') return viewport.movePinch(current.start);
 
     const dx = here.x - pressed.current.x;
     const dy = here.y - pressed.current.y;
     if (!moved.current && Math.hypot(dx, dy) < TAP_SLOP) return;
     moved.current = true;
 
-    if (current.kind === 'pan') {
-      fitted.current = false;
-      setView({ ...current.view, x: current.view.x + dx, y: current.view.y + dy });
-    } else if (current.kind === 'stamp') {
-      setStampAt(at);
-    } else if (current.kind === 'move') {
-      const { id, lift } = current;
-      setMoving({ id, lift, top: at.y - current.grabY, left: at.x - current.grabX });
-    } else if (current.kind === 'draw' && tool !== 'select' && tool !== 'stamp') {
-      const before =
-        strokeRef.current ??
-        startStroke(
-          tool,
-          {
-            x: (pressed.current.x - view.x) / view.scale,
-            y: (pressed.current.y - view.y) / view.scale,
-          },
+    switch (current.kind) {
+      case 'pan':
+        return viewport.panFrom(current.view, dx, dy);
+      case 'stamp':
+        return setStampAt(at);
+      case 'move':
+        return setDrag({
+          kind: 'move',
+          selection: current.selection,
+          dx: at.x - current.from.x,
+          dy: at.y - current.from.y,
+          lift: current.lift,
+        });
+      case 'label':
+        return setDrag({
+          kind: 'label',
+          roomId: current.label.roomId!,
+          at: nearestInside(current.label.squares, {
+            x: at.x + current.dx,
+            y: at.y + current.dy,
+          }),
+        });
+      case 'stretch': {
+        const object = grid.objects.find((o) => o.id === current.id);
+        if (!object) return;
+        const squares = stretchedSquares(
+          object,
+          current.handle,
+          Math.round(at.x - current.from.x),
+          Math.round(at.y - current.from.y),
           grid,
         );
-      setStroke(extendStroke(before, at, grid));
+        return setDrag({ kind: 'stretch', id: object.id, squares });
+      }
+      case 'resize': {
+        const { side, from } = current;
+        const out = {
+          top: from.y - at.y,
+          bottom: at.y - from.y,
+          left: from.x - at.x,
+          right: at.x - from.x,
+        };
+        return setDrag({ kind: 'resize', side, by: clampResize(grid, side, out[side]) });
+      }
+      case 'box':
+        onSelect(selectInBox(grid, current.before, boxOf(current.from, at)));
+        return setDrag({ kind: 'box', from: current.from, to: at });
+      case 'draw': {
+        if (tool === 'select' || tool === 'stamp' || tool === 'join') return;
+        const from = {
+          x: (pressed.current.x - view.x) / view.scale,
+          y: (pressed.current.y - view.y) / view.scale,
+        };
+        const before = strokeRef.current ?? startStroke(tool, from, grid, options);
+        return setStroke(extendStroke(before, at, grid));
+      }
     }
   };
 
@@ -336,22 +392,63 @@ export function Board(props: Props) {
     gesture.current = last ? undefined : { kind: 'done' };
     if (!current || !last) return;
     const at = toBoard(event.clientX, event.clientY);
+    const context = () => roomContext(strokeRooms.current);
+    setDrag(undefined);
 
-    if (current.kind === 'pan' && current.tap && !moved.current) {
-      if (current.label) tappedLabel.current = current.label;
-      else onSelect(undefined);
-    } else if (current.kind === 'stamp') {
-      const squares = stampType && dropSquares(stampType, at, grid);
-      if (squares) props.onStamp(squares);
-      if (event.pointerType !== 'mouse') setStampAt(undefined);
-    } else if (current.kind === 'move' && moved.current) {
-      props.onMove(current.id, Math.round(at.y - current.grabY), Math.round(at.x - current.grabX));
-      setMoving(undefined);
-    } else if (current.kind === 'draw') {
-      const done = strokeRef.current;
-      if (done) onEdit((g) => applyStroke(g, done, roomContext(strokeRooms.current), true));
-      else if (current.label) tappedLabel.current = current.label;
-      setStroke(undefined);
+    switch (current.kind) {
+      case 'pan':
+        if (!current.tap || moved.current) return;
+        if (current.label) tappedLabel.current = current.label;
+        else onSelect(NOTHING);
+        return;
+      case 'box':
+        if (!moved.current && !event.shiftKey) onSelect(NOTHING);
+        return;
+      case 'stamp': {
+        const squares = stampType && dropSquares(stampType, at, grid);
+        if (squares) props.onStamp(squares);
+        if (event.pointerType !== 'mouse') setStampAt(undefined);
+        return;
+      }
+      case 'join':
+        if (!moved.current) props.onJoin(squareAtPoint(at, grid));
+        return;
+      case 'label':
+        if (!moved.current) tappedLabel.current = current.label;
+        else if (drag?.kind === 'label') {
+          const { roomId, at: place } = drag;
+          onEdit((g) => changeRoom(g, roomId, { label: place }));
+        }
+        return;
+      case 'move': {
+        if (!moved.current) {
+          if (current.tapped) onSelect(toggleObject(selection, current.tapped));
+          return;
+        }
+        const dr = Math.round(at.y - current.from.y);
+        const dc = Math.round(at.x - current.from.x);
+        onEdit((g) => moveSelection(g, current.selection, dr, dc, context()));
+        props.onLand(current.selection.objectIds);
+        return;
+      }
+      case 'stretch':
+        if (drag?.kind === 'stretch') {
+          const { id, squares } = drag;
+          onEdit((g) => setObjectSquares(g, id, squares));
+        }
+        return;
+      case 'resize':
+        if (drag?.kind === 'resize') {
+          const { side, by } = drag;
+          onEdit((g) => resizeBoard(g, side, by, context()));
+        }
+        return;
+      case 'draw': {
+        const done = strokeRef.current;
+        if (done) onEdit((g) => applyStroke(g, done, context(), true));
+        else if (current.label) tappedLabel.current = current.label;
+        setStroke(undefined);
+      }
     }
   };
 
@@ -375,13 +472,22 @@ export function Board(props: Props) {
   const namingLabel = naming ? labels.find((label) => label.roomId === naming) : undefined;
   const namingRoom = shown.rooms.find((room) => room.id === naming);
   const erasing = stroke?.tool === 'erase' ? stroke.edges : [];
+  const outline = useMemo(
+    () =>
+      selection.roomId ? outlineEdges(selectionSquares(grid, { ...selection, objectIds: [] })) : [],
+    [grid, selection],
+  );
+  const chosenIds = new Set(selection.objectIds);
+  const slide =
+    drag?.kind === 'resize'
+      ? { x: drag.side === 'left' ? -drag.by : 0, y: drag.side === 'top' ? -drag.by : 0 }
+      : { x: 0, y: 0 };
 
   return (
     <div ref={frame} className="board-frame relative h-full w-full overflow-hidden">
       <svg
-        ref={svg}
         role="img"
-        aria-label={`Board, ${grid.rows} rows by ${grid.columns} columns, ${grid.rooms.length} rooms, ${grid.objects.length} objects`}
+        aria-label={`Board${grid.name ? ` ${grid.name}` : ''}, ${grid.rows} rows by ${grid.columns} columns, ${grid.rooms.length} rooms, ${grid.objects.length} objects`}
         className={`board absolute inset-0 h-full w-full tool-${tool}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -393,64 +499,100 @@ export function Board(props: Props) {
       >
         <BoardDefs />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-          <Floor grid={shown} />
-          {target && (
-            <path d={squaresPath(target)} fill="#ffcf3f" fillOpacity=".55" className="target" />
-          )}
-          {objects.map((object) => {
-            const lifted = moving?.id === object.id ? moving : undefined;
-            const { top, left, width, height } = objectBounds(object);
-            const picture = (
-              <g className={object.id === props.landedId && !lifted ? 'landed' : undefined}>
-                <PlacedArt object={object} />
-              </g>
-            );
-            return (
-              <g key={object.id}>
-                {object.id === selected?.id && !lifted && (
-                  <rect
-                    x={left + 0.02}
-                    y={top + 0.02}
-                    width={width - 0.04}
-                    height={height - 0.04}
-                    rx=".12"
-                    fill="#fff"
-                    fillOpacity=".55"
-                    stroke="#2f6fb3"
-                    strokeWidth=".05"
-                    strokeDasharray=".14 .08"
-                  />
-                )}
-                {lifted ? (
+          <g id={artId} transform={`translate(${slide.x} ${slide.y})`}>
+            <Floor grid={shown} />
+            {target && (
+              <path d={squaresPath(target)} fill="#ffcf3f" fillOpacity=".55" className="target" />
+            )}
+            {objects.map((object) => {
+              const lifted = moving && moving.selection.objectIds.includes(object.id);
+              const { top, left, width, height } = objectBounds(object);
+              return (
+                <g key={object.id}>
+                  {chosenIds.has(object.id) && !lifted && (
+                    <rect
+                      x={left + 0.02}
+                      y={top + 0.02}
+                      width={width - 0.04}
+                      height={height - 0.04}
+                      rx=".12"
+                      fill="#fff"
+                      fillOpacity=".55"
+                      stroke="#2f6fb3"
+                      strokeWidth=".05"
+                      strokeDasharray=".14 .08"
+                    />
+                  )}
                   <g
-                    transform={`translate(${lifted.left - left} ${lifted.top - top - lifted.lift})`}
-                    filter="url(#lifted)"
+                    transform={
+                      lifted ? `translate(${moving.dx} ${moving.dy - moving.lift})` : undefined
+                    }
+                    filter={lifted ? 'url(#lifted)' : 'url(#resting)'}
                   >
-                    {picture}
+                    <g
+                      className={
+                        props.landedIds.includes(object.id) && !lifted ? 'landed' : undefined
+                      }
+                    >
+                      <PlacedArt object={object} />
+                    </g>
                   </g>
-                ) : (
-                  <g filter="url(#resting)">{picture}</g>
-                )}
-              </g>
-            );
-          })}
-          <Walls grid={shown} />
-          {erasing.length > 0 && (
+                </g>
+              );
+            })}
+            <Walls grid={shown} />
+            {erasing.length > 0 && (
+              <path
+                d={edgesPath(erasing)}
+                stroke="#d2553f"
+                strokeWidth=".08"
+                strokeDasharray=".12 .1"
+                fill="none"
+              />
+            )}
+            {stroke && <StrokeGuide stroke={stroke} grid={grid} />}
+          </g>
+          {outline.length > 0 && !moving && (
             <path
-              d={edgesPath(erasing)}
-              stroke="#d2553f"
-              strokeWidth=".08"
-              strokeDasharray=".12 .1"
+              d={edgesPath(outline)}
+              stroke="#2f6fb3"
+              strokeWidth=".09"
+              strokeDasharray=".2 .1"
               fill="none"
             />
           )}
           {labels.map(
             (label) =>
               (label.roomId === undefined || label.roomId !== naming) && (
-                <NameBox key={label.roomId ?? label.squares[0]} label={label} />
+                <g
+                  key={label.roomId ?? label.squares[0]}
+                  transform={`translate(${slide.x} ${slide.y})`}
+                >
+                  <NameBox label={label} />
+                </g>
               ),
           )}
-          {stroke && <StrokeGuide stroke={stroke} grid={grid} />}
+          {drag?.kind === 'box' && <SelectBox {...boxOf(drag.from, drag.to)} />}
+          {!moving &&
+            handles.map((h) => (
+              <circle
+                key={h.key}
+                cx={h.x}
+                cy={h.y}
+                r={5.5 / view.scale}
+                fill="#fff"
+                stroke="#2f6fb3"
+                strokeWidth={2 / view.scale}
+              />
+            ))}
+          {canResize && !stroke && (
+            <Grips
+              grid={shown}
+              slide={slide}
+              scale={view.scale}
+              active={drag?.kind === 'resize' ? drag.side : undefined}
+            />
+          )}
         </g>
       </svg>
 
@@ -458,44 +600,42 @@ export function Board(props: Props) {
         <NameInput
           key={namingRoom.id}
           name={namingRoom.name}
-          x={clampTo(view.x + namingLabel.x * view.scale, 100, size.width - 100)}
+          x={clampTo(view.x + namingLabel.x * view.scale, 130, size.width - 130)}
           y={clampTo(view.y + namingLabel.y * view.scale, 24, size.height - 24)}
           onDone={(name) => {
             if (name !== undefined) props.onRename(namingRoom.id, name);
             setNaming(undefined);
           }}
+          onMore={() => props.onRoomMenu(namingRoom.id)}
         />
       )}
 
-      {selected && !moving && !stroke && !naming && (
+      {chosen && !drag && !stroke && !naming && tool === 'select' && (
         <QuickActions
-          object={selected}
+          grid={grid}
+          selection={selection}
+          single={single !== undefined}
+          gap={handles.length > 0 ? 30 : 8}
           occupiable={props.selectedOccupiable}
           view={view}
           size={size}
           onAction={props.onQuickAction}
         />
       )}
-
-      <div className="absolute right-2 bottom-2 flex gap-1 min-[56rem]:flex-col">
-        {(
-          [
-            ['plus', 'Zoom in', () => zoomAt({ x: size.width / 2, y: size.height / 2 }, 1.3)],
-            ['minus', 'Zoom out', () => zoomAt({ x: size.width / 2, y: size.height / 2 }, 1 / 1.3)],
-            ['fit', 'Fit the whole board', fit],
-          ] as const
-        ).map(([icon, label, action]) => (
-          <button
-            key={icon}
-            className="button round"
-            aria-label={label}
-            title={label}
-            onClick={action}
-          >
-            <Icon name={icon} size={18} />
-          </button>
-        ))}
-      </div>
+      {stroke && byFinger && view.scale < SMALL_SQUARE && (
+        <Magnifier
+          artId={artId}
+          at={stroke.at}
+          view={view}
+          onRight={view.x + stroke.at.x * view.scale < size.width / 2}
+        />
+      )}
+      {drag?.kind === 'resize' && (
+        <p className="size-note">
+          {shown.columns} × {shown.rows}
+        </p>
+      )}
+      <ZoomButtons viewport={viewport} />
     </div>
   );
 }
@@ -508,33 +648,140 @@ function roomContext({ ids, remembered }: { ids: string[]; remembered: Room[] })
 const clampTo = (value: number, min: number, max: number) =>
   Math.min(Math.max(min, max), Math.max(min, value));
 
-function NameBox({ label }: { label: RoomLabel }) {
-  const { x, y, width, height } = label;
+const squareAt = ({ x, y }: Point) => `${Math.floor(y)},${Math.floor(x)}`;
+
+const boxOf = (a: Point, b: Point) => ({
+  x0: Math.min(a.x, b.x),
+  y0: Math.min(a.y, b.y),
+  x1: Math.max(a.x, b.x),
+  y1: Math.max(a.y, b.y),
+});
+
+/** Handles sit just outside the object, so they never cover it. */
+function stretchHandles(object: Grid['objects'][number], scale: number) {
+  const stretch = objectType(object.type).stretch;
+  if (!stretch) return [];
+  const { top, left, width, height } = objectBounds(object);
+  const gap = 11 / scale;
+  const xs = { left: left - gap, right: left + width + gap };
+  const ys = { top: top - gap, bottom: top + height + gap };
+  const handles: { key: string; x: number; y: number; handle: StretchHandle }[] = SIDES.map(
+    (side) => ({
+      key: side,
+      x: side === 'left' || side === 'right' ? xs[side] : left + width / 2,
+      y: side === 'top' || side === 'bottom' ? ys[side] : top + height / 2,
+      handle: { kind: 'side', side },
+    }),
+  );
+  if (stretch === 'shape') {
+    for (const vertical of ['top', 'bottom'] as const) {
+      for (const horizontal of ['left', 'right'] as const) {
+        const row = vertical === 'top' ? top : top + height - 1;
+        const column = horizontal === 'left' ? left : left + width - 1;
+        if (!object.squares.includes(squareKey(row, column))) continue;
+        handles.push({
+          key: `${vertical} ${horizontal}`,
+          x: xs[horizontal],
+          y: ys[vertical],
+          handle: { kind: 'corner', vertical, horizontal },
+        });
+      }
+    }
+  }
+  return handles;
+}
+
+const GRIP_GAP = 14;
+
+function gripAt(at: Point, grid: Grid, scale: number, reach: number): Side | undefined {
+  const gap = GRIP_GAP / scale;
+  const middle: Record<Side, Point> = {
+    top: { x: grid.columns / 2, y: -gap },
+    bottom: { x: grid.columns / 2, y: grid.rows + gap },
+    left: { x: -gap, y: grid.rows / 2 },
+    right: { x: grid.columns + gap, y: grid.rows / 2 },
+  };
+  return SIDES.find(
+    (side) => Math.hypot(middle[side].x - at.x, middle[side].y - at.y) * scale <= reach,
+  );
+}
+
+/** One small bar per side of the board. Dragging it adds or removes rows or columns. */
+function Grips(props: { grid: Grid; slide: Point; scale: number; active?: Side }) {
+  const { grid, slide, scale } = props;
+  const px = 1 / scale;
   return (
-    <g opacity={label.named ? 1 : 0.75}>
-      <rect
-        x={x - width / 2}
-        y={y - height / 2}
-        width={width}
-        height={height}
-        rx={height / 2.6}
-        fill="#fff"
-        stroke={INK}
-        strokeWidth=".02"
-        strokeDasharray={label.named ? undefined : '.06 .05'}
-      />
-      <text
-        x={x}
-        y={y}
-        dy=".35em"
-        textAnchor="middle"
-        fontSize={label.fontSize}
-        fontWeight={label.named ? 700 : 500}
-        fill={label.named ? INK : '#6b6272'}
-      >
-        {label.text}
-      </text>
+    <g transform={`translate(${slide.x} ${slide.y})`}>
+      {SIDES.map((side) => {
+        const across = side === 'top' || side === 'bottom';
+        const x =
+          side === 'left'
+            ? -GRIP_GAP * px
+            : side === 'right'
+              ? grid.columns + GRIP_GAP * px
+              : grid.columns / 2;
+        const y =
+          side === 'top'
+            ? -GRIP_GAP * px
+            : side === 'bottom'
+              ? grid.rows + GRIP_GAP * px
+              : grid.rows / 2;
+        const w = (across ? 36 : 7) * px;
+        const h = (across ? 7 : 36) * px;
+        return (
+          <rect
+            key={side}
+            className={across ? 'grip-row' : 'grip-column'}
+            x={x - w / 2}
+            y={y - h / 2}
+            width={w}
+            height={h}
+            rx={3.5 * px}
+            fill={props.active === side ? '#2f6fb3' : '#8d8496'}
+          />
+        );
+      })}
     </g>
+  );
+}
+
+function SelectBox({ x0, y0, x1, y1 }: ReturnType<typeof boxOf>) {
+  return (
+    <rect
+      x={x0}
+      y={y0}
+      width={x1 - x0}
+      height={y1 - y0}
+      fill="#2f6fb3"
+      fillOpacity=".15"
+      stroke="#2f6fb3"
+      strokeWidth=".04"
+    />
+  );
+}
+
+/** The board around the finger, enlarged, in a corner the finger isn't covering. */
+function Magnifier(props: { artId: string; at: Point; view: View; onRight: boolean }) {
+  const SIZE = 132;
+  const zoom = 62;
+  return (
+    <svg
+      className={`magnifier ${props.onRight ? 'right-2' : 'left-2'}`}
+      width={SIZE}
+      height={SIZE}
+      aria-hidden="true"
+    >
+      <g
+        transform={`translate(${SIZE / 2 - props.at.x * zoom} ${SIZE / 2 - props.at.y * zoom}) scale(${zoom})`}
+      >
+        <use href={`#${props.artId}`} />
+      </g>
+      <path
+        d={`M${SIZE / 2 - 8} ${SIZE / 2}h16M${SIZE / 2} ${SIZE / 2 - 8}v16`}
+        stroke="#d2553f"
+        strokeWidth="2"
+      />
+    </svg>
   );
 }
 
@@ -558,6 +805,9 @@ function StrokeGuide({ stroke, grid }: { stroke: Stroke; grid: Grid }) {
       </>
     );
   }
+  if (stroke.tool === 'brush' && stroke.fill.kind === 'cut') {
+    return <path d={squaresPath(stroke.squares)} fill="#2f6fb3" fillOpacity=".18" />;
+  }
   if (stroke.tool !== 'rectangle') return null;
   const { top, left, rows, columns } = rectangleBounds(stroke, grid);
   return (
@@ -580,6 +830,9 @@ function StrokeGuide({ stroke, grid }: { stroke: Stroke; grid: Grid }) {
         fontSize=".34"
         fontWeight="700"
         fill="#2f6fb3"
+        stroke="#fff"
+        strokeWidth=".05"
+        paintOrder="stroke"
       >
         {columns} × {rows}
       </text>
@@ -592,7 +845,9 @@ function NameInput(props: {
   x: number;
   y: number;
   onDone: (name: string | undefined) => void;
+  onMore: () => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   const finished = useRef(false);
   const finish = (name: string | undefined) => {
     if (finished.current) return;
@@ -600,44 +855,64 @@ function NameInput(props: {
     props.onDone(name);
   };
   return (
-    <input
-      autoFocus
-      defaultValue={props.name}
-      maxLength={80}
-      aria-label="Room name"
-      placeholder="Room name"
-      enterKeyHint="done"
-      autoComplete="off"
-      className="name-input"
-      style={{ left: props.x, top: props.y }}
-      onFocus={(event) => event.currentTarget.select()}
-      onBlur={(event) => finish(event.currentTarget.value)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter') finish(event.currentTarget.value);
-        if (event.key === 'Escape') finish(undefined);
-      }}
-    />
+    <div className="name-input" style={{ left: props.x, top: props.y }}>
+      <input
+        ref={input}
+        autoFocus
+        defaultValue={props.name}
+        maxLength={80}
+        aria-label="Room name"
+        placeholder="Room name"
+        enterKeyHint="done"
+        autoComplete="off"
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={(event) => finish(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') finish(event.currentTarget.value);
+          if (event.key === 'Escape') finish(undefined);
+        }}
+      />
+      <button
+        type="button"
+        aria-label="More about this room"
+        title="Color, floor, type and more"
+        // Keeps the name box from closing before the click arrives.
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => {
+          finish(input.current!.value);
+          props.onMore();
+        }}
+      >
+        <Icon name="more" size={20} />
+      </button>
+    </div>
   );
 }
 
 function QuickActions(props: {
-  object: BoardObject;
+  grid: Grid;
+  selection: Selection;
+  single: boolean;
+  /** Pixels between the selection and the bar. */
+  gap: number;
   occupiable: boolean;
   view: View;
   size: { width: number; height: number };
   onAction: (action: QuickAction) => void;
 }) {
-  const { view, size } = props;
-  const { top, left, width, height } = objectBounds(props.object);
-  const barWidth = 232;
-  const barHeight = 88;
-  const above = view.y + top * view.scale - barHeight - 8;
-  const below = view.y + (top + height) * view.scale + 8;
+  const { view, size, single, gap } = props;
+  const squares = selectionSquares(props.grid, props.selection);
+  if (squares.length === 0) return null;
+  const { top, left, width, height } = squareBounds(squares);
+  const barWidth = single ? 232 : 186;
+  const barHeight = single ? 88 : 48;
+  const above = view.y + top * view.scale - barHeight - gap;
+  const below = view.y + (top + height) * view.scale + gap;
   const y = below + barHeight <= size.height ? below : above;
   return (
     <div
       role="toolbar"
-      aria-label="Object actions"
+      aria-label={props.selection.roomId ? 'Room actions' : 'Object actions'}
       className="quick-actions"
       style={{
         width: barWidth,
@@ -650,27 +925,31 @@ function QuickActions(props: {
       }}
     >
       <div className="flex justify-between">
-        {QUICK_ACTIONS.map(({ action, icon, label }) => (
-          <button
-            key={action}
-            className="button flex-1 border-0"
-            aria-label={label}
-            title={label}
-            onClick={() => props.onAction(action)}
-          >
-            <Icon name={icon} />
-          </button>
-        ))}
+        {QUICK_ACTIONS.filter(({ action }) => single || action !== 'rotate').map(
+          ({ action, icon, label }) => (
+            <button
+              key={action}
+              className="button flex-1 border-0"
+              aria-label={label}
+              title={label}
+              onClick={() => props.onAction(action)}
+            >
+              <Icon name={icon} />
+            </button>
+          ),
+        )}
       </div>
-      <label className="flex h-10 cursor-pointer items-center gap-2 px-3 text-sm">
-        <input
-          type="checkbox"
-          className="h-5 w-5"
-          checked={props.occupiable}
-          onChange={() => props.onAction('occupy')}
-        />
-        Can be occupied
-      </label>
+      {single && (
+        <label className="flex h-10 cursor-pointer items-center gap-2 px-3 text-sm">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={props.occupiable}
+            onChange={() => props.onAction('occupy')}
+          />
+          Can be occupied
+        </label>
+      )}
     </div>
   );
 }

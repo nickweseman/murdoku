@@ -47,6 +47,12 @@ export const gridSchema = z
     name: text(80),
     rows: z.number().int().min(4).max(24),
     columns: z.number().int().min(4).max(24),
+    /**
+     * How far the first square has moved from where it was when the grid was made, after adding or
+     * removing rows at the top or columns at the left. Player marks count from there, so a resize
+     * doesn't move them.
+     */
+    origin: z.strictObject({ row: z.number().int(), column: z.number().int() }).optional(),
     missing: z.array(squareSchema),
     floors: z.record(squareSchema, text(40)),
     edges: z.record(edgeKeySchema, edgeTypeSchema),
@@ -145,7 +151,22 @@ export type Grid = z.infer<typeof gridSchema>;
 export type Person = z.infer<typeof personSchema>;
 export type Puzzle = z.infer<typeof puzzleSchema>;
 
-/** Blank graph paper, ready to draw on. Everything else can wait. */
+/** Blank graph paper. */
+export function createGrid(rows = 6, columns = 6, name = ''): Grid {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    rows,
+    columns,
+    missing: [],
+    floors: {},
+    edges: {},
+    rooms: [],
+    objects: [],
+  };
+}
+
+/** A new puzzle, ready to draw on. Everything else can wait. */
 export function createPuzzle(rows = 6, columns = 6, now = new Date()): Puzzle {
   const timestamp = now.toISOString();
   return {
@@ -155,19 +176,7 @@ export function createPuzzle(rows = 6, columns = 6, now = new Date()): Puzzle {
     source: {},
     status: 'draft',
     archived: false,
-    grids: [
-      {
-        id: crypto.randomUUID(),
-        name: '',
-        rows,
-        columns,
-        missing: [],
-        floors: {},
-        edges: {},
-        rooms: [],
-        objects: [],
-      },
-    ],
+    grids: [createGrid(rows, columns)],
     multiGridShading: 'separate',
     people: [],
     generalClues: [],

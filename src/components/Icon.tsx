@@ -18,6 +18,7 @@ const PATHS = {
   export: 'M12 15V4M8 8l4-4 4 4M5 14v6h14v-6',
   archive: 'M3 5h18v4H3zM5 9v11h14V9M10 13h4',
   close: 'M6 6l12 12M18 6L6 18',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   new: 'M6 3h8l4 4v14H6zM12 10v7M8.500 13.500h7',
 } as const;
 

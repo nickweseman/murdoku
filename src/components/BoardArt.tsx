@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { parseSquare } from '../model/geometry.ts';
+import { floorType, FLOORS } from '../model/floors.ts';
+import type { RoomLabel } from '../model/labels.ts';
 import { stackedObjects } from '../model/objects.ts';
 import type { Grid } from '../model/puzzle.ts';
 import { boardSquares, neighbors } from '../model/rooms.ts';
@@ -26,6 +28,78 @@ export function edgesPath(edges: string[]): string {
     .join('');
 }
 
+const stroke = (d: string, color: string, width = 0.02, opacity = 0.35) => (
+  <path
+    d={d}
+    fill="none"
+    stroke={color}
+    strokeWidth={width}
+    strokeOpacity={opacity}
+    strokeLinecap="round"
+  />
+);
+
+/** One square of each floor, drawn over its color. */
+const TEXTURES: Record<string, ReactNode> = {
+  wood: stroke('M0 .25H1M0 .5H1M0 .75H1M0 0H1M.3 0V.25M.75 .25V.5M.15 .5V.75M.6 .75V1', '#5b3d1e'),
+  tile: stroke('M0 0H1M0 .5H1M0 0V1M.5 0V1', '#5f5a55', 0.018, 0.3),
+  checker: <path d="M0 0h.5v.5H0zM.5 .5H1V1H.5z" fill="#6d5a86" fillOpacity=".3" />,
+  carpet: stroke(
+    'M.1 .12h.06M.35 .3h.06M.6 .1h.06M.85 .32h.06M.12 .58h.06M.4 .75h.06M.65 .55h.06M.88 .8h.06',
+    '#5a2b2b',
+    0.04,
+  ),
+  stone: stroke(
+    'M0 .3L.28 .22L.4 0M.28 .22L.42 .55L.12 .72L0 .62M.42 .55L.75 .5L.88 .2L1 .3M.88 .2L.72 0M.75 .5L.85 .8L1 .62M.85 .8L.7 1M.12 .72L.4 1',
+    '#4f4a48',
+    0.025,
+    0.45,
+  ),
+  concrete: stroke('M.2 .2v.01M.7 .35v.01M.4 .7v.01M.85 .8v.01M.1 .9v.01', '#55534f', 0.04),
+  grass: stroke(
+    'M.15 .3l.03 -.1M.21 .3l.05 -.08M.62 .2l.02 -.1M.68 .2l.05 -.07M.42 .68l.02 -.11M.48 .68l.06 -.08M.82 .82l.02 -.1M.88 .82l.05 -.07M.1 .9l.03 -.1',
+    '#3f7a2c',
+    0.028,
+    0.6,
+  ),
+  flowers: (
+    <>
+      {[
+        [0.2, 0.22, '#d8538f'],
+        [0.68, 0.16, '#f7e3ee'],
+        [0.44, 0.52, '#c93f7d'],
+        [0.86, 0.58, '#d8538f'],
+        [0.16, 0.78, '#f7e3ee'],
+        [0.62, 0.86, '#d8538f'],
+      ].map(([x, y, fill]) => (
+        <circle key={`${x}`} cx={x} cy={y} r=".075" fill={`${fill}`} fillOpacity=".75" />
+      ))}
+    </>
+  ),
+  wheat: stroke(
+    'M.1 .4l.1 -.25M.3 .3l.08 -.22M.55 .42l.1 -.26M.8 .3l.08 -.22M.2 .85l.1 -.25M.45 .92l.08 -.24M.7 .85l.1 -.25M.92 .95l.06 -.2',
+    '#a87410',
+    0.04,
+    0.5,
+  ),
+  dirt: stroke('M.15 .2h.1M.6 .3h.14M.3 .6h.12M.75 .75h.1M.1 .88h.08', '#6b4524', 0.035),
+  sand: stroke('M0 .3Q.25 .2 .5 .3T1 .3M0 .75Q.25 .65 .5 .75T1 .75', '#a8812f', 0.02),
+  snow: stroke(
+    'M.2 .25v.01M.6 .15v.01M.85 .45v.01M.4 .6v.01M.12 .8v.01M.7 .85v.01',
+    '#7fa6bf',
+    0.06,
+  ),
+  ice: stroke('M.1 .35L.35 .1M.2 .4L.4 .2M.6 .85L.9 .55M.75 .9L.92 .73', '#5a9dbb', 0.025, 0.55),
+  water: stroke(
+    'M.05 .25Q.15 .15 .25 .25T.45 .25M.55 .5Q.65 .4 .75 .5T.95 .5M.1 .8Q.2 .7 .3 .8T.5 .8',
+    '#fff',
+    0.035,
+    0.75,
+  ),
+  road: stroke('M.3 .2v.01M.75 .3v.01M.2 .65v.01M.6 .75v.01M.9 .9v.01', '#3b3b45', 0.045, 0.3),
+  lava: stroke('M0 .4Q.2 .2 .45 .4T1 .35M.3 1Q.35 .7 .65 .75T1 .8', '#fbd35a', 0.05, 0.8),
+};
+
 export function BoardDefs() {
   return (
     <defs>
@@ -37,6 +111,11 @@ export function BoardDefs() {
           strokeWidth=".015"
         />
       </pattern>
+      {FLOORS.map(({ id }) => (
+        <pattern key={id} id={`floor-${id}`} width="1" height="1" patternUnits="userSpaceOnUse">
+          {TEXTURES[id]}
+        </pattern>
+      ))}
       <filter id="resting" x="-20%" y="-20%" width="150%" height="150%">
         <feDropShadow dx=".04" dy=".06" stdDeviation=".035" floodColor={INK} floodOpacity=".35" />
       </filter>
@@ -47,28 +126,67 @@ export function BoardDefs() {
   );
 }
 
+/** Squares of each painted floor. */
+function floorAreas(grid: Grid) {
+  const areas = new Map<string, string[]>();
+  for (const [square, floor] of Object.entries(grid.floors)) {
+    areas.set(floor, [...(areas.get(floor) ?? []), square]);
+  }
+  return [...areas].map(([floor, squares]) => ({
+    ...floorType(floor),
+    path: squaresPath(squares),
+  }));
+}
+
 export function Floor({ grid }: { grid: Grid }) {
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
+  const floors = useMemo(() => floorAreas(grid), [grid]);
   return (
     <>
       <path d={paper} fill="#fffdf6" />
       {grid.rooms.map((room) => {
+        // Squares with their own floor get that texture instead of the plain boards.
+        const plain = squaresPath(room.squares.filter((square) => !grid.floors[square]));
         const area = squaresPath(room.squares);
         return (
           <g key={room.id} className="room-floor">
             {/* The thin outline hides hairline gaps between neighboring squares. */}
             <path d={area} fill={room.tint} stroke={room.tint} strokeWidth=".02" />
-            <path d={area} fill="url(#planks)" />
+            <path d={plain} fill="url(#planks)" />
           </g>
         );
       })}
+      {floors.map(({ id, path, color, tinted }) => (
+        <g key={id}>
+          <path
+            d={path}
+            fill={color}
+            fillOpacity={tinted ? 0.45 : 1}
+            stroke={color}
+            strokeWidth={tinted ? 0 : 0.02}
+          />
+          <path d={path} fill={`url(#floor-${id})`} />
+        </g>
+      ))}
       <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".65" strokeWidth=".02" />
     </>
   );
 }
 
+/** Squares of a floor type, for its button. */
+export function FloorSwatch({ id }: { id: string }) {
+  return (
+    <svg viewBox="0 0 1 1" className="h-9 w-9 rounded-md" aria-hidden="true">
+      <rect width="1" height="1" fill={id ? floorType(id).color : '#fffdf6'} />
+      {TEXTURES[id]}
+    </svg>
+  );
+}
+
+const OPENING = { door: '#c98a4b', window: '#d6eef7' };
+
 export function Walls({ grid }: { grid: Grid }) {
-  const path = useMemo(() => {
+  const { solid, light, openings } = useMemo(() => {
     const squares = boardSquares(grid);
     const onBoard = new Set(squares);
     const border = squares.flatMap((square) =>
@@ -76,18 +194,83 @@ export function Walls({ grid }: { grid: Grid }) {
         .filter((next) => !next.square)
         .map((next) => next.edge),
     );
-    return edgesPath([...border, ...Object.keys(grid.edges)]);
+    const edges = Object.entries(grid.edges);
+    const inner = edges.filter(([, type]) => type !== 'light').map(([edge]) => edge);
+    return {
+      solid: edgesPath([...border, ...inner]),
+      light: edgesPath(edges.filter(([, type]) => type === 'light').map(([edge]) => edge)),
+      openings: edges.filter(([, type]) => type === 'door' || type === 'window'),
+    };
   }, [grid]);
   return (
     <g fill="none" strokeLinecap="round">
+      {light && (
+        <>
+          <path d={light} stroke="#fff" strokeWidth=".07" />
+          <path d={light} stroke="#c2564a" strokeWidth=".07" strokeDasharray=".09 .16" />
+        </>
+      )}
       <path
-        d={path}
+        d={solid}
         stroke={INK}
         strokeOpacity=".22"
         strokeWidth=".1"
         transform="translate(.05 .07)"
       />
-      <path d={path} stroke={INK} strokeWidth=".1" />
+      <path d={solid} stroke={INK} strokeWidth=".1" />
+      {openings.map(([edge, type]) => {
+        const [axis, row, column] = edge.split(':');
+        const turn = axis === 'v' ? ' rotate(90)' : '';
+        return (
+          <g key={edge} transform={`translate(${column} ${row})${turn}`} strokeLinecap="butt">
+            <rect
+              x=".17"
+              y="-.085"
+              width=".66"
+              height=".17"
+              rx=".03"
+              fill={OPENING[type as 'door' | 'window']}
+              stroke={INK}
+              strokeWidth=".035"
+            />
+            {type === 'door' ? (
+              <circle cx=".72" cy="0" r=".035" fill={INK} />
+            ) : (
+              <path d="M.17 0H.83M.5 -.08V.08" stroke={INK} strokeWidth=".025" />
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+export function NameBox({ label }: { label: RoomLabel }) {
+  const { x, y, width, height } = label;
+  return (
+    <g opacity={label.named ? 1 : 0.75}>
+      <rect
+        x={x - width / 2}
+        y={y - height / 2}
+        width={width}
+        height={height}
+        rx={height / 2.6}
+        fill="#fff"
+        stroke={INK}
+        strokeWidth=".02"
+        strokeDasharray={label.named ? undefined : '.06 .05'}
+      />
+      <text
+        x={x}
+        y={y}
+        dy=".35em"
+        textAnchor="middle"
+        fontSize={label.fontSize}
+        fontWeight={label.named ? 700 : 500}
+        fill={label.named ? INK : '#6b6272'}
+      >
+        {label.text}
+      </text>
     </g>
   );
 }
@@ -110,6 +293,9 @@ export function Thumbnail({ grid, className }: { grid: Grid; className?: string 
           stroke={room.tint}
           strokeWidth=".02"
         />
+      ))}
+      {floorAreas(grid).map(({ id, path, color, tinted }) => (
+        <path key={id} d={path} fill={color} fillOpacity={tinted ? 0.45 : 1} />
       ))}
       <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".5" strokeWidth=".02" />
       {stackedObjects(grid).map((object) => (

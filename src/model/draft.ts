@@ -26,7 +26,9 @@ export function createDraft(rows?: number, columns?: number): Draft {
   return { puzzle: createPuzzle(rows, columns), history: createHistory() };
 }
 
-export const currentGrid = (draft: Draft): Grid => draft.puzzle.grids[0]!;
+/** One grid of the puzzle: the first unless another is named. */
+export const currentGrid = (draft: Draft, id?: string): Grid =>
+  draft.puzzle.grids.find((grid) => grid.id === id) ?? draft.puzzle.grids[0]!;
 
 const touched = (puzzle: Puzzle, now: Date): Puzzle => ({
   ...puzzle,
@@ -34,12 +36,17 @@ const touched = (puzzle: Puzzle, now: Date): Puzzle => ({
   updatedAt: now.toISOString(),
 });
 
-/** Records one step on the board. */
+/** Records one step on a grid. A grid with a new id takes the place of the first one. */
 export function commit(draft: Draft, grid: Grid, now = new Date()): Draft {
-  if (grid === currentGrid(draft)) return draft;
+  const { grids } = draft.puzzle;
+  if (grids.includes(grid)) return draft;
+  const index = Math.max(
+    0,
+    grids.findIndex(({ id }) => id === grid.id),
+  );
   return commitPuzzle(
     draft,
-    { ...draft.puzzle, grids: [grid, ...draft.puzzle.grids.slice(1)] },
+    { ...draft.puzzle, grids: grids.map((g, i) => (i === index ? grid : g)) },
     now,
   );
 }
@@ -68,9 +75,9 @@ export const redo = (draft: Draft, now = new Date()): Draft =>
   moveTo(draft, redoTarget(draft.history), now);
 
 /** Rooms from the steps that led here, newest first, as far back as this board goes. */
-export function rememberedRooms(draft: Draft): Room[] {
+export function rememberedRooms(draft: Draft, gridId?: string): Room[] {
   const steps = new Map(draft.history.steps.map((step) => [step.id, step]));
-  const { id } = currentGrid(draft);
+  const { id } = currentGrid(draft, gridId);
   const seen = new Set<Room>();
   let puzzle = draft.puzzle;
   for (const stepId of pathTo(draft.history, draft.history.current).reverse()) {
@@ -81,8 +88,8 @@ export function rememberedRooms(draft: Draft): Room[] {
       .changes.filter(({ path }) => path.length < 3 || path[2] === 'rooms');
     if (changes.length === 0) continue;
     puzzle = revertChanges(puzzle, changes);
-    const grid = puzzle.grids[0];
-    if (grid?.id !== id) break;
+    const grid = puzzle.grids.find((g) => g.id === id);
+    if (!grid) break;
     for (const room of grid.rooms) seen.add(room);
   }
   return [...seen];

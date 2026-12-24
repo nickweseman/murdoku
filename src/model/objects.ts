@@ -1,4 +1,4 @@
-import { parseSquare, squareKey } from './geometry.ts';
+import { parseSquare, squareKey, type Side } from './geometry.ts';
 import type { BoardObject, Grid } from './puzzle.ts';
 import type { Point } from './strokes.ts';
 
@@ -9,6 +9,8 @@ export interface ObjectType {
   width: number;
   height: number;
   canBeOccupied: boolean;
+  /** `box` can be made wider or longer. `shape` can also bend, into an L for example. */
+  stretch?: 'box' | 'shape';
   /** Flat things, such as rugs, stay under everything else. */
   flat?: boolean;
 }
@@ -84,7 +86,12 @@ export function dropSquares(typeId: string, center: Point, grid: Grid): string[]
 const covers = (object: BoardObject, squares: string[]) =>
   object.squares.length === squares.length && squares.every((s) => object.squares.includes(s));
 
+/** Objects can't stand on cut-away squares. */
+const fits = (grid: Grid, squares: string[]) =>
+  squares.every((square) => !grid.missing.includes(square));
+
 export function addObject(grid: Grid, typeId: string, squares: string[], id: string): Grid {
+  if (!fits(grid, squares)) return grid;
   // Tapping the same spot twice while stamping shouldn't hide a second copy under the first.
   if (grid.objects.some((o) => o.type === typeId && covers(o, squares))) return grid;
   const object: BoardObject = {
@@ -134,7 +141,7 @@ export function movedSquares(object: BoardObject, top: number, left: number, gri
 export function moveObject(grid: Grid, id: string, top: number, left: number): Grid {
   return change(grid, id, (object) => {
     const squares = movedSquares(object, top, left, grid);
-    return covers(object, squares) ? object : { ...object, squares };
+    return covers(object, squares) || !fits(grid, squares) ? object : { ...object, squares };
   });
 }
 
@@ -200,4 +207,76 @@ export function duplicateObject(grid: Grid, id: string, newId: string): Grid {
   }
   const copy = { ...object, id: newId, squares: best?.squares ?? object.squares };
   return { ...grid, objects: [...grid.objects, copy] };
+}
+
+// --- Stretching -----------------------------------------------------------------------------------
+
+/** What is dragged: one side, or one corner. */
+export type StretchHandle =
+  | { kind: 'side'; side: Side }
+  | { kind: 'corner'; vertical: 'top' | 'bottom'; horizontal: 'left' | 'right' };
+
+/**
+ * Squares after dragging a handle by whole squares. A side adds or removes full rows or columns. A
+ * corner grows an arm one square wide, along whichever way was dragged further, which makes an L.
+ */
+export function stretchedSquares(
+  object: BoardObject,
+  handle: StretchHandle,
+  dx: number,
+  dy: number,
+  grid: Grid,
+): string[] {
+  const { top, left, width, height } = objectBounds(object);
+  const own = object.squares.map(parseSquare);
+  const bottom = top + height - 1;
+  const right = left + width - 1;
+  let squares = own;
+  if (handle.kind === 'side') {
+    const { side } = handle;
+    const vertical = side === 'top' || side === 'bottom';
+    const sign = side === 'top' || side === 'left' ? -1 : 1;
+    const by = Math.max(1 - (vertical ? height : width), sign * (vertical ? dy : dx));
+    const end = { top, bottom, left, right }[side];
+    if (by < 0) {
+      const last = end + sign * by;
+      squares = own.filter(({ row, column }) => sign * ((vertical ? row : column) - last) <= 0);
+    } else {
+      const rim = own.filter(({ row, column }) => (vertical ? row : column) === end);
+      for (let i = 1; i <= by; i++) {
+        squares = squares.concat(
+          rim.map(({ row, column }) =>
+            vertical ? { row: row + sign * i, column } : { row, column: column + sign * i },
+          ),
+        );
+      }
+    }
+  } else {
+    const row = handle.vertical === 'top' ? top : bottom;
+    const column = handle.horizontal === 'left' ? left : right;
+    const down = handle.vertical === 'top' ? -1 : 1;
+    const across = handle.horizontal === 'left' ? -1 : 1;
+    const outDown = dy * down;
+    const outAcross = dx * across;
+    const arm = Math.max(0, outDown, outAcross);
+    for (let i = 1; i <= arm; i++) {
+      squares = squares.concat(
+        outDown >= outAcross
+          ? { row: row + down * i, column }
+          : { row, column: column + across * i },
+      );
+    }
+  }
+  const missing = new Set(grid.missing);
+  const result = squares
+    .filter(
+      ({ row, column }) => row >= 0 && column >= 0 && row < grid.rows && column < grid.columns,
+    )
+    .map(({ row, column }) => squareKey(row, column) as string)
+    .filter((square) => !missing.has(square));
+  return result.length > 0 ? result : object.squares;
+}
+
+export function setObjectSquares(grid: Grid, id: string, squares: string[]): Grid {
+  return change(grid, id, (object) => (covers(object, squares) ? object : { ...object, squares }));
 }

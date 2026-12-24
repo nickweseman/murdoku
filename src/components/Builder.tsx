@@ -1,0 +1,421 @@
+import { useEffect, useRef, useState } from 'react';
+import { currentGrid, rememberedRooms, type Draft } from '../model/draft.ts';
+import { FLOORS, floorType } from '../model/floors.ts';
+import {
+  addObject,
+  dropSquares,
+  duplicateObject,
+  isOccupiable,
+  objectType,
+  rotateObject,
+  toggleOccupiable,
+} from '../model/objects.ts';
+import type { Grid } from '../model/puzzle.ts';
+import { claimRegion, joinArea, renameRoom, type RoomContext } from '../model/rooms.ts';
+import {
+  copySelection,
+  flipSelection,
+  isEmpty,
+  moveSelection,
+  NOTHING,
+  presentSelection,
+  removeSelection,
+  selectedObjects,
+  selectRoom,
+  type Selection,
+} from '../model/selection.ts';
+import type { DrawOptions, FillKind, LineKind } from '../model/strokes.ts';
+import { Board, type BoardHandle, type QuickAction, type Tool } from './Board.tsx';
+import { FloorSwatch } from './BoardArt.tsx';
+import { GridTabs } from './GridTabs.tsx';
+import { Icon, type IconName } from './Icon.tsx';
+import { Palette } from './Palette.tsx';
+import { RoomMenu } from './RoomMenu.tsx';
+
+const TOOLS: {
+  tool: Exclude<Tool, 'stamp' | 'join'>;
+  icon: IconName;
+  label: string;
+  key: string;
+}[] = [
+  { tool: 'select', icon: 'select', label: 'Select', key: 'v' },
+  { tool: 'wall', icon: 'wall', label: 'Wall', key: 'w' },
+  { tool: 'erase', icon: 'erase', label: 'Eraser', key: 'e' },
+  { tool: 'brush', icon: 'brush', label: 'Brush', key: 'b' },
+  { tool: 'rectangle', icon: 'rectangle', label: 'Room box', key: 'r' },
+];
+
+const LINES: { value: LineKind; label: string; help: string }[] = [
+  {
+    value: 'wall',
+    label: 'Wall',
+    help: 'Drag along the grid lines. Drag straight back to shorten.',
+  },
+  {
+    value: 'light',
+    label: 'Light line',
+    help: 'Separates areas that have no solid wall between them.',
+  },
+  {
+    value: 'door',
+    label: 'Door',
+    help: 'Tap a wall to put a door on it, the outer edge included.',
+  },
+  { value: 'window', label: 'Window', help: 'Tap a wall to put a window on it.' },
+];
+const FILLS: { value: FillKind; label: string }[] = [
+  { value: 'room', label: 'Room' },
+  { value: 'floor', label: 'Floor' },
+  { value: 'cut', label: 'Cut away' },
+];
+
+function helpFor(tool: Tool, options: DrawOptions, several: boolean, stampType?: string): string {
+  const box = tool === 'rectangle';
+  switch (tool) {
+    case 'stamp':
+      return stampType ? `Tap squares to place: ${objectType(stampType).name}.` : '';
+    case 'join':
+      return 'Tap the area that belongs to the same room.';
+    case 'select':
+      return several
+        ? 'Tap things, or drag a box around them. Tap a room name for the whole room.'
+        : 'Tap or drag an object or a room name. Drag a bar on the edge to resize the board.';
+    case 'erase':
+      return 'Drag along a wall to remove it. A door or window goes first.';
+    case 'wall':
+      return LINES.find(({ value }) => value === options.line)!.help;
+    default:
+      if (options.fill === 'floor') {
+        const name = options.floor ? floorType(options.floor).name.toLowerCase() : 'plain floor';
+        return `Drag ${box ? 'a box' : 'over squares'} to lay ${name}.`;
+      }
+      if (options.fill === 'cut')
+        return 'Drag to cut squares away. Start on a gap to put them back.';
+      return box
+        ? 'Drag from corner to corner to make a room.'
+        : 'Drag over squares to make a room. Start in a room and drag out to grow it.';
+  }
+}
+
+const newContext = (draft: Draft, gridId: string): RoomContext => ({
+  newId: () => crypto.randomUUID(),
+  remembered: rememberedRooms(draft, gridId),
+});
+
+/** Build mode: the board or boards, the object palette and the drawing tools. */
+export function Builder(props: {
+  draft: Draft;
+  /** False while a dialog is open, so typing there doesn't draw. */
+  shortcuts: boolean;
+  onEdit: (change: (grid: Grid) => Grid, gridId?: string) => void;
+  onProblem: (text: string) => void;
+}) {
+  const { draft } = props;
+  const { grids } = draft.puzzle;
+  const [tool, setTool] = useState<Tool>('wall');
+  const [options, setOptions] = useState<DrawOptions>({
+    line: 'wall',
+    fill: 'room',
+    floor: 'wood',
+  });
+  const [several, setSeveral] = useState(false);
+  const [stampType, setStampType] = useState<string>();
+  const [activeId, setActiveId] = useState(grids[0]!.id);
+  const [chosen, setChosen] = useState<Selection>(NOTHING);
+  const [dropTarget, setDropTarget] = useState<{ gridId: string; squares: string[] }>();
+  const [landedIds, setLandedIds] = useState<string[]>([]);
+  const [roomMenu, setRoomMenu] = useState<string>();
+  const [joining, setJoining] = useState<string>();
+  const boards = useRef(new Map<string, BoardHandle>());
+
+  const grid = currentGrid(draft, activeId);
+  const selection = presentSelection(grid, chosen);
+  const objects = selectedObjects(grid, selection);
+  const selected = objects.length === 1 && !selection.roomId ? objects[0] : undefined;
+  const edit = (change: (grid: Grid) => Grid) => props.onEdit(change, grid.id);
+  const context = () => newContext(draft, grid.id);
+
+  const chooseTool = (next: Tool) => {
+    setTool(next);
+    setStampType(undefined);
+    if (next !== 'select') setChosen(NOTHING);
+  };
+  const select = (next: Selection) => {
+    setChosen(next);
+    if (isEmpty(next)) return;
+    setTool('select');
+    setStampType(undefined);
+  };
+  const land = (ids: string[]) => {
+    setLandedIds(ids);
+    navigator.vibrate?.(10);
+  };
+
+  const onQuickAction = (action: QuickAction) => {
+    if (isEmpty(selection)) return;
+    switch (action) {
+      case 'rotate':
+        return selected && edit((g) => rotateObject(g, selected.id));
+      case 'occupy':
+        return selected && edit((g) => toggleOccupiable(g, selected.id));
+      case 'flip':
+        return edit((g) => flipSelection(g, selection, context()));
+      case 'delete':
+        setChosen(NOTHING);
+        return edit((g) => removeSelection(g, selection));
+      case 'duplicate': {
+        if (selected) {
+          const id = crypto.randomUUID();
+          edit((g) => duplicateObject(g, selected.id, id));
+          setChosen({ objectIds: [id] });
+          return land([id]);
+        }
+        const copy = copySelection(grid, selection, context());
+        if (!copy) {
+          return props.onProblem('There is no blank space big enough for a copy of this room.');
+        }
+        edit(() => copy.grid);
+        setChosen(copy.selection);
+        return land(copy.selection.objectIds);
+      }
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!props.shortcuts || roomMenu || event.altKey || event.ctrlKey || event.metaKey) return;
+    if ((event.target as HTMLElement).matches('input:not([type=checkbox]), textarea, select'))
+      return;
+    const key = event.key.toLowerCase();
+    const run = (action: () => void) => {
+      event.preventDefault();
+      action();
+    };
+    const match = TOOLS.find((t) => t.key === key);
+    if (match) return run(() => chooseTool(match.tool));
+    if (key === 'escape') {
+      return run(() => {
+        setSeveral(false);
+        if (stampType || joining) chooseTool('select');
+        setJoining(undefined);
+        setChosen(NOTHING);
+      });
+    }
+    if (isEmpty(selection)) return;
+    const nudge = (dr: number, dc: number) =>
+      run(() => edit((g) => moveSelection(g, selection, dr, dc, context())));
+    switch (key) {
+      case 'arrowup':
+        return nudge(-1, 0);
+      case 'arrowdown':
+        return nudge(1, 0);
+      case 'arrowleft':
+        return nudge(0, -1);
+      case 'arrowright':
+        return nudge(0, 1);
+      case 't':
+        return run(() => onQuickAction('rotate'));
+      case 'f':
+        return run(() => onQuickAction('flip'));
+      case 'd':
+        return run(() => onQuickAction('duplicate'));
+      case 'delete':
+      case 'backspace':
+        return run(() => onQuickAction('delete'));
+    }
+  };
+  const keyHandler = useRef(onKeyDown);
+  useEffect(() => {
+    keyHandler.current = onKeyDown;
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keyHandler.current(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+
+  const squaresUnder = (type: string, x: number, y: number) => {
+    for (const g of grids) {
+      const board = boards.current.get(g.id);
+      // The board can extend past its frame when zoomed in; a drop there is on something else.
+      if (!board?.contains(x, y)) continue;
+      const squares = dropSquares(type, board.toBoard(x, y), g);
+      return squares && { gridId: g.id, squares };
+    }
+    return undefined;
+  };
+
+  const drawing = tool !== 'select' && tool !== 'stamp';
+  const chips = <T extends string>(
+    label: string,
+    items: { value: T; label: string }[],
+    value: T,
+    onChange: (value: T) => void,
+  ) => (
+    <div className="chips" role="group" aria-label={label}>
+      {items.map((item) => (
+        <button
+          key={item.value}
+          className="chip"
+          aria-pressed={item.value === value}
+          onClick={() => onChange(item.value)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <>
+      <main className="app-board">
+        <GridTabs grids={grids} activeId={grid.id} onChoose={setActiveId} />
+        <div className="boards">
+          {grids.map((g) => (
+            <section key={g.id} className="board-slot" data-active={g.id === grid.id}>
+              <Board
+                ref={(handle) => {
+                  if (handle) boards.current.set(g.id, handle);
+                  else boards.current.delete(g.id);
+                }}
+                grid={g}
+                tool={tool}
+                options={options}
+                stampType={stampType}
+                selection={g.id === grid.id ? selection : NOTHING}
+                several={several}
+                selectedOccupiable={selected ? isOccupiable(selected) : false}
+                dropTarget={dropTarget?.gridId === g.id ? dropTarget.squares : undefined}
+                landedIds={landedIds}
+                rememberedRooms={() => rememberedRooms(draft, g.id)}
+                onPress={() => {
+                  if (g.id === grid.id) return;
+                  setActiveId(g.id);
+                  setChosen(NOTHING);
+                }}
+                onEdit={(change) => props.onEdit(change, g.id)}
+                onSelect={select}
+                onStamp={(squares) => {
+                  const id = crypto.randomUUID();
+                  props.onEdit((now) => addObject(now, stampType!, squares, id), g.id);
+                  land([id]);
+                }}
+                onJoin={(square) => {
+                  props.onEdit((now) => joinArea(now, joining!, square), g.id);
+                  setJoining(undefined);
+                  chooseTool('select');
+                }}
+                onLand={land}
+                onQuickAction={onQuickAction}
+                onRename={(id, name) => props.onEdit((now) => renameRoom(now, id, name), g.id)}
+                onRoomMenu={setRoomMenu}
+                onClaim={(squares) => {
+                  const id = crypto.randomUUID();
+                  props.onEdit((now) => claimRegion(now, squares, id), g.id);
+                  return id;
+                }}
+              />
+            </section>
+          ))}
+        </div>
+      </main>
+
+      <aside className={`app-palette no-print ${drawing ? 'shrunk' : ''}`}>
+        <button className="palette-handle" onClick={() => chooseTool('select')}>
+          Show objects
+        </button>
+        <Palette
+          stampType={stampType}
+          boardScale={() => boards.current.get(grid.id)?.scale() ?? 48}
+          onStamp={(type) => {
+            if (type === stampType) return chooseTool('select');
+            setChosen(NOTHING);
+            setStampType(type);
+            setTool('stamp');
+          }}
+          onDrag={(type, x, y) => setDropTarget(squaresUnder(type, x, y))}
+          onDragEnd={() => setDropTarget(undefined)}
+          onDrop={(type, x, y) => {
+            const found = squaresUnder(type, x, y);
+            if (!found) return;
+            const id = crypto.randomUUID();
+            props.onEdit((g) => addObject(g, type, found.squares, id), found.gridId);
+            setActiveId(found.gridId);
+            select({ objectIds: [id] });
+            land([id]);
+          }}
+        />
+      </aside>
+
+      <nav className="app-tools no-print" aria-label="Tools">
+        <p className="tool-help">{helpFor(tool, options, several, stampType)}</p>
+        <div className="tool-options">
+          {tool === 'select' &&
+            chips(
+              'Selecting',
+              [
+                { value: 'one', label: 'One' },
+                { value: 'several', label: 'Several' },
+              ],
+              several ? 'several' : 'one',
+              (value) => {
+                setSeveral(value === 'several');
+                setChosen(NOTHING);
+              },
+            )}
+          {tool === 'wall' &&
+            chips('Line', LINES, options.line, (line) => setOptions({ ...options, line }))}
+          {(tool === 'brush' || tool === 'rectangle') &&
+            chips('Fill', FILLS, options.fill, (fill) => setOptions({ ...options, fill }))}
+          {(tool === 'brush' || tool === 'rectangle') && options.fill === 'floor' && (
+            <div className="floor-row" role="group" aria-label="Floor">
+              {[{ id: '', name: 'Plain' }, ...FLOORS].map(({ id, name }) => (
+                <button
+                  key={id}
+                  className="floor-button"
+                  aria-pressed={options.floor === id}
+                  onClick={() => setOptions({ ...options, floor: id })}
+                >
+                  <FloorSwatch id={id} />
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="tool-row">
+          {TOOLS.map(({ tool: id, icon, label, key }) => (
+            <button
+              key={id}
+              className="tool"
+              aria-pressed={tool === id}
+              title={`${label} (${key.toUpperCase()})`}
+              onClick={() => chooseTool(id)}
+            >
+              <Icon name={icon} />
+              <span>{label}</span>
+              <kbd>{key.toUpperCase()}</kbd>
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {roomMenu && (
+        <RoomMenu
+          grid={grid}
+          roomId={roomMenu}
+          onEdit={edit}
+          onClose={() => setRoomMenu(undefined)}
+          onJoin={() => {
+            chooseTool('join');
+            setJoining(roomMenu);
+            setRoomMenu(undefined);
+          }}
+          onSelect={() => {
+            select(selectRoom(grid, roomMenu));
+            setRoomMenu(undefined);
+          }}
+        />
+      )}
+    </>
+  );
+}

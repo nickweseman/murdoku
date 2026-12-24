@@ -162,7 +162,8 @@ export function useDraft() {
     canSave,
     library,
     edit: useCallback(
-      (change: (grid: Grid) => Grid) => update((d) => commit(d, change(currentGrid(d)))),
+      (change: (grid: Grid) => Grid, gridId?: string) =>
+        update((d) => commit(d, change(currentGrid(d, gridId)))),
       [update],
     ),
     editPuzzle: useCallback(
