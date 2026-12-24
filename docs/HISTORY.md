@@ -14,6 +14,50 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 6A (2026-12-24):** approved; it had nothing visible.
 - **Phases 6B, 6C and 7 (2026-12-24):** approved together, shortly after build `1d177b3` went live, without saying what was tried.
 
+### Phase 8 record: several grids, and the check against murdoku.com (2026-12-24)
+
+Live since build `c5ef7a6`, not signed off yet. The plan, with its two changes to saved data, is "Change 2" in `SPEC.md`; the owner approved it
+before any code was written. Commits: `ae94dff` (Phase 8 and the murdoku.com check), `71fc3ce` (32 audit fixes), `c5ef7a6` (their merge), `c7e4681`
+(the list for the next round).
+
+**How it went**
+
+- Three Claude sessions worked at the same time: Phase 8 and the check against murdoku.com in this folder, the audit fixes in a worktree. The
+  owner wanted one commit for the first two, and one push for everything.
+- The merge had two small conflicts, in the imports of `PrintSheet.tsx` and the Status in `AGENTS.md`.
+
+**What changed for the player**
+
+- *8A, screens:* a bar with its name above every grid; All or one grid on a computer; `[` and `]`; both tries side by side show the same grid.
+- *8A, names:* "Hallway (Paddock)" where a name isn't unique; Notes, Lists and room choices grouped by location; "Placed · Paddock"; a filter by
+  printed heading; a grid's own name is a clue word.
+- *8A, shading:* rows, columns, both or neither run across all grids.
+- *8B:* a name field in Line up; the printed heading fills an empty name; eight pages instead of four; "2 grids" on library cards; names in
+  print, and two small grids on one page.
+- *From the audit list:* 4 grid names on a computer, 5 pinned clues, 9 "Only one person" without a person, 16 swiping the tabs, 19 the
+  room window, 20 highlights while a rule is written, 25 plain directions, 33 rules about a removed row, column or square.
+- *Check against murdoku.com:* 84 objects, 16 floors, portrait parts, clue words and room suggestions. What was compared is under "What stands
+  on their boards" in `SPEC.md`.
+
+**Decisions**
+
+- Clues for one location and a location per person weren't added to the saved data: `group` is enough until a real page shows otherwise.
+- In a narrow space All stacks the grids. The first version hid all but one, while All still looked chosen.
+- With several grids in view, only the active one has zoom buttons, and small ones, because they covered squares.
+- The question about rooms sends only the page of its own board. The others send all pages, made smaller above `PAGES_LIMIT`.
+- Plain directions are worked out from the printed words (`plainSegments`), so the help still explains the printed one.
+
+**Found on the way:** an effect returned the result of `scrollIntoView`, which is a promise in newer browsers, and the app went blank. Neither the
+tests nor the types catch that: keep effects in braces.
+
+**Checks:** 343 tests, typecheck, build, format check. In the built-in browser: made-up cases with 2, 3 and 6 grids, six at phone width; eight large
+pages read with a stand-in for Gemini (largest request 8.2 MB); one real Gemini question, which showed that Google takes the new answer
+format; print styles shown on screen. After the merge, with the local server and database: older boards opened and synced, a new board synced,
+the server refused to delete one with newer marks, and a normal deletion went through. Cloudflare reported a successful deploy.
+
+**Not checked:** a real Volume 3 page, so no printed heading has been read; a real phone; a real printer; the live site after signing in; on screen
+fixes 19 and 20.
+
 ### Second bug fix record (2026-12-24)
 
 A second audit of Phases 1 to 7 listed 40 items. These are 32 of them; the other 8 (grid names and tabs, pinned clues, clue words,

@@ -11,7 +11,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 
 ## Status (as of 2026-12-24)
 
-Phase 8 (several grids, "Change 2" in `SPEC.md`) is being built; its plan was approved 2026-12-24. Phases 0 to 7 are closed. Each was approved by the owner; details and reasons are in `docs/HISTORY.md`.
+Phase 8 (several grids, "Change 2" in `SPEC.md`) is built and live, and waits for the owner's sign-off; its plan was approved 2026-12-24. Phases 0 to 7 are closed, each approved by the owner. Nothing is being built. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
 | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ Phase 8 (several grids, "Change 2" in `SPEC.md`) is being built; its plan was ap
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. Not signed off yet.
 - Phase 8 is built, not signed off: `npm test` 343/343. 8A is the screens, names and shading; 8B is lining up, printed
-  headings, eight pages, library and print. Looked at in the built-in browser with made-up cases of 2, 3 and 6 grids. Not tried: a real
+  headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Commits `ae94dff` and `c5ef7a6`. Not tried: a real
   Volume 3 page, a real phone, a real printer.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in, and wait for the owner's look: eight came with Phase 8 (numbers 4,
   5, 9, 16, 19, 20, 25, 33), the rest are in "Second bug fix record" in `docs/HISTORY.md`.
@@ -122,14 +122,14 @@ code at `c5ef7a6`, not reproduced on screen, nothing fixed yet:
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
-  `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
+  `RoomMenu.tsx`, `GridTabs.tsx` (tabs, the All view, and the bar above each grid), `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
   `SettingsSheet.tsx`, `HelpSheet.tsx`, `PrintSheet.tsx`, `ReadPage.tsx` (asking), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
   corners on), `PagePanel.tsx` (the page beside the clues), `Portrait.tsx`, `TextField.tsx` (saves when left),
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; `ClueText.tsx` clues with words to point at;
@@ -209,10 +209,12 @@ code at `c5ef7a6`, not reproduced on screen, nothing fixed yet:
   answers in `truth.mjs`, Gemini's answers in `answers`. In `tools`: `ask2.mjs` asks, `score.mjs` scores, `walls.mjs` measures
   walls, `photo.mjs <out> <pages…>` makes board files to import, each clean and like a tilted, shaded photo.
 - The Gemini key is `GEMINI_API_KEY` in the git-ignored `.env` and a secret in Cloudflare (Production).
+- The merged branch `claude/audit-bugfixes-db80aa` and its worktree in `.claude/worktrees/` can be removed. Everything in it is on `master`.
 - After a rebuild the local site can still show the old build, because of the service worker. Unregister it, clear the caches and reload.
 - Node.js 26 at `C:\Program Files\nodejs`. If `node` is missing in an open shell: Git Bash
   `export PATH="/c/Program Files/nodejs:$PATH"`; PowerShell `$env:Path = "C:\Program Files\nodejs;$env:Path"`.
   The laptop got Node on 2026-12-23. It has no `gh` and no Wrangler login.
+- Python 3.14 is installed for the user and on the PATH (winget, 2026-12-24). A shell or app that was open before then doesn't find it.
 - Stopping `npm run dev:cf` can leave a `workerd` process holding port 8788. If the port is busy, stop
   that process.
 - `npm run dev:cf` serves `dist/` on http://localhost:8788 with local D1 and R2 (`.wrangler/state`);
