@@ -5,6 +5,7 @@ import { Icon } from './components/Icon.tsx';
 import { Library } from './components/Library.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { checkHealth } from './lib/health.ts';
+import { useAssets } from './lib/useAssets.ts';
 import { useDraft } from './lib/useDraft.ts';
 import { redoTarget, undoTarget } from './model/history.ts';
 import { puzzleTitle } from './model/library.ts';
@@ -33,6 +34,7 @@ export function App() {
   const signedOut = useSignedOut();
   const [dialog, setDialog] = useState<'library' | 'new' | 'details'>();
   const [problem, setProblem] = useState<string>();
+  const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -136,6 +138,8 @@ export function App() {
           shortcuts={!dialog}
           onEdit={edit}
           onProblem={setProblem}
+          custom={assets.assets.customObjects}
+          onSaveCustom={assets.saveObject}
         />
       )}
       <footer className="no-print build">
@@ -171,6 +175,7 @@ export function App() {
         <Library
           openId={draft?.puzzle.id}
           actions={library}
+          assets={assets}
           onNew={() => setDialog('new')}
           onOpened={() => setDialog(undefined)}
           onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}

@@ -19,6 +19,10 @@ const PATHS = {
   archive: 'M3 5h18v4H3zM5 9v11h14V9M10 13h4',
   close: 'M6 6l12 12M18 6L6 18',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  star: 'M12 4l2.500 5.200 5.700 .700-4.200 3.900 1.100 5.600L12 16.700 6.900 19.400 8 13.800 3.800 9.900l5.700-.700z',
+  starred:
+    'M12 4l2.500 5.200 5.700 .700-4.200 3.900 1.100 5.600L12 16.700 6.900 19.400 8 13.800 3.800 9.900l5.700-.700z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   new: 'M6 3h8l4 4v14H6zM12 10v7M8.500 13.500h7',
 } as const;
 
@@ -37,7 +41,7 @@ export function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d={PATHS[name]} />
+      <path d={PATHS[name]} fill={name === 'starred' ? 'currentColor' : undefined} />
     </svg>
   );
 }

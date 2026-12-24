@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CustomObject } from '../model/customObjects.ts';
 import { currentGrid, rememberedRooms, type Draft } from '../model/draft.ts';
 import { FLOORS, floorType } from '../model/floors.ts';
 import {
@@ -11,7 +12,7 @@ import {
   toggleOccupiable,
 } from '../model/objects.ts';
 import type { Grid } from '../model/puzzle.ts';
-import { claimRegion, joinArea, renameRoom, type RoomContext } from '../model/rooms.ts';
+import { claimRegion, joinArea, renameRoom, roomAt, type RoomContext } from '../model/rooms.ts';
 import {
   copySelection,
   flipSelection,
@@ -109,6 +110,8 @@ export function Builder(props: {
   shortcuts: boolean;
   onEdit: (change: (grid: Grid) => Grid, gridId?: string) => void;
   onProblem: (text: string) => void;
+  custom: CustomObject[];
+  onSaveCustom: (object: CustomObject) => void;
 }) {
   const { draft } = props;
   const { grids } = draft.puzzle;
@@ -125,6 +128,8 @@ export function Builder(props: {
   const [dropTarget, setDropTarget] = useState<{ gridId: string; squares: string[] }>();
   const [landedIds, setLandedIds] = useState<string[]>([]);
   const [roomMenu, setRoomMenu] = useState<string>();
+  /** The last room named or furnished, for palette suggestions. */
+  const [workingIn, setWorkingIn] = useState<string>();
   const [joining, setJoining] = useState<string>();
   const boards = useRef(new Map<string, BoardHandle>());
 
@@ -306,7 +311,10 @@ export function Builder(props: {
                 }}
                 onLand={land}
                 onQuickAction={onQuickAction}
-                onRename={(id, name) => props.onEdit((now) => renameRoom(now, id, name), g.id)}
+                onRename={(id, name) => {
+                  setWorkingIn(id);
+                  props.onEdit((now) => renameRoom(now, id, name), g.id);
+                }}
                 onRoomMenu={setRoomMenu}
                 onClaim={(squares) => {
                   const id = crypto.randomUUID();
@@ -325,6 +333,9 @@ export function Builder(props: {
         </button>
         <Palette
           stampType={stampType}
+          roomName={grid.rooms.find((room) => room.id === workingIn)?.name ?? ''}
+          custom={props.custom}
+          onSaveCustom={props.onSaveCustom}
           boardScale={() => boards.current.get(grid.id)?.scale() ?? 48}
           onStamp={(type) => {
             if (type === stampType) return chooseTool('select');
@@ -340,6 +351,8 @@ export function Builder(props: {
             const id = crypto.randomUUID();
             props.onEdit((g) => addObject(g, type, found.squares, id), found.gridId);
             setActiveId(found.gridId);
+            const target = grids.find((g) => g.id === found.gridId)!;
+            setWorkingIn(roomAt(target, found.squares[0]!)?.id);
             select({ objectIds: [id] });
             land([id]);
           }}

@@ -1,3 +1,4 @@
+import { readAssets, type Assets } from '../model/assets.ts';
 import { readDraft, type Draft } from '../model/draft.ts';
 import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
 
@@ -10,11 +11,25 @@ import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
  * - histories: puzzle id to undo history, apart because it can grow long.
  * - state: `open` is the id of the board on screen; `carriedOver` is set once the board from before
  *   the library has been copied.
+ * - customObjects: the player's own palette objects, by id.
+ * - pictures: portraits cropped from photos, as data URLs by id.
+ * - attempts and attemptHistories: player marks, by attempt id. Kept for play mode.
  * - drafts: the single board from before the library, under `current`, left as a backup. Records that
  *   couldn't be read are set aside here under `damaged-…`.
  */
 const DATABASE = 'murdoku-board';
-const VERSION = 2;
+const VERSION = 3;
+const STORES = [
+  'drafts',
+  'puzzles',
+  'histories',
+  'state',
+  'customObjects',
+  'pictures',
+  'attempts',
+  'attemptHistories',
+] as const;
+type StoreName = (typeof STORES)[number];
 
 let connection: Promise<IDBDatabase> | undefined;
 
@@ -23,7 +38,7 @@ function open(): Promise<IDBDatabase> {
     const request = indexedDB.open(DATABASE, VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
-      for (const store of ['drafts', 'puzzles', 'histories', 'state']) {
+      for (const store of STORES) {
         if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
       }
     };
@@ -45,8 +60,6 @@ function open(): Promise<IDBDatabase> {
   return connection;
 }
 
-type StoreName = 'drafts' | 'puzzles' | 'histories' | 'state';
-
 const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -61,7 +74,7 @@ async function inTransaction<T>(
   const db = await open();
   let transaction: IDBTransaction;
   try {
-    transaction = db.transaction(['drafts', 'puzzles', 'histories', 'state'], mode);
+    transaction = db.transaction(STORES, mode);
   } catch (error) {
     connection = undefined;
     throw error;
@@ -160,6 +173,22 @@ export function saveBoards(drafts: Draft[], openId?: string): Promise<void> {
     if (openId) store('state').put(openId, 'open');
   });
 }
+
+/** Unreadable ones are left where they are and skipped. */
+export function loadAssets(): Promise<Assets> {
+  return inTransaction('readonly', async (store) => {
+    const objects: unknown[] = await done(store('customObjects').getAll());
+    const ids = await done(store('pictures').getAllKeys());
+    const pictures: unknown[] = await done(store('pictures').getAll());
+    return readAssets(objects, Object.fromEntries(ids.map((id, i) => [String(id), pictures[i]])));
+  });
+}
+
+export const saveAssets = ({ customObjects, pictures }: Assets): Promise<void> =>
+  inTransaction('readwrite', async (store) => {
+    for (const object of customObjects) store('customObjects').put(object, object.id);
+    for (const [id, data] of Object.entries(pictures)) store('pictures').put(data, id);
+  });
 
 export const listPuzzles = () => inTransaction('readonly', readPuzzles);
 

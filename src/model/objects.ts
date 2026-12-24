@@ -1,40 +1,12 @@
 import { parseSquare, squareKey, type Side } from './geometry.ts';
+import { asObjectType, customObject } from './customObjects.ts';
+import { OBJECT_TYPES, type ObjectType } from './objectTypes.ts';
 import type { BoardObject, Grid } from './puzzle.ts';
 import type { Point } from './strokes.ts';
 
-export interface ObjectType {
-  id: string;
-  name: string;
-  /** Size in squares before rotation. */
-  width: number;
-  height: number;
-  canBeOccupied: boolean;
-  /** `box` can be made wider or longer. `shape` can also bend, into an L for example. */
-  stretch?: 'box' | 'shape';
-  /** Flat things, such as rugs, stay under everything else. */
-  flat?: boolean;
-}
-
-/**
- * The Phase 1 starter set. Occupancy follows the official legend for chair, bed, car, television,
- * shelf, box, table and shrub. The legend doesn't cover sofa, rug, stove and lamp.
- */
-export const OBJECT_TYPES: ObjectType[] = [
-  { id: 'chair', name: 'Chair', width: 1, height: 1, canBeOccupied: true },
-  { id: 'table', name: 'Table', width: 1, height: 1, canBeOccupied: false },
-  { id: 'bed', name: 'Bed', width: 1, height: 2, canBeOccupied: true },
-  { id: 'sofa', name: 'Sofa', width: 2, height: 1, canBeOccupied: true },
-  { id: 'television', name: 'Television', width: 1, height: 1, canBeOccupied: false },
-  { id: 'shelf', name: 'Shelf', width: 1, height: 1, canBeOccupied: false },
-  { id: 'box', name: 'Box', width: 1, height: 1, canBeOccupied: false },
-  { id: 'shrub', name: 'Shrub', width: 1, height: 1, canBeOccupied: false },
-  { id: 'rug', name: 'Rug', width: 2, height: 2, canBeOccupied: true, flat: true },
-  { id: 'stove', name: 'Stove', width: 1, height: 1, canBeOccupied: false },
-  { id: 'lamp', name: 'Lamp', width: 1, height: 1, canBeOccupied: false },
-  { id: 'car', name: 'Car', width: 2, height: 1, canBeOccupied: true },
-];
-
 export function objectType(id: string): ObjectType {
+  const custom = customObject(id);
+  if (custom) return asObjectType(custom);
   return (
     OBJECT_TYPES.find((type) => type.id === id) ?? {
       id,
@@ -42,6 +14,7 @@ export function objectType(id: string): ObjectType {
       width: 1,
       height: 1,
       canBeOccupied: false,
+      themes: [],
     }
   );
 }

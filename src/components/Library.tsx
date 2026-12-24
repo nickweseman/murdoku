@@ -12,6 +12,8 @@ import {
   type Shelf,
   type SortBy,
 } from '../model/library.ts';
+import { usedAssets } from '../model/assets.ts';
+import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { Thumbnail } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
@@ -22,6 +24,7 @@ const count = (n: number) => `${n} board${n === 1 ? '' : 's'}`;
 export function Library(props: {
   openId: string | undefined;
   actions: LibraryActions;
+  assets: AssetActions;
   onOpened: () => void;
   onNew: () => void;
   onClose: () => void;
@@ -67,8 +70,8 @@ export function Library(props: {
     [puzzles],
   );
 
-  const exportBoards = (boards: Puzzle[]) =>
-    shareFile(exportFileName(boards), exportText(boards)).catch(() =>
+  const exportBoards = (boards: Puzzle[], assets = usedAssets(boards, props.assets.assets)) =>
+    shareFile(exportFileName(boards), exportText(boards, assets)).catch(() =>
       setMessage('The file couldn’t be made.'),
     );
 
@@ -84,7 +87,10 @@ export function Library(props: {
       plan.unreadable > 0 && `${count(plan.unreadable)} couldn’t be read.`,
     ];
     void run(
-      () => actions.addImported(plan, onDifferent),
+      async () => {
+        await props.assets.addMissing(plan.assets);
+        await actions.addImported(plan, onDifferent);
+      },
       parts.filter(Boolean).join(' ') || 'The file has no boards in it.',
     );
   };
@@ -109,7 +115,7 @@ export function Library(props: {
         <button
           className="button px-3"
           disabled={!puzzles?.length}
-          onClick={() => void exportBoards(puzzles!)}
+          onClick={() => void exportBoards(puzzles!, props.assets.assets)}
         >
           Export all
         </button>

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { readAssets, type Assets } from './assets.ts';
 import { diff } from './history.ts';
 import { puzzleSchema, type Puzzle } from './puzzle.ts';
 
@@ -80,14 +81,18 @@ const exportSchema = z.object({
   format: z.literal('murdoku-boards'),
   formatVersion: z.literal(1),
   puzzles: z.array(z.unknown()),
+  // Missing in files made before these existed.
+  customObjects: z.unknown().optional(),
+  pictures: z.unknown().optional(),
 });
 
-export function exportText(puzzles: Puzzle[], now = new Date()): string {
+export function exportText(puzzles: Puzzle[], assets: Assets, now = new Date()): string {
   return JSON.stringify({
     format: 'murdoku-boards',
     formatVersion: 1,
     exportedAt: now.toISOString(),
     puzzles,
+    ...assets,
   });
 }
 
@@ -104,6 +109,8 @@ export interface ImportPlan {
   /** Already here, but changed on one side. The player chooses what happens. */
   different: Puzzle[];
   unreadable: number;
+  /** Custom objects and pictures in the file. */
+  assets: Assets;
 }
 
 /** Ignores what changes without the board changing. */
@@ -122,7 +129,8 @@ export function planImport(text: string, existing: Puzzle[]): ImportPlan | undef
   }
   const file = exportSchema.safeParse(json);
   if (!file.success) return undefined;
-  const plan: ImportPlan = { added: [], same: [], different: [], unreadable: 0 };
+  const assets = readAssets(file.data.customObjects, file.data.pictures);
+  const plan: ImportPlan = { added: [], same: [], different: [], unreadable: 0, assets };
   const here = new Map(existing.map((puzzle) => [puzzle.id, puzzle]));
   const seen = new Set<string>();
   for (const item of file.data.puzzles) {

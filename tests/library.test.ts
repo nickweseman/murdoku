@@ -11,6 +11,8 @@ import {
   planImport,
   type LibraryQuery,
 } from '../src/model/library.ts';
+import { usedAssets, type Assets } from '../src/model/assets.ts';
+import type { CustomObject } from '../src/model/customObjects.ts';
 import { addObject } from '../src/model/objects.ts';
 import { createPuzzle, puzzleSchema, type Puzzle } from '../src/model/puzzle.ts';
 
@@ -149,12 +151,15 @@ describe('library', () => {
 
   it('sorts a file into new, same, different and unreadable boards', () => {
     const [mine, other, fresh] = boards as [Puzzle, Puzzle, Puzzle];
-    const text = exportText([
-      { ...mine, version: 9, archived: true },
-      { ...other, title: 'Changed' },
-      fresh,
-      { junk: true } as never,
-    ]);
+    const text = exportText(
+      [
+        { ...mine, version: 9, archived: true },
+        { ...other, title: 'Changed' },
+        fresh,
+        { junk: true } as never,
+      ],
+      { customObjects: [], pictures: {} },
+    );
     const plan = planImport(text, [mine, other])!;
     expect(plan.same).toHaveLength(1);
     expect(plan.different.map((p) => p.title)).toEqual(['Changed']);
@@ -162,6 +167,38 @@ describe('library', () => {
     expect(plan.unreadable).toBe(1);
     expect(planImport('{"a":1}', [])).toBeUndefined();
     expect(planImport('nope', [])).toBeUndefined();
+  });
+
+  it('carries the custom objects and pictures a board uses', async () => {
+    const custom = (id: string): CustomObject => ({
+      id,
+      name: 'Robot',
+      emoji: '🤖',
+      width: 1,
+      height: 2,
+      canBeOccupied: false,
+      hidden: false,
+      createdAt: '2026-12-23T00:00:00.000Z',
+    });
+    const assets: Assets = {
+      customObjects: [custom('used'), custom('unused')],
+      pictures: { face: 'data:image/png;base64,AAAA' },
+    };
+    const board = createPuzzle();
+    board.grids[0] = addObject(board.grids[0]!, 'used', ['1,1'], 'a');
+    const needed = usedAssets([board], assets);
+    expect(needed).toEqual({ customObjects: [custom('used')], pictures: {} });
+    const plan = planImport(exportText([board], assets), [])!;
+    expect(plan.assets).toEqual(assets);
+    const old = JSON.stringify({ format: 'murdoku-boards', formatVersion: 1, puzzles: [board] });
+    expect(planImport(old, [])!.assets).toEqual({ customObjects: [], pictures: {} });
+
+    globalThis.indexedDB = new IDBFactory();
+    const store = await freshStore();
+    await store.saveAssets(assets);
+    const loaded = await store.loadAssets();
+    expect(loaded.pictures).toEqual(assets.pictures);
+    expect(loaded.customObjects).toHaveLength(2);
   });
 
   it('copies under a new id and names files safely', () => {

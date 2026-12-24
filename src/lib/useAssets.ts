@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setAssets, type Assets } from '../model/assets.ts';
+import type { CustomObject } from '../model/customObjects.ts';
+import { loadAssets, saveAssets } from './draftStore.ts';
+
+export interface AssetActions {
+  assets: Assets;
+  saveObject: (object: CustomObject) => void;
+  /** Keeps a portrait picture and returns its new id. */
+  addPicture: (data: string) => string;
+  /** Adds what isn't here yet. Throws if it couldn't be saved. */
+  addMissing: (found: Assets) => Promise<void>;
+}
+
+/** The player's own objects and portrait pictures, kept on this device. */
+export function useAssets(onProblem: (text: string) => void): AssetActions {
+  const [assets, setState] = useState<Assets>({ customObjects: [], pictures: {} });
+  const latest = useRef(assets);
+
+  const show = useCallback((next: Assets) => {
+    latest.current = next;
+    // Drawing looks these up by id, so they have to be there before the next render.
+    setAssets(next);
+    setState(next);
+  }, []);
+
+  const merge = useCallback(
+    (changed: Assets) => {
+      const ids = new Set(changed.customObjects.map((object) => object.id));
+      const now = latest.current;
+      show({
+        customObjects: [
+          ...now.customObjects.filter((object) => !ids.has(object.id)),
+          ...changed.customObjects,
+        ],
+        pictures: { ...now.pictures, ...changed.pictures },
+      });
+    },
+    [show],
+  );
+
+  useEffect(() => {
+    // Storage problems are already reported where the board loads.
+    loadAssets().then(
+      (found) => {
+        // Anything added before loading finished is newer than what was found.
+        const added = latest.current;
+        show(found);
+        merge(added);
+      },
+      () => {},
+    );
+  }, [show, merge]);
+
+  return useMemo(() => {
+    const keep = (changed: Assets, problem: string) => {
+      merge(changed);
+      saveAssets(changed).catch(() => onProblem(problem));
+    };
+    return {
+      assets,
+      saveObject: (object) =>
+        keep({ customObjects: [object], pictures: {} }, 'Your object couldn’t be saved.'),
+      addPicture: (data) => {
+        const id = crypto.randomUUID();
+        keep({ customObjects: [], pictures: { [id]: data } }, 'The picture couldn’t be saved.');
+        return id;
+      },
+      addMissing: async (found) => {
+        const here = latest.current;
+        const missing: Assets = {
+          customObjects: found.customObjects.filter(
+            (object) => !here.customObjects.some((mine) => mine.id === object.id),
+          ),
+          pictures: Object.fromEntries(
+            Object.entries(found.pictures).filter(([id]) => !(id in here.pictures)),
+          ),
+        };
+        await saveAssets(missing);
+        merge(missing);
+      },
+    };
+  }, [assets, merge, onProblem]);
+}
