@@ -18,9 +18,10 @@ import {
   shrinkToFit,
   type Part,
 } from '../model/reading.ts';
-import { evenLight, straighten, type Pixels } from '../model/straighten.ts';
+import { evenLight, findBend, straighten, type Pixels } from '../model/straighten.ts';
 import { changePerson } from '../model/people.ts';
 import { measureBusy, measureLines } from '../model/walls.ts';
+import { readWorksheet } from '../model/worksheet.ts';
 import { done, inTransaction } from './draftStore.ts';
 import { findPage, readPixels } from './pages.ts';
 import { cropPicture } from './pictures.ts';
@@ -69,6 +70,7 @@ async function flatBoard({ corners, rows, columns }: GridPhoto, page: Pixels): P
     Math.round((columns + around) * scale),
     Math.round((rows + around) * scale),
     { x: READING_MARGIN / columns, y: READING_MARGIN / rows },
+    findBend(page, corners, rows, columns),
   );
   return { pixels, canvas: toCanvas(pixels), scale };
 }
@@ -347,11 +349,14 @@ export async function applyAnswers(
     if (!photo || !hasAnswer) continue;
     const board = await pictures.board(photo);
     if (!board) continue;
-    const { rows, columns } = photo;
+    const { rows, columns, corners } = photo;
     boards.set(id, board);
+    const lines = measureLines(board.pixels, rows, columns, READING_MARGIN);
+    const page = await pictures.page(photo.pictureId);
     measured[id] = {
-      lines: measureLines(board.pixels, rows, columns, READING_MARGIN),
+      lines,
       busy: measureBusy(board.pixels, rows, columns, READING_MARGIN),
+      worksheet: page && readWorksheet(page, corners, rows, columns, lines),
     };
   }
   const result = putOnBoard(puzzle, job, measured, own);

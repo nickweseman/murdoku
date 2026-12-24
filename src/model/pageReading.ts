@@ -208,6 +208,7 @@ function placeOnGrid(grid: Grid) {
       columns: [columns[0] + x, columns[1] + x],
     }),
     busy: (busy: Measured['busy']) => byKey(busy),
+    squares: (squares: ReadonlySet<string>) => new Set([...squares].map(here)),
     /** Back to the photo, where a picture of it is cut out. */
     onPhoto: (squares: string[]) => squares.map(move(-1)),
   };
@@ -267,15 +268,24 @@ export function putOnBoard(
     if (newText) now = followLegend(now, legend, own);
     const place = placeOnGrid(now);
     const busy = place.busy(found.busy);
+    const copy = found.worksheet && {
+      blocked: place.squares(found.worksheet.blocked),
+      hidden: place.squares(found.worksheet.hidden),
+    };
     boardParts(rows, columns).forEach((part, i) => {
       const key = `objects:${grid.id}:${i}`;
       const answer = job.answers[key];
       const objects = answer && !used.has(key) ? readObjects(answer, part) : undefined;
       if (!objects) return;
-      const added = addFound(now, place.part(part), place.objects(objects.objects), legend, busy, [
-        ...own,
-        ...created.map((c) => c.object),
-      ]);
+      const added = addFound(
+        now,
+        place.part(part),
+        place.objects(objects.objects),
+        legend,
+        busy,
+        [...own, ...created.map((c) => c.object)],
+        copy,
+      );
       now = added.grid;
       created.push(
         ...added.created.map((made) => ({ ...made, squares: place.onPhoto(made.squares) })),

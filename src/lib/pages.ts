@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { GridPhoto } from '../model/puzzle.ts';
-import { straighten, type Pixels } from '../model/straighten.ts';
+import { findBend, straighten, type Pixels } from '../model/straighten.ts';
 import { loadPages } from './draftStore.ts';
 import { loadPicture, releasePicture } from './pictures.ts';
 import { createApi } from './syncApi.ts';
@@ -134,12 +134,14 @@ async function flatten({ pictureId, corners, rows, columns }: GridPhoto) {
   const wide = columns + 2 * PHOTO_MARGIN;
   const tall = rows + 2 * PHOTO_MARGIN;
   const scale = Math.min(SQUARE, LONGEST_FLAT / Math.max(wide, tall));
+  const pixels = await readPixels(page);
   const { data, width, height } = straighten(
-    await readPixels(page),
+    pixels,
     corners,
     Math.round(wide * scale),
     Math.round(tall * scale),
     { x: PHOTO_MARGIN / columns, y: PHOTO_MARGIN / rows },
+    findBend(pixels, corners, rows, columns),
   );
   const canvas = document.createElement('canvas');
   canvas.width = width;

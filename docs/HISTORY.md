@@ -630,3 +630,20 @@ making and deleting a temporary database for the restore rehearsal.
 - **Not checked:** the live site, a real phone, Edge, and choosing a player while offline.
 - **Known:** in Play on a 375-pixel phone the title has only 47 pixels left. An app from before this change says that the second player's
   marks couldn't be synced until it is updated.
+
+## Book pages record (2026-12-24)
+
+"Change 5" in `SPEC.md`. The owner photographed 85 spreads: all 80 cases of Volume 2, four rules pages and a comic.
+
+- **Photo import:** `findBend` in `straighten.ts` follows curved pages, with a coarse first search for strong bulges. `walls.ts` learns the ink of each board, because walls can
+  be purple. `worksheet.ts` reads the small copy under the board. `guessSize` is right on 103 of 109 boards; on the first 26 it was 26, before 16.
+- **Measured:** on 77 boards with a small copy, 30 wrong lines, 15 wrong gray squares and 30 squares wrongly cut away, most of them on two pages (one with a finger over the copy). Not found on one page (a strong bulge), and the
+  train case has none. The older 12 printables: 35 wrong lines of 1528, before 57.
+- **With Gemini** (`gemini-3.5-flash-lite`, five pages, 17 questions): all 41 people and clues word for word; who can stand where right on 332 of 336 squares; 91 of 113 objects exactly right. Room names are the
+  weakest part: all right on two pages, and 57 of 78, 58 of 81 and 28 of 64 squares on the others. Rooms without a name are marked for a look.
+- **What models do:** all fish squares come back as one thing (taken apart in `assemble.ts`), water is listed as an object, and labels are put on the wrong room.
+- **Ready-made boards:** five helpers and then three wrote out the pages. `transcript.ts` makes the boards, and every one was compared by eye with its photo.
+- **New:** 12 objects (five task squares, waterwheel, loom, well, tracks, blood, lava, and carpets that bend), clue words for kinds of rooms and people, sorting by book and case.
+- **Checked in the built-in Chromium, local site:** importing all 80 boards and then a corrected file, sorting, searching by case number, playing a board, and lining up a
+  curved page. On a strongly curved page the lines still drift a little at one corner, and the size guess was one row short there.
+- **Not checked:** the live site, a real phone, syncing 80 boards at once, and reading a page with Gemini through the app's own screens (the sample used the same code from a script).

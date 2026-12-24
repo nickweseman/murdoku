@@ -55,6 +55,10 @@ const roomAnswer = z.object({
     .array(z.string())
     .optional()
     .describe('The squares its printed name lies on, as "row,column"'),
+  type: z
+    .string()
+    .optional()
+    .describe('What a symbol or color of its own on the label marks, such as "Royal", or empty'),
   floor: floorId,
   confidence: sure,
 });
@@ -84,7 +88,9 @@ const personAnswer = z.object({
   name: z.string(),
   clue: z.string(),
   isVictim: z.boolean(),
-  group: z.string().describe('A printed heading the person is under, or empty'),
+  group: z
+    .string()
+    .describe('The heading the person is under, or what a kind of card of its own marks, or empty'),
   portraitPage: z
     .number()
     .optional()
@@ -124,8 +130,10 @@ The first picture is a puzzle board seen from straight above, with ${rows} rows 
 The other picture is the whole page it is printed on.
 
 heading: a page can show several boards, each with the name of its place, such as "Paddock". Give the name printed at this board. Leave it empty when there is none. The title of the case and the names of rooms are not headings.
-roomMap: exactly ${rows} lists of exactly ${columns} letters. Every room gets its own letter. Rooms are closed off by THICK black lines. Thin lines are only the squares. A change of floor without a thick line is not a new room. Use "." for squares that are cut away and not part of the board. Follow the thick lines square by square; rooms can be L-shaped or go around other rooms.
-rooms: one entry for each letter. The names are in white labels, and a label can stick out over a neighboring room. If a room only has a number printed on its floor, that is its name.
+roomMap: exactly ${rows} lists of exactly ${columns} letters. Every room gets its own letter. Rooms are closed off by THICK lines, black or colored. Thin lines are only the squares. A change of floor without a thick line is not a new room. Use "." for squares that are cut away and not part of the board. Follow the thick lines square by square; rooms can be L-shaped or go around other rooms. When one room lies in separate pieces around another, such as a field on both sides of a road, all its pieces have the same letter. A small plain copy of the board may be printed below it, without furniture: use it to see the walls, but read the letters off the numbered board.
+rooms: one entry for each letter. The names are in white labels, and a label can stick out over a neighboring room. If a room only has a number printed on its floor, that is its name. Copy a label such as "???" as it is, and give every such room its own entry.
+A ship or a hut drawn with a thick outline around several squares is a room too. Colored frames around single squares are not walls.
+type: what kind of area it is, in one or two words, but only when the board has several kinds: "Ship" and "Island", or "Royal" for labels with a crown. The same word for the same kind. Otherwise empty.
 labelSquares: read the blue numbers of the squares that the printed name lies on. Go through every label on the board, and make sure each one has an entry in rooms.
 floor: the room's main floor, one of: plain, ${floorIds.join(', ')}. otherFloors: squares inside a room whose floor differs from it, such as water or sand.
 openings: doors and windows drawn on the lines between squares or on the outer edge. Often there are none.
@@ -135,18 +143,22 @@ const objectsPrompt = ({ rows, columns }: Part) => `
 The first picture is a puzzle board, or a part of one, seen from straight above. It shows rows ${rows[0] + 1} to ${rows[1]} and columns ${columns[0] + 1} to ${columns[1]}. ${NUMBERS}
 The other pictures are the whole pages. Use them only for the legend, which shows and names the kinds of objects.
 
-objects: every piece of furniture, plant, animal, vehicle or other thing. Go through the squares one by one. List each thing separately, even when the same kind stands side by side. Art often sticks out above its square, so go by where its base stands. Only a thing that is clearly drawn larger covers several squares. List carpets and rugs. Do not list floors, room labels, numbers, shadows, doors or windows. Leave out anything whose base is outside the numbered squares.
-name: compare each drawing with the legend pictures and use the legend's name if it is there.
+objects: every piece of furniture, plant, animal, vehicle or other thing. Go through the squares one by one. List each thing separately, with only its own squares, even when the same kind stands side by side or appears often. Art often sticks out above its square, so go by where its base stands. Only a thing that is clearly drawn larger covers several squares. List carpets and rugs. A carpet that bends is one thing, with all its squares.
+Marked squares: some boards have squares with a thin colored frame and a small symbol in a corner. List every framed square as a thing of its own. Its square is the framed one, not the one the symbol sticks out to. The types: hunttask for an orange frame with a spear or bow, fishtask for a blue one with a fish, tooltask for a yellow one with an axe, gathertask for a purple one with a basket or berries, wolftask for a white one with a wolf, anubissymbol for a dark one with a jackal, rasymbol for a yellow one with a falcon. A small falcon or jackal figure without a frame is a statue.
+Squares of lava that nobody can stand on are lavapool. Do not list ships that people stand in, because they are rooms. Do not list other floors, room labels, numbers, shadows, doors or windows. Leave out anything whose base is outside the numbered squares.
+name: compare each drawing with the legend pictures and use the legend's name if it is there. A chair is a chair, also with arms, unless the page says armchair. A rock is a stone lying around, and a stoneblock is cut square.
 type: the closest id that is truly the same kind of thing, or "other". The ids: ${typeIds.join(', ')}.
 confidence: "low" when part is hidden or it could be something else, "medium" when you had to judge.`;
 
 const TEXT_PROMPT = `
 These pictures are the pages of one puzzle.
-people: every person card in reading order, with the printed name and the complete clue, copied word for word with its punctuation. Join lines broken by the layout with a space. Write [?] in place of any word you can't read; never guess it. isVictim is true for the card that is marked as the victim. A clue text that calls the person the victim stays in the clue.
+If the pages only explain rules or tell a story, and there is no case to solve on them, leave people empty and give only the legend and the rules.
+people: every person card in reading order, with the printed name and the complete clue, copied word for word with its punctuation. Join lines broken by the layout with a space. Write [?] in place of any word you can't read; never guess it. Leave out people in worked examples of the rules. isVictim is true for the card that is marked as the victim. A clue text that calls the person the victim stays in the clue.
 portraitPage and portraitBox: where the person's drawn portrait is, tight around the picture itself and without the name or the clue. Measured on the whole picture, from 0 to 1000 each way. Leave both out when no portrait is printed.
-generalClues: extra clues or notes for this case that are not on a person's card. specialRules: rules made for this case only, such as who may be where. Put each text in one of the two, not both. Leave out the standard explanations printed with every puzzle: how to play, one person per row and column, what "beside" means, that the killer was alone with the victim, and advertising.
+generalClues: extra clues or notes for this case that are not on a person's card. specialRules: rules made for this case only, such as who may be where. Put each text in one of the two, not both. Include counts such as "There are 2 outlaws" or "One person is a Fisher", and the words on badges and signs, as one text for each. Include what symbols and marked squares on the board mean, and lists of names to find out, such as "Find out which is: …". A handwritten or spoken note counts only if it says something about this case that helps to solve it; leave out jokes and tips. Leave out the standard explanations printed with every puzzle: how to play, one person per row and column, what "beside" means, that the killer was alone with the victim, and advertising.
 legend: every item under "can be occupied" or "cannot be occupied", with the closest type id, or "other". The ids: ${typeIds.join(', ')}.
-title, caseNumber, difficulty: as printed, or empty.
+group: on some pages the cards come in kinds that differ in shape, color or symbol, and clues speak of them, such as nobles, villagers or knights. Give the word the clues use, the same for every card of that kind. Leave it empty when all cards look alike; the victim's card is always different and that says nothing.
+title, caseNumber, difficulty: as printed, or empty. In "12. The Mill" the case number is 12 and the title The Mill. A joke or motto under the title belongs nowhere.
 confidence: "low" when words were hard to read.`;
 
 /** Characters that all pages together may take. The board and the words fit in the rest of 12 MB. */
@@ -257,6 +269,8 @@ export interface RoomsReading {
   missing: string[];
   rooms: {
     name: string;
+    /** What a mark on its label means, such as "Royal". */
+    type?: string;
     floor?: string;
     /** Squares that the printed name lies on. */
     label?: string[];
@@ -320,6 +334,7 @@ export function readRooms(text: string, rows: number, columns: number): RoomsRea
     const label = readSquares(room.labelSquares ?? [], whole, drop);
     return {
       name: room.name.trim().slice(0, 80),
+      ...(room.type?.trim() && { type: room.type.trim().slice(0, 80) }),
       ...(room.floor !== 'plain' && { floor: room.floor }),
       ...(label.length > 0 && { label }),
       sure: room.confidence,
@@ -446,7 +461,8 @@ export function readText(text: string): TextReading | undefined {
   const texts = (list: unknown) =>
     readable(list, z.string(), drop)
       .map((item) => words(item, 2000))
-      .filter(Boolean);
+      // The line that the player fills in at the end is printed on every page.
+      .filter((text) => text !== '' && !/^the murderer (is|was)\W*$/i.test(text));
   const reading: TextReading = {
     title: words(answer.title, 200),
     caseNumber: words(answer.caseNumber, 40),

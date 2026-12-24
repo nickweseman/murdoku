@@ -1,0 +1,130 @@
+# Book pages to ready-made boards
+
+How photos of book pages become boards that can be played right away. Written for a new session that is told something like
+**“Do the next 80 pages that I copied to `test-pages/book-photos`.”** Everything needed is here; read `AGENTS.md` too.
+
+The boards are ordinary boards. They go through the app’s own **Import**, are saved on the device and sync into the D1 database, so
+there is no second format and no separate catalog. A board’s id comes from its book and case number, so importing a page again finds the
+board that is already there and never makes a double.
+
+## Where things are
+
+Everything about real pages is in `test-pages/`, which git ignores. **No photo, clue, title or board of the book may get into the repo**,
+not in tests, documents or commit messages either.
+
+| Path | What |
+| --- | --- |
+| `test-pages/book-photos/` | The photos as they came, `IMG_8110.HEIC` and so on. Never changed |
+| `test-pages/book/book.json` | The name of the book, as it should be shown |
+| `test-pages/book/pages/`, `small/` | The photos as JPEG, 2400 and 1500 pixels on the longest side |
+| `test-pages/book/data/8110.json` | One page written out. **This is the source**; boards are made from it |
+| `test-pages/book/boards.json` | All boards in one file, to import. Made again at any time |
+| `test-pages/book/out/` | Pictures for checking. Can be deleted |
+| `scripts/book/` | The tools, and `src/model/transcript.ts` the data format and the conversion |
+
+`data/` exists only on this computer and in its OneDrive. It is the result of the work, so never delete it.
+
+## Setting up (once per computer)
+
+- Python with Pillow and pillow-heif, for iPhone photos. On the first computer this is done, in `test-pages/book/venv`. Elsewhere:
+  `python -m venv test-pages/book/venv`, then `test-pages/book/venv/Scripts/python -m pip install pillow pillow-heif`.
+- The canvas library for the tools: `npm install --prefix test-pages/tools @napi-rs/canvas`.
+
+## The steps
+
+1. **Convert the new photos:** `test-pages/book/venv/Scripts/python scripts/book/photos.py`. It only makes what is missing, and ends with
+   the pages that have no data file yet. Those are the work.
+2. **Look at all new pages** in `small/` for what kind they are: a case, a rules page, or something else. Note where a new chapter or a new
+   book starts. **Another book needs its own name:** see “More than one book”. Read the rules pages first, because they explain the
+   symbols and the legend of a whole chapter.
+3. **Start each data file** with the corners, rows and columns of every grid:
+   `{ "photo": "8110", "kind": "case", "grids": [{ "corners": [[x,y],…4], "rows": 9, "columns": 9 }] }`. Corners are pixels of the
+   picture in `small/`, the middle of the thick outer line, clockwise from the top left. If a corner is cut away, give the corner that
+   the full rectangle would have.
+4. **Measure:** `node scripts/book/measure.mjs 8110` writes `out/8110-0.jpg`, straightened and with “row,column” in every square, and prints the
+   areas and gray squares it found. If the drawn lines don’t fit, correct the corners, rows or columns first.
+5. **Write out the page** in the format below. The printed areas are a draft; the picture decides. Enlarge a part of `pages/` whenever a word
+   or an object isn’t certain. Never guess.
+6. **Check:** `node scripts/book/check.mjs 8110`. `FIX` lines must go. `look again` lines are differences from the photo: look again, then correct the
+   file or keep it and say why in `notes`.
+7. **Make the boards:** `node scripts/book/boards.mjs`. It writes `boards.json` only when every page is without slips, and tests that the app’s import takes all.
+8. **Compare by eye:** `node scripts/book/compare.mjs 8110 8111 …` puts each finished board beside its photo, six to a sheet. Go through **every** board. This
+   step found mistakes that no check had: a floor that should block people, and marks hidden under a carpet.
+9. **Hand over:** tell the owner to open Boards, Import, and choose `test-pages/book/boards.json`. New boards are added, and the ones that are there and
+   unchanged are left alone. For boards that differ the app asks once for all of them: “Use the file’s” takes the corrected pages, and marks
+   made on the old ones move to earlier attempts. “Keep both” would make copies.
+10. Update the table under “Done so far”.
+
+**Working in parallel:** about 9 to 13 pages for one helper is a good size. Give each its own page numbers and its own folder in `out/`, this document, and one finished
+data file as an example. Helpers write only their data files, send nothing anywhere and never solve a case. One session does steps 7 to 10 for all.
+
+**Commands on many pages** take one to two seconds a page. Run them in three or four parts at once with the page numbers divided.
+
+## The data format
+
+`transcriptSchema` in `src/model/transcript.ts` is the exact definition. Unknown fields are refused. Squares are `"row,column"`, counted from 1.
+
+```json
+{
+  "photo": "0001", "kind": "case", "pages": [10, 11], "caseNumber": "7", "title": "The Invented Camp", "flavor": "The joke under the title",
+  "grids": [{
+    "name": "", "corners": [[100, 100], [600, 100], [600, 600], [100, 600]], "rows": 5, "columns": 5,
+    "map": ["RCCC.", "RCCCC", "CCCCC", "CCRTT", "CCRTT"],
+    "rooms": {
+      "R": { "name": "River", "floor": "water" },
+      "C": { "name": "Camp", "floor": "grass" },
+      "T": { "name": "Tent", "type": "Royal", "floor": "plain" }
+    },
+    "otherFloors": [{ "floor": "sand", "squares": ["3,1"] }],
+    "openings": [{ "kind": "door", "square": "4,4", "side": "top" }],
+    "objects": [{ "type": "barrel", "name": "Barrel", "squares": ["2,2"], "canBeOccupied": false }],
+    "squareMarks": [{ "mark": "fisher", "squares": ["3,4", "3,5"] }]
+  }],
+  "people": [
+    { "name": "Ada", "clue": "Word for word.", "isVictim": false, "group": "Knight" },
+    { "name": "Vera", "clue": "The victim.", "isVictim": true, "group": "" }
+  ],
+  "generalClues": ["There are 2 outlaws."], "specialRules": [], "legend": [], "notes": ["For whoever checks this page"]
+}
+```
+
+- **kind:** `case`, `rules` or `other` (a story, a comic). The last two need no grids or people and make no board, but keep every photo accounted for.
+- **map:** one letter for each room, `.` for cut away. A room printed in several pieces with one label has one letter. Two rooms with the same name have two
+  letters. Keep the letters when correcting a page, because the player’s notes are tied to them.
+- **rooms:** the name as printed, but not in capitals. `type` is the kind of area, when clues speak of kinds: `Royal` or `Noble` (crown), `Ship`, `Island`, `Hut`. Ships
+  that people stand in are rooms with the floor `planks`, never objects. A “???” label is the name `???`.
+- **floor:** an id from `src/model/floors.ts`, or `plain`. Take the closest one.
+- **objects:** `type` is an id from `src/model/objectTypes.ts`, and `name` is the book’s word. `canBeOccupied` is always given: from the legend, or from the small copy, where
+  gray is blocked. Things that lie on others (carpets) may share squares with them. A cat on the point where four squares meet covers those four.
+- **squareMarks:** `hunter`, `fisher`, `toolmaker`, `gatherer`, `wolftamer`, `anubis`, `ra`. They belong to the framed square, not to the one the symbol sticks out to.
+- **openings:** doors and windows on a line. The line has to be a wall or the outside.
+- **people:** in the printed order, clues word for word. `group` is the word clues use for that kind of card, or empty. `look` only when a clue depends on how somebody
+  looks, with parts from `src/model/portraits.ts`: `"look": { "beard": "full" }`.
+- **generalClues:** clues that aren’t on a card, counts and badges, each as its own text. A handwritten note only if it states a fact that helps.
+- **specialRules:** rules for this case, what its symbols mean, and lists of names to find out.
+- **[?]** stands for words that can’t be read. Such a board arrives as a draft with that place marked, and can be played after a look.
+- **Never write down a solution**, not in `notes` either, even where a rules page shows one.
+
+## When something doesn’t fit
+
+- **An object that isn’t in the catalog:** use a close one only if a clue can’t tell the difference. Otherwise add it: a line in `objectTypes.ts`, an original drawing in
+  `src/components/art/`, and the words clues use for it in `ALSO` in `clueWords.ts`. Never rename or remove an id. The new object has to be deployed before the boards are imported,
+  or an older app shows them without its picture.
+- **A new kind of marked square:** a flat object, and a line in `MARKS` in `transcript.ts`.
+- **A new kind of rule:** write it as text in `specialRules`. If it needs something to mark that the app can’t, tell the owner. New features are planned in `SPEC.md` first.
+- **An object that bends** needs art per square (`stretch: shape`). The check says so.
+
+## More than one book
+
+`book.json` names the book of every page that doesn't say otherwise. Pages of another book get `"book": "Murdoku Volume 3"` in their data
+file, spelled the same on each. So one `boards.json` holds all books. Look at the cover, the page headings or the case numbers to tell which
+book the photos are from, and ask the owner if that isn't clear.
+
+Never change the name of a book after its boards were imported: the ids would change, and every board would come twice. For the same reason
+two photos may not have the same number. If a new `IMG_8110` is another photo, rename it first, such as `IMG_V3-8110`.
+
+## Done so far
+
+| Photos | Book | Cases | State |
+| --- | --- | --- | --- |
+| 8110–8194 | Volume 2 | 1–80, complete | 80 boards made and each compared with its photo, 2026-12-24. Two are drafts, because a finger hides words of a rule |

@@ -1,5 +1,5 @@
 import { customObject, type CustomObject } from './customObjects.ts';
-import { parseSquare } from './geometry.ts';
+import { parseSquare, squareKey } from './geometry.ts';
 import { DIFFICULTIES } from './library.ts';
 import { objectType } from './objects.ts';
 import { createPerson, setVictim } from './people.ts';
@@ -12,11 +12,14 @@ import {
   claimRegion,
   cutSquares,
   edgeSquares,
+  joinArea,
+  neighbors,
   openRegions,
   roomAt,
   type RoomContext,
 } from './rooms.ts';
 import { measureRooms } from './walls.ts';
+import type { Worksheet } from './worksheet.ts';
 
 /**
  * Turns what was measured and read into a board. Everything that our own checks doubt becomes a
@@ -32,6 +35,8 @@ export interface Measured {
   lines: ReadonlyMap<string, number>;
   /** How much is drawn on each square, from 0 to 1. */
   busy: Readonly<Record<string, number>>;
+  /** What the small copy under the board shows, on pages that have one. */
+  worksheet?: Worksheet | undefined;
 }
 
 /** A line that disagrees with its surroundings by more than this is worth a look. */
@@ -72,16 +77,21 @@ export function drawRooms(
   };
   const items: ReviewItem[] = [];
 
-  const apart = cutAway(reading?.missing ?? [], rows, columns);
+  // A copy without furniture or labels says more than the board itself.
+  const lines = measured.worksheet?.lines ?? measured.lines;
+  const missing = measured.worksheet
+    ? withoutLabels(measured.worksheet, reading, rows, columns)
+    : (reading?.missing ?? []);
+  const apart = cutAway([...missing], rows, columns);
   if (apart.length > 0) {
     next = cutSquares(next, apart, true, context);
     items.push(
       item(grid.id, 'cut', 'These squares were left out of the board.', { squares: apart }),
     );
   }
-  const { areaOf } = measureRooms(measured.lines, rows, columns, new Set(apart));
+  const { areaOf } = measureRooms(lines, rows, columns, new Set(apart));
   const between = (edge: string) => edgeSquares(edge).map((square) => areaOf[square]);
-  const walls = [...measured.lines.keys()].filter((edge) => {
+  const walls = [...lines.keys()].filter((edge) => {
     const [a, b] = between(edge);
     return a !== undefined && b !== undefined && a !== b;
   });
@@ -91,7 +101,7 @@ export function drawRooms(
 
   // Pieces of one doubtful wall are looked at together.
   const doubts = new Map<string, string[]>();
-  for (const [edge, share] of measured.lines) {
+  for (const [edge, share] of lines) {
     const [a, b] = between(edge);
     if (a === undefined || b === undefined) continue;
     const isWall = a !== b;
@@ -107,6 +117,24 @@ export function drawRooms(
   }
   const named = reading ? nameRooms(next, reading) : { grid: next, items: [] };
   return { grid: named.grid, items: [...items, ...named.items] };
+}
+
+/** Squares outside the outline of the copy. A room with a name printed on it is never cut away. */
+function withoutLabels(
+  { lines, missing }: Worksheet,
+  reading: RoomsReading | undefined,
+  rows: number,
+  columns: number,
+): string[] {
+  const { areaOf } = measureRooms(lines, rows, columns);
+  const named = new Set<number | undefined>();
+  for (const { name, label = [] } of reading?.rooms ?? []) {
+    // A label can stick out over the edge, so most of it has to be on the area.
+    const areas = label.map((square) => areaOf[square]);
+    const most = areas.find((area) => areas.filter((a) => a === area).length > areas.length / 2);
+    if (name && most !== undefined) named.add(most);
+  }
+  return [...missing].filter((square) => !named.has(areaOf[square]));
 }
 
 /** Only what is open to the outside can be cut away. A hole in the middle is more likely a slip. */
@@ -172,6 +200,26 @@ export function nameRooms(grid: Grid, reading: RoomsReading): { grid: Grid; item
     taken.add(claim.index);
     chosen.set(claim.room.id, claim);
   }
+  // A room can lie on both sides of another one, such as a road, and has one label then.
+  const partOf = new Map<string, number>();
+  for (const room of grid.rooms) {
+    if (room.name || chosen.has(room.id)) continue;
+    const indexes = room.squares.map((square) => reading.roomOf[square]);
+    const index = [...taken].find(
+      (i) => indexes.filter((found) => found === i).length > room.squares.length * 0.7,
+    );
+    const whole = [...chosen.values()].find((claim) => claim.index === index);
+    // A piece that Gemini took for a part of a room it got wrong anyway says nothing.
+    const found = indexes.filter((i) => i === index).length / (printed[index ?? -1]?.length ?? 1);
+    // There would be no wall between two pieces that lie side by side.
+    const own = new Set(whole?.room.squares);
+    const touches = room.squares.some((square) =>
+      neighbors(square, own).some((next) => next.square),
+    );
+    if (index !== undefined && whole && !touches && whole.fit + found > 0.6) {
+      partOf.set(room.id, index);
+    }
+  }
   const unused = reading.rooms.flatMap(({ name }, index) =>
     name && !taken.has(index) ? [readableName(name)] : [],
   );
@@ -179,9 +227,9 @@ export function nameRooms(grid: Grid, reading: RoomsReading): { grid: Grid; item
   const floors = { ...grid.floors };
   const rooms = grid.rooms.map((room) => {
     const choice = chosen.get(room.id);
-    const found = choice && reading.rooms[choice.index];
+    const found = reading.rooms[choice?.index ?? partOf.get(room.id) ?? -1];
     if (found?.floor) for (const square of room.squares) floors[square] ??= found.floor;
-    if (room.name) return room;
+    if (room.name || partOf.has(room.id)) return room;
     if (!found?.name) {
       const others = unused.length > 0 ? ` Names without a room: ${unused.join(', ')}.` : '';
       const why = `No name was found for this room.${others}`.slice(0, 300);
@@ -197,7 +245,11 @@ export function nameRooms(grid: Grid, reading: RoomsReading): { grid: Grid; item
       const why = 'Check the name and the shape of this room.';
       items.push(item(grid.id, 'room', why, { targetId: room.id }));
     }
-    return { ...room, name: readableName(found.name) };
+    return {
+      ...room,
+      name: readableName(found.name),
+      ...(found.type && !room.type && { type: found.type }),
+    };
   });
   const onBoard = new Set(boardSquares(grid));
   for (const [square, floor] of Object.entries(reading.floors)) {
@@ -206,6 +258,13 @@ export function nameRooms(grid: Grid, reading: RoomsReading): { grid: Grid; item
     else floors[square] = floor;
   }
   let next: Grid = { ...grid, rooms, floors };
+  for (const [id, index] of partOf) {
+    const [whole] = [...chosen.values()].filter((claim) => claim.index === index);
+    const { squares } = grid.rooms.find((room) => room.id === id)!;
+    next = joinArea(next, whole!.room.id, squares[0]!);
+    const why = 'This was read as one room in separate pieces. Check that they belong together.';
+    items.push(item(grid.id, 'room', why, { targetId: whole!.room.id }));
+  }
   for (const { edge, kind } of reading.openings) {
     const before = next;
     if (next.edges[edge] !== 'door' && next.edges[edge] !== 'window') {
@@ -258,6 +317,36 @@ const isBox = (squares: string[]) => {
   return { width, height, full: width * height === squares.length };
 };
 
+/**
+ * Models give all fish squares as one thing with five squares. What doesn't touch is several things,
+ * and something that always covers one square is one thing for each.
+ */
+function apart(thing: FoundObject): FoundObject[] {
+  const { width, height, stretch } = objectType(thing.type);
+  if (thing.type !== 'other' && width * height === 1 && !stretch) {
+    return thing.squares.map((square) => ({ ...thing, squares: [square] }));
+  }
+  const left = new Set(thing.squares);
+  const pieces: FoundObject[] = [];
+  for (const start of thing.squares) {
+    if (!left.delete(start)) continue;
+    const squares = [start];
+    for (const square of squares) {
+      const { row, column } = parseSquare(square);
+      for (const next of [
+        squareKey(row - 1, column),
+        squareKey(row + 1, column),
+        squareKey(row, column - 1),
+        squareKey(row, column + 1),
+      ]) {
+        if (left.delete(next)) squares.push(next);
+      }
+    }
+    pieces.push({ ...thing, squares });
+  }
+  return pieces;
+}
+
 /** Adds what was read on one part of a grid. Something of the same type on the same squares stays. */
 export function addFound(
   grid: Grid,
@@ -267,22 +356,30 @@ export function addFound(
   busy: Measured['busy'],
   /** The player's own objects, and new ones from earlier parts. */
   own: CustomObject[],
+  /** Gray squares on the small copy, when the page has one, and squares under a finger. */
+  copy?: Pick<Worksheet, 'blocked' | 'hidden'>,
 ): { grid: Grid; items: ReviewItem[]; created: NewObject[] } {
+  const blocked = copy?.blocked;
   const items: ReviewItem[] = [];
   const created: NewObject[] = [];
   const objects: BoardObject[] = [...grid.objects];
   const onBoard = new Set(boardSquares(grid));
 
-  for (const thing of found) {
+  for (const thing of found.flatMap(apart)) {
     const squares = thing.squares.filter((square) => onBoard.has(square));
     if (squares.length === 0) continue;
     const entry = inLegend(legend, thing.name, thing.type);
     const doubts: string[] = [];
     let type = thing.type === 'other' ? (entry?.type ?? 'other') : thing.type;
     const shape = isBox(squares);
+    const seen = copy && !squares.some((square) => copy.hidden.has(square));
+    const gray = seen ? squares.filter((square) => blocked!.has(square)).length : undefined;
+    // Water and lava that people can stand in are floors, and models list them as things anyway.
+    if (gray === 0 && (type === 'deepwater' || type === 'lavapool')) continue;
+    const shown = gray === 0 ? true : gray === squares.length ? false : undefined;
     if (type === 'other') {
       const name = thing.name || 'Object';
-      const canBeOccupied = entry?.canBeOccupied ?? false;
+      const canBeOccupied = entry?.canBeOccupied ?? shown ?? false;
       const known = [...own, ...created.map((c) => c.object)].find(
         (object) => !object.hidden && plain(object.name) === plain(name),
       );
@@ -307,7 +404,10 @@ export function addFound(
     // Beds and boats are drawn one way round and have to be turned to lie the other way.
     const lies = Math.sign(shape.width - shape.height);
     const turned = lies !== 0 && lies === -Math.sign(normal.width - normal.height);
-    const occupied = entry?.canBeOccupied ?? normal.canBeOccupied;
+    // The copy says it for each square, and it is measured. A gray square under a carpet is gray
+    // because of what stands on the carpet.
+    const sure = shown === false && catalog.flat ? undefined : shown;
+    const occupied = sure ?? entry?.canBeOccupied ?? normal.canBeOccupied;
     const object: BoardObject = {
       id: newId(),
       type,
@@ -315,7 +415,8 @@ export function addFound(
       rotation: turned ? 90 : 0,
       flipped: false,
       layer: catalog.flat ? 0 : 1,
-      ...(occupied !== normal.canBeOccupied && { canBeOccupied: occupied }),
+      // Kept even when it is the usual, so a legend that is read later doesn't change it.
+      ...((sure !== undefined || occupied !== normal.canBeOccupied) && { canBeOccupied: occupied }),
     };
 
     if (Math.min(...squares.map((square) => busy[square] ?? 1)) < QUIET) {
@@ -327,7 +428,14 @@ export function addFound(
       doubts.push('It crosses a wall.');
     }
     if (legend.length > 0 && !entry) doubts.push('The legend on the page doesn’t show it.');
-    if (thing.type === 'other' && !entry) doubts.push('Check whether it can be occupied.');
+    // Things that can be occupied may stand on a gray square because of something else there.
+    if (gray !== undefined && !occupied && gray < squares.length) {
+      doubts.push('The small board on the page shows that people can stand here.');
+    } else if (gray && occupied && !catalog.flat) {
+      doubts.push('The small board on the page shows that nobody can stand here.');
+    }
+    if (thing.type === 'other' && !entry && shown === undefined)
+      doubts.push('Check whether it can be occupied.');
     const under = objects.find(
       (o) => o.layer > 0 === object.layer > 0 && o.squares.some((s) => squares.includes(s)),
     );
@@ -339,10 +447,20 @@ export function addFound(
     }
   }
 
+  const canStandOn = ({ type, canBeOccupied }: BoardObject) =>
+    canBeOccupied ??
+    ([...own, ...created.map((c) => c.object)].find((o) => o.id === type) ?? objectType(type))
+      .canBeOccupied;
   const covered = new Set(objects.flatMap((object) => object.squares));
   for (const square of onBoard) {
     const { row, column } = parseSquare(square);
     if (row < rows[0] || row >= rows[1] || column < columns[0] || column >= columns[1]) continue;
+    if (blocked?.has(square)) {
+      const isBlocked = objects.some((o) => o.squares.includes(square) && !canStandOn(o));
+      const why = 'The small board on the page shows that nobody can stand here. What is missing?';
+      if (!isBlocked) items.push(item(grid.id, 'square', why, { squares: [square] }));
+      continue;
+    }
     if (covered.has(square) || (busy[square] ?? 0) <= BUSY) continue;
     // Grass or water can be busy all over. Then a busy square says nothing.
     const room = (roomAt(grid, square)?.squares ?? []).filter((s) => !covered.has(s));

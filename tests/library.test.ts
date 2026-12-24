@@ -177,6 +177,7 @@ describe('library', () => {
   it('searches, filters and sorts', () => {
     expect(titles({})).toEqual(['Case 9', 'Case 10']);
     expect(titles({ search: 'volume case' })).toEqual(['Case 9']);
+    expect(titles({ search: '1' })).not.toContain('Case 10');
     expect(titles({ shelf: 'ready' })).toEqual(['Case 9']);
     expect(titles({ shelf: 'archived' })).toEqual(['Old one']);
     expect(titles({ difficulty: 'Expert' })).toEqual(['Case 10']);

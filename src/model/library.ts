@@ -12,7 +12,7 @@ export const DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Expert'];
 export const puzzleTitle = (puzzle: Pick<Puzzle, 'title'>) => puzzle.title || 'Untitled board';
 
 export type Shelf = 'all' | 'draft' | 'ready' | 'in-progress' | 'finished' | 'archived';
-export type SortBy = 'changed' | 'played' | 'status' | 'added' | 'title' | 'difficulty';
+export type SortBy = 'changed' | 'played' | 'status' | 'added' | 'case' | 'title' | 'difficulty';
 
 export interface LibraryQuery {
   search: string;
@@ -58,6 +58,12 @@ export function findPuzzles(
     status: (a, b) =>
       statusRank(a, progress.get(a.id)) - statusRank(b, progress.get(b.id)) || byTitle(a, b),
     added: (a, b) => b.createdAt.localeCompare(a.createdAt),
+    // Boards without a book come last.
+    case: (a, b) =>
+      Number(!a.source.book) - Number(!b.source.book) ||
+      compareText(a.source.book ?? '', b.source.book ?? '') ||
+      compareText(a.source.caseNumber ?? '', b.source.caseNumber ?? '') ||
+      byTitle(a, b),
     title: byTitle,
     difficulty: (a, b) =>
       difficultyRank(a) - difficultyRank(b) ||
@@ -75,10 +81,17 @@ export function findPuzzles(
       }
       if (query.difficulty && puzzle.difficulty !== query.difficulty) return false;
       const { book, caseNumber, page } = puzzle.source;
-      const text = [puzzleTitle(puzzle), book, caseNumber, page, puzzle.difficulty]
+      const text = [
+        puzzleTitle(puzzle),
+        book,
+        caseNumber && `case ${caseNumber}`,
+        puzzle.difficulty,
+      ]
         .join(' ')
         .toLowerCase();
-      return words.every((word) => text.includes(word));
+      // A number is a whole one, so that "case 7" doesn't also find 17 and 70 to 79.
+      const numbers = new Set([...text.split(/[^\p{L}\p{N}]+/u), ...(page ?? '').split(/\D+/)]);
+      return words.every((word) => (/^\d+$/.test(word) ? numbers.has(word) : text.includes(word)));
     })
     .sort(order[query.sortBy]);
 }

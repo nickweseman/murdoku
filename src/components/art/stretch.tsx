@@ -297,6 +297,23 @@ export const SHAPES: Record<string, ShapeStyle> = {
     detail: () =>
       l('M.2 .36Q.35 .26 .5 .36T.8 .36M.2 .66Q.35 .56 .5 .66T.8 .66', '#b8914a', 0.022, 0.7),
   },
+  // A carpet that bends. One that fills a box has its own drawing above.
+  rug: {
+    fill: '#b9574d',
+    top: '#cf7466',
+    inset: 0.12,
+    detail: () => p('M.5 .34L.66 .5L.5 .66L.34 .5Z', '#f3d9a4', true),
+  },
+  lavapool: {
+    fill: '#c9452f',
+    top: '#ee7f45',
+    inset: 0.03,
+    detail: () =>
+      all(
+        l('M.18 .34Q.32 .22 .46 .34T.76 .32M.3 .72Q.46 .6 .6 .72T.84 .68', '#fbd35a', 0.045),
+        c(0.68, 0.5, 0.05, '#fbd35a', true),
+      ),
+  },
   mud: {
     fill: '#7a5238',
     top: '#94674a',
@@ -327,6 +344,16 @@ export const SHAPES: Record<string, ShapeStyle> = {
     detail: () => p('M.36 .36H.5V.64H.36ZM.62 .36H.67V.64H.62Z', '#d2553f', true),
   },
 };
+
+/** Whether it is drawn square by square. A type with both kinds of art bends only when it has to. */
+export function isBent(type: string, squares: string[]): boolean {
+  if (!SHAPES[type] || !BOXES[type]) return type in SHAPES;
+  const at = squares.map(parseSquare);
+  const [rows, columns] = [at.map((s) => s.row), at.map((s) => s.column)];
+  const height = Math.max(...rows) - Math.min(...rows) + 1;
+  const width = Math.max(...columns) - Math.min(...columns) + 1;
+  return width * height !== squares.length;
+}
 
 /** Covers the squares, set in from the outside and joined on the inside. */
 function joinedPath(squares: string[], inset: number): string {

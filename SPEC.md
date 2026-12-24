@@ -601,6 +601,28 @@ Lines match by their number on the board as it is now: row 3 continues in row 3.
 - Each player’s marks on one board stay apart, and each can start on one device and continue on the other.
 - The marks made before this change are all there, under the first player.
 
+## Change 5: the photographed book pages
+
+Asked for by the owner on Dec 24, 2026: check photo import against 85 photographed spreads, correct what fails, and turn those pages into boards that are ready to use.
+
+**Reading photos**
+
+- Pages that curve are straightened along the curve, also in the line-up view.
+- The book prints a small plain copy under each board. It is found and read by measuring, and decides walls, cut-away squares and who can stand where. The big board and Gemini fill in the rest. Squares under a finger count as unknown.
+- Rooms in separate pieces, kinds of rooms (Royal, Ship) and kinds of people (Knight) are read. A clue’s “every knight” or “a ship” points to them.
+- Tasks and glyphs on squares are flat objects that people can stand on.
+
+**Ready-made boards**
+
+- Pages are written out as data on the computer, checked, and turned into one import file. `docs/BOOK-PAGES.md` has the steps. The app itself has no new screen and no new saved field.
+- A board’s id comes from its book and case number, so the same page never makes two boards.
+- The library shows the case number first and can sort by book and case. A number in the search finds only that whole number.
+- Photos, page data and boards stay out of the repo, because it is public.
+
+**Not built, for the owner to decide**
+
+- A list of names to choose from for “???” rooms, a mark for outlaw or not, and a piece to place on the board (the Ghost Frigate). Notes and rules hold these for now.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.

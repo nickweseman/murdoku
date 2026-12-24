@@ -8,7 +8,7 @@ import { all, l, r } from './art/draw.tsx';
 import { INDOOR } from './art/home.tsx';
 import { MORE } from './art/more.tsx';
 import { OUTDOORS } from './art/outdoors.tsx';
-import { BOXES, ShapeArt, SHAPES } from './art/stretch.tsx';
+import { BOXES, isBent, ShapeArt, SHAPES } from './art/stretch.tsx';
 import { TRAVEL } from './art/travel.tsx';
 
 /** Original art. One unit is one square; each picture fills its type's size and may spill past it. */
@@ -55,7 +55,20 @@ function TypeArt({ type, width, height }: { type: string; width: number; height:
   const custom = customObject(type);
   if (custom) return <CustomArt object={custom} width={width} height={height} />;
   if (BOXES[type]) return BOXES[type](width, height);
-  return FIXED[type] ?? UNKNOWN;
+  const usual = objectType(type);
+  const art = FIXED[type] ?? UNKNOWN;
+  if (!FIXED[type] || (usual.width === width && usual.height === height)) return art;
+  // The books draw a cat small, on the point where four squares meet.
+  if (type === 'cat') {
+    return (
+      <g transform={`translate(${(width - usual.width) / 2} ${(height - usual.height) / 2})`}>
+        {art}
+      </g>
+    );
+  }
+  // Printed larger or smaller than usual, so the drawing grows with it.
+  const [across, down] = [width / usual.width, height / usual.height];
+  return <g transform={`scale(${across} ${down})`}>{art}</g>;
 }
 
 /** An object where it stands on the board. */
@@ -72,7 +85,8 @@ export function PlacedArt({ object }: { object: BoardObject }) {
 }
 
 function NormalArt({ object }: { object: BoardObject }) {
-  if (SHAPES[object.type]) return <ShapeArt type={object.type} squares={object.squares} />;
+  if (isBent(object.type, object.squares))
+    return <ShapeArt type={object.type} squares={object.squares} />;
   const { top, left, width, height } = objectBounds(object);
   const turned = object.rotation === 90 || object.rotation === 270;
   const [w, h] = turned ? [height, width] : [width, height];
@@ -98,7 +112,7 @@ export function TypePicture({ type, className }: { type: string; className?: str
       overflow="visible"
       aria-hidden="true"
     >
-      {SHAPES[type] ? (
+      {isBent(type, squares) ? (
         <ShapeArt type={type} squares={squares} />
       ) : (
         <TypeArt type={type} width={width} height={height} />

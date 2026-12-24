@@ -108,7 +108,7 @@ export const OBJECT_TYPES: ObjectType[] = [
     'Home, Office, Shop',
     'parcel storage garage attic warehouse stockroom toy loading mail',
   ),
-  type('rug', 'Rug', '2x2+', 'Home', 'carpet living bedroom hall', { ...box, flat: true }),
+  type('rug', 'Rug', '2x2+', 'Home', 'carpet living bedroom hall', { ...shape, flat: true }),
   type('stove', 'Stove', '1x1', 'Home', 'cooker oven kitchen galley'),
   type('lamp', 'Lamp', '1x1', 'Home, Office', 'light bedroom living study reading'),
   type(
@@ -438,6 +438,31 @@ export const OBJECT_TYPES: ObjectType[] = [
   type('paintspill', 'Paint spill', '1x1+', 'Stage, Home', 'art studio painting', { flat: true }),
   type('pyrofire', 'Stage fire', '1x1', 'Stage', 'pyro flame'),
   type('timemachine', 'Time machine', '1x1', 'Stage, World', 'lab laboratory science'),
+  type('hunttask', 'Hunter square', '1x1+', 'Stone Age', 'task marked bow spear', { flat: true }),
+  type('fishtask', 'Fisher square', '1x1+', 'Stone Age', 'task marked fish', { flat: true }),
+  type('tooltask', 'Toolmaker square', '1x1+', 'Stone Age', 'task marked axe', { flat: true }),
+  type('gathertask', 'Gatherer square', '1x1+', 'Stone Age', 'task marked berries basket', {
+    flat: true,
+  }),
+  type('wolftask', 'Wolf Tamer square', '1x1+', 'Stone Age', 'task marked wolf', { flat: true }),
+  type('waterwheel', 'Waterwheel', '2x1', 'Medieval, Farm', 'mill river water wheel'),
+  type('loom', 'Loom', '1x1', 'Medieval, Home', 'weaver weaving tapestry workshop cloth'),
+  type('well', 'Well', '1x1', 'Medieval, Farm, Garden', 'water village square courtyard'),
+  type(
+    'traintrack',
+    'Tracks',
+    '1x1+',
+    'Wild West, Street',
+    'train railway railroad rails station',
+    {
+      flat: true,
+    },
+  ),
+  type('blood', 'Blood', '1x1+', 'Pirate, Home', 'pool stain crime scene', { flat: true }),
+  type('lavapool', 'Lava', '1x1', 'Stone Age, Pirate, World', 'volcano blocked', {
+    ...shape,
+    flat: true,
+  }),
   type('something', 'Something', '1x1', 'Stage, World', 'unknown mystery covered'),
 ];
 

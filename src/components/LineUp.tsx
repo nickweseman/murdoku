@@ -4,8 +4,10 @@ import type { Grid, GridPhoto } from '../model/puzzle.ts';
 import {
   areUsable,
   DEFAULT_CORNERS,
+  findBend,
   guessSize,
   onPhoto,
+  type Bend,
   type Pixels,
   type Spot,
 } from '../model/straighten.ts';
@@ -38,13 +40,18 @@ export function LineUp(props: {
   const usable = areUsable(corners);
 
   const pixels = useRef<{ page: string; read: Promise<Pixels> }>(undefined);
+  const readPage = (from: string) => {
+    if (pixels.current?.page !== from) {
+      pixels.current = { page: from, read: readPixels(from, 1600) };
+    }
+    return pixels.current.read;
+  };
   useEffect(() => {
     // Until a corner is moved, there's nothing to go by.
     if (!guessing || !page || corners === DEFAULT_CORNERS) return;
     let stale = false;
     const timer = setTimeout(async () => {
-      if (pixels.current?.page !== page) pixels.current = { page, read: readPixels(page, 1600) };
-      const found = await pixels.current.read
+      const found = await readPage(page)
         .then((read) => guessSize(read, corners))
         .catch(() => undefined);
       if (stale) return;
@@ -58,6 +65,25 @@ export function LineUp(props: {
       clearTimeout(timer);
     };
   }, [guessing, page, corners]);
+
+  /** How the page curves, for the corners and size it was found with. */
+  const [curve, setCurve] = useState<{ of: string; bend: Bend | undefined }>();
+  const place = JSON.stringify([pictureId, corners, rows, columns]);
+  useEffect(() => {
+    if (!page || corners === DEFAULT_CORNERS) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      const bend = await readPage(page)
+        .then((read) => findBend(read, corners, rows, columns))
+        .catch(() => undefined);
+      if (!stale) setCurve({ of: place, bend });
+    }, 350);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [page, place]);
+  const bend = curve?.of === place ? curve.bend : undefined;
 
   const stepper = (label: string, value: number, set: (value: number) => void) => (
     <span className="flex items-center gap-1">
@@ -85,7 +111,7 @@ export function LineUp(props: {
     <Sheet title="Line up the photo" wide onClose={props.onClose}>
       <p className="text-sm text-(--text-muted)">
         Drag the four dots onto the corners of the printed grid. Then set the rows and columns so
-        the blue lines lie on the printed ones.
+        the blue lines lie on the printed ones. They follow a page that curves.
       </p>
       {props.nameless && (
         <label className="flex items-center gap-2">
@@ -119,7 +145,7 @@ export function LineUp(props: {
             {({ width, height }) =>
               usable && (
                 <path
-                  d={gridLines(corners, rows, columns, width, height)}
+                  d={gridLines(corners, bend, rows, columns, width, height)}
                   fill="none"
                   stroke="#1f7ae0"
                   strokeOpacity=".85"
@@ -159,18 +185,20 @@ export function LineUp(props: {
 
 function gridLines(
   corners: Spot[],
+  bend: Bend | undefined,
   rows: number,
   columns: number,
   width: number,
   height: number,
 ): string {
-  const place = onPhoto(corners);
-  const at = (u: number, v: number) => {
-    const { x, y } = place(u, v);
-    return `${x * width} ${y * height}`;
-  };
+  const place = onPhoto(corners, bend);
+  /** A line in short pieces, because a page can curve. */
+  const line = (at: (along: number) => Spot) =>
+    Array.from({ length: bend ? 25 : 2 }, (_, i, last = bend ? 24 : 1) => at(i / last))
+      .map(({ x, y }, i) => `${i ? 'L' : 'M'}${x * width} ${y * height}`)
+      .join('');
   let path = '';
-  for (let i = 0; i <= rows; i++) path += `M${at(0, i / rows)}L${at(1, i / rows)}`;
-  for (let i = 0; i <= columns; i++) path += `M${at(i / columns, 0)}L${at(i / columns, 1)}`;
+  for (let i = 0; i <= rows; i++) path += line((along) => place(along, i / rows));
+  for (let i = 0; i <= columns; i++) path += line((along) => place(i / columns, along));
   return path;
 }

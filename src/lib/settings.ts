@@ -119,7 +119,7 @@ export const onSettings = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-export const useSettings = (): Settings => useSyncExternalStore(onSettings, settings);
+export const useSettings = (): Settings => useSyncExternalStore(onSettings, settings, settings);
 
 /** A strength from 0 to 100 as a factor: 1 in the middle, `low` and `high` at the ends. */
 export const factor = (value: number, low: number, high: number) =>

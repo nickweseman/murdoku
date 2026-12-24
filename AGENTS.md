@@ -11,7 +11,8 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 
 ## Status (as of 2026-12-24)
 
-Phases 0 to 8 and the visual polish are closed, each approved by the owner. Two players ("Change 4" in `SPEC.md`) is built and
+Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
+wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 2 are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
 published; the owner hasn’t tried it yet. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
@@ -28,11 +29,12 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Second audit list, all its fixes | 2026-12-24 | `71fc3ce`, `c5ef7a6`, `26c2af0` |
 | – | Visual polish ("Change 3" in `SPEC.md`) | 2026-12-24 | `5b4664f` |
 | – | Two players ("Change 4" in `SPEC.md`) | Plan only, 2026-12-24 | `51e2074` |
+| – | Book pages ("Change 5" in `SPEC.md`) | Asked for 2026-12-24, not signed off | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 353/353. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 373/373. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -44,6 +46,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
+
+**More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
+it covers the photos, the data format, the checks, the import file and more than one book. Then the owner imports `test-pages/book/boards.json` in the app.
 
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
@@ -59,6 +64,11 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 
 **What the current code assumes:**
 
+- The small copy under a printed board (`worksheet.ts`) outranks the board and Gemini for walls, cut-away squares and who can stand where. Squares under a finger
+  (`hidden`) count as unknown. It is only believed when it goes together with the board (`BELIEVED`).
+- Two pieces of one room never share a wall. `nameRooms` relies on it, because models often take neighbors for one room.
+- `transcript.ts` makes boards from written-out pages. Ids come from the book, the case number, the letters on the map and the names, so don't change how they are made.
+- Marked squares (tasks, glyphs) are flat objects that people can stand on. `rug` has two drawings: a box, and one per square when it bends (`isBent`).
 - An attempt’s `player` is left out for the first player, so older marks and files belong to them. Always read it with `playerOf`. New
   attempts for the same person must carry it along (`createAttempt`, `restart`).
 - Boards, assets, settings and opened envelopes don’t depend on the player. The library’s progress, dates and marks do.
@@ -131,7 +141,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `players.ts` (who can play, and whose marks they are); `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `transcript.ts` (book pages written out as data, and boards from them); `draft.ts` (the
   saved board and its history).
 - `src/fonts/`: DM Sans and Fraunces (WOFF2, Latin, variable) with their licenses.
 - `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
@@ -152,6 +162,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - `pwa/`: `service-worker.js` (keeps the app's files on the device), `plugin.ts` (fills it in at build time and puts the
   home-screen icon in the page). `src/lib/useUpdate.ts` registers it. `scripts/make-icons.mjs` draws the PNG icons.
 - `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
+- `scripts/book/`: tools that turn photos of book pages into boards, explained in `docs/BOOK-PAGES.md`. `scripts/book/*.py` needs Pillow.
 - `docs/HISTORY.md`: records of closed phases. A phase that closes gets its record there and one line in Status.
 - `tests/`: Vitest. `public/`: icon, manifest, `_headers`.
 - `wrangler.jsonc`: D1 commands only. It has no `pages_build_output_dir` on purpose, so the bindings
@@ -222,6 +233,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 
 ## Environment
 
+- **Book pages** (`test-pages/book-photos`, `test-pages/book`, git-ignored): photos, data files and the import file. `test-pages/book/ask.mjs` runs the real photo import on written-out
+  pages and scores it (`node --env-file=.env test-pages/book/ask.mjs 8116`); each new question counts toward the free limit.
 - **Test pages** (`test-pages/`, git-ignored, only on the computer that made them): the 12 free printables in `pdf` and `pages`, reference
   answers in `truth.mjs`, Gemini's answers in `answers`. In `tools`: `ask2.mjs` asks, `score.mjs` scores, `walls.mjs` measures
   walls, `photo.mjs <out> <pages…>` makes board files to import, each clean and like a tilted, shaded photo.

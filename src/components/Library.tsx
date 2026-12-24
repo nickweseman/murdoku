@@ -429,6 +429,7 @@ export function Library(props: {
           <option value="played">Recently played</option>
           <option value="status">Status</option>
           <option value="added">Date added</option>
+          <option value="case">Book and case</option>
           <option value="title">Title</option>
           <option value="difficulty">Difficulty</option>
         </select>
@@ -495,8 +496,9 @@ export function Library(props: {
                 {(puzzle.source.book || puzzle.source.caseNumber) && (
                   <span className="block truncate text-sm text-(--text-muted)">
                     {[
-                      puzzle.source.book,
+                      // The number first, because a long name of a book is cut off.
                       puzzle.source.caseNumber && `Case ${puzzle.source.caseNumber}`,
+                      puzzle.source.book,
                     ]
                       .filter(Boolean)
                       .join(' · ')}

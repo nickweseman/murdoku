@@ -250,13 +250,30 @@ const ALSO: Record<string, string[]> = {
   hole: ['hole', 'flag', 'golf flag'],
   lilypad: ['lilypad'],
   berries: ['berry'],
+  // "Task" on its own means any of them.
+  hunttask: ['hunter', 'task'],
+  fishtask: ['fisher', 'task'],
+  tooltask: ['toolmaker', 'task'],
+  gathertask: ['gatherer', 'task'],
+  wolftask: ['wolf tamer', 'task'],
   tools: ['tool'],
   minecart: ['minecart', 'mine cart'],
   bus: ['buses'],
   hydrant: ['fire hydrant'],
   boat: ['ship'],
   statue: ['sculpture'],
-  anubis: ['statue'],
+  anubis: ['statue', 'statue of anubis'],
+  anubissymbol: ['glyph', 'glyph square', 'glyph of anubis'],
+  rasymbol: ['glyph', 'glyph square', 'glyph of ra'],
+  waterwheel: ['water wheel'],
+  traintrack: ['track', 'railway tracks'],
+  blood: ['pool of blood'],
+  stoneblock: ['block'],
+  goldvein: ['gold ore', 'gold'],
+  treasure: ['chest'],
+  throne: ['chair'],
+  column: ['pillar'],
+  tombstone: ['gravestone', 'grave'],
   sphinx: ['statue'],
   canopicjar: ['jar'],
   ...Object.fromEntries(['palm', 'cherrytree', 'deadtree', 'bonsai'].map((id) => [id, ['tree']])),
@@ -298,7 +315,7 @@ interface Match {
 }
 
 /** Everything a clue of this case can name, by its words. */
-function dictionary(puzzle: Puzzle): { known: Map<string, Match>; longest: number } {
+function dictionary(puzzle: Puzzle) {
   const known = new Map<string, Match>();
   const at = (words: string) => {
     const match = known.get(words) ?? { rooms: [], objects: [], people: [], grids: [] };
@@ -318,19 +335,33 @@ function dictionary(puzzle: Puzzle): { known: Map<string, Match>; longest: numbe
   for (const { id, words } of TERMS) for (const word of words) at(word).term = id;
   for (const grid of puzzle.grids) {
     if (puzzle.grids.length > 1) add(grid.name, 'grids', grid.id);
-    for (const room of grid.rooms) add(room.name, 'rooms', room.id);
+    for (const room of grid.rooms) {
+      add(room.name, 'rooms', room.id);
+      // Clues speak of kinds too: "on a ship", "every knight".
+      if (room.type) add(room.type, 'rooms', room.id);
+    }
     for (const { id, type } of grid.objects) {
       for (const name of [objectType(type).name, ...(ALSO[type] ?? [])]) add(name, 'objects', id);
     }
   }
-  for (const { id, name } of puzzle.people) add(name, 'people', id);
+  // Headings of cards, such as "Knight", are ordinary words in a clue: "every knight".
+  const groups = new Map<string, string[]>();
+  for (const { id, name, group } of puzzle.people) {
+    add(name, 'people', id);
+    const words = phrase(group ?? '');
+    if (words.length < 2) continue;
+    for (const form of [words, `${words}s`]) {
+      at(form);
+      groups.set(form, [...(groups.get(form) ?? []), id]);
+    }
+  }
   const longest = Math.max(...[...known.keys()].map((words) => words.split(' ').length));
-  return { known, longest };
+  return { known, groups, longest };
 }
 
 /** Cuts a clue into plain text and words that mean something here. The longest name wins. */
 export function clueSegments(puzzle: Puzzle, clue: string): ClueSegment[] {
-  const { known, longest } = dictionary(puzzle);
+  const { known, groups, longest } = dictionary(puzzle);
   const tokens = [...clue.matchAll(TOKEN)].map((match) => ({
     word: match[0].toLowerCase(),
     start: match.index,
@@ -366,10 +397,11 @@ export function clueSegments(puzzle: Puzzle, clue: string): ClueSegment[] {
     let taken = 0;
     for (let length = Math.min(longest, tokens.length - i); length > 0 && !taken; length--) {
       const words = tokens.slice(i, i + length);
-      const match = known.get(words.map(({ word }) => word).join(' '));
+      const spoken = words.map(({ word }) => word).join(' ');
+      const match = known.get(spoken);
       if (!match) continue;
       // Will, May and Rose are ordinary words too, but not with a small letter.
-      const people = words[0]!.capital ? match.people : [];
+      const people = groups.get(spoken) ?? (words[0]!.capital ? match.people : []);
       const { term, rooms, objects, grids } = match;
       if (!term && !(rooms.length + objects.length + grids.length + people.length)) continue;
       push(words[0]!.start);
