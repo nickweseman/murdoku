@@ -4,6 +4,7 @@ import { CaseDetails } from './components/CaseDetails.tsx';
 import { Icon } from './components/Icon.tsx';
 import { Library } from './components/Library.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
+import { PagesProvider } from './components/PagePanel.tsx';
 import { Player } from './components/play/Player.tsx';
 import { Sheet } from './components/Sheet.tsx';
 import { WhichCopy } from './components/WhichCopy.tsx';
@@ -58,6 +59,8 @@ function whereSaved(
   if (questions.length) return 'Saved here · Choose a copy';
   return waiting ? `${waiting} not synced` : 'Synced';
 }
+
+const NO_PAGES: string[] = [];
 
 export function App() {
   const [problem, setProblem] = useState<string>();
@@ -150,281 +153,284 @@ export function App() {
   }, []);
 
   return (
-    <div className="app">
-      <header className="app-header no-print">
-        <h1 className="mr-auto min-w-0 text-lg font-bold">
+    <PagesProvider value={draft?.puzzle.photos ?? NO_PAGES}>
+      <div className="app">
+        <header className="app-header no-print">
+          <h1 className="mr-auto min-w-0 text-lg font-bold">
+            <button
+              className="min-h-11 w-full truncate text-left"
+              title="Case details"
+              disabled={!draft}
+              onClick={() => setDialog('details')}
+            >
+              {draft ? puzzleTitle(draft.puzzle) : 'Murdoku Board'}
+            </button>
+          </h1>
           <button
-            className="min-h-11 w-full truncate text-left"
-            title="Case details"
+            className="button px-3"
             disabled={!draft}
-            onClick={() => setDialog('details')}
-          >
-            {draft ? puzzleTitle(draft.puzzle) : 'Murdoku Board'}
-          </button>
-        </h1>
-        <button
-          className="button px-3"
-          disabled={!draft}
-          title={mode === 'build' ? 'Mark this board' : 'Change this board'}
-          onClick={() => {
-            const next = mode === 'build' ? 'play' : 'build';
-            setMode(next);
-            writePref('mode', next);
-          }}
-        >
-          <Icon name={mode === 'build' ? 'place' : 'edit'} size={18} />
-          {mode === 'build' ? 'Play' : 'Build'}
-        </button>
-        <button
-          className="button wide-only px-3"
-          disabled={!draft}
-          onClick={() => setDialog('people')}
-        >
-          <Icon name="person" size={18} />
-          People
-        </button>
-        <button
-          className="button"
-          aria-label="Undo"
-          title="Undo (Ctrl+Z)"
-          disabled={!history || undoTarget(history) === undefined}
-          onClick={undoHere}
-        >
-          <Icon name="undo" />
-        </button>
-        <button
-          className="button"
-          aria-label="Redo"
-          title="Redo (Ctrl+Y)"
-          disabled={!history || redoTarget(history) === undefined}
-          onClick={redoHere}
-        >
-          <Icon name="redo" />
-        </button>
-        {playing && (
-          <button
-            className="button"
-            aria-label="Label this point"
-            title="Label this point"
-            onClick={() => setLabeling({ stepId: marks.attempt!.history.current })}
-          >
-            <Icon name="tag" />
-          </button>
-        )}
-        <button
-          className="button"
-          aria-label="Boards"
-          title="Boards"
-          disabled={!canSave}
-          onClick={() => setDialog('library')}
-        >
-          <Icon name="library" />
-        </button>
-        <button
-          className="button wide-only px-3"
-          onClick={() => setDialog('new')}
-          disabled={!draft}
-        >
-          <Icon name="new" size={18} />
-          New
-        </button>
-      </header>
-
-      <div className="notices" role="status">
-        {signedOut && (
-          <p>
-            Your sign-in has expired. Everything is kept on this device until you sign in.{' '}
-            <button className="underline" onClick={() => window.location.assign('/api/sign-in')}>
-              Sign in again
-            </button>
-          </p>
-        )}
-        {update.updating && <p>Updating… This can take a moment.</p>}
-        {update.ready && !update.updating && (
-          <p>
-            A new version of the app is ready.{' '}
-            <button
-              className="underline"
-              onClick={() =>
-                void Promise.all([library.settle(), marks.settle()]).then(update.use, () =>
-                  setProblem('Your last change isn’t saved yet, so the app wasn’t updated.'),
-                )
-              }
-            >
-              Update now
-            </button>
-          </p>
-        )}
-        {sync.questions.length > 0 && (
-          <p>
-            {sync.questions.length === 1
-              ? 'Something was changed on two devices.'
-              : `${sync.questions.length} things were changed on two devices.`}{' '}
-            <button
-              className="underline"
-              onClick={() => void ask(sync.questions[0]!).catch(() => {})}
-            >
-              Choose which to use
-            </button>
-          </p>
-        )}
-        {sync.failed > 0 && sync.state === 'synced' && (
-          <p>
-            {sync.failed === 1 ? 'One item' : `${sync.failed} items`} couldn’t be synced. Nothing
-            was lost. Reload the app to get the newest version.
-          </p>
-        )}
-        {saveState === 'failed' && (
-          <p>
-            Changes aren’t being saved on this device. Close other copies of the app and reload.
-          </p>
-        )}
-        {problem && (
-          <p>
-            {problem}{' '}
-            <button className="underline" onClick={() => setProblem(undefined)}>
-              OK
-            </button>
-          </p>
-        )}
-        {covered && (
-          <p>
-            That edit covers squares you marked: {covered}. The marks are kept.{' '}
-            <button className="underline" onClick={undo}>
-              Undo the edit
-            </button>{' '}
-            <button className="underline" onClick={() => setCovered(undefined)}>
-              OK
-            </button>
-          </p>
-        )}
-        {damaged && (
-          <p>The board you had open couldn’t be read. It was kept, and another one was opened.</p>
-        )}
-      </div>
-
-      {draft && playing && (
-        <Player
-          key={`${draft.puzzle.id} ${marks.replaced}`}
-          puzzle={draft.puzzle}
-          state={marks}
-          shortcuts={!dialog && !labeling && !asking}
-          onLabel={(stepId) => setLabeling({ stepId })}
-        />
-      )}
-      {draft && mode === 'build' && (
-        <Builder
-          key={`${draft.puzzle.id} ${restarts}`}
-          draft={draft}
-          shortcuts={!dialog && !asking}
-          onEdit={edit}
-          onProblem={setProblem}
-          custom={assets.assets.customObjects}
-          onSaveCustom={assets.saveObject}
-        />
-      )}
-      <footer className="no-print build">
-        Build {__BUILD_SHA__} · {whereSaved(saveState, sync)}
-      </footer>
-
-      {asking && (
-        <WhichCopy
-          key={asking.question.key}
-          question={asking.question}
-          board={asking.board}
-          onClose={() => setAsking(undefined)}
-          onAnswer={async (choice) => {
-            try {
-              // Strokes still being saved belong to the copy that is being chosen or set aside.
-              await library.settle();
-              await marks.settle();
-              await sync.answer(asking.question, choice);
-            } catch {
-              setProblem('That choice couldn’t be saved. Both copies are still there.');
-            }
-            setAsking(undefined);
-          }}
-        />
-      )}
-      {labeling && (
-        <Sheet title="Label this point" onClose={() => setLabeling(undefined)}>
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const text = String(new FormData(event.currentTarget).get('label')).trim();
-              if (text) marks.change((a) => labelPoint(a, text, labeling.stepId));
-              setLabeling(undefined);
+            title={mode === 'build' ? 'Mark this board' : 'Change this board'}
+            onClick={() => {
+              const next = mode === 'build' ? 'play' : 'build';
+              setMode(next);
+              writePref('mode', next);
             }}
           >
-            <input
-              className="field"
-              name="label"
-              autoFocus
-              autoComplete="off"
-              maxLength={200}
-              aria-label="Label"
-              placeholder="Such as: Guessed Irene in the Bedroom"
-            />
-            <button className="button primary px-3">Save label</button>
-          </form>
-        </Sheet>
-      )}
-      {dialog === 'new' && (
-        <NewBoard
-          title="New board"
-          note={
-            canSave
-              ? 'The board you’re working on stays in Boards.'
-              : 'This replaces the board you’re working on. Undo brings it back.'
-          }
-          onClose={() => setDialog(undefined)}
-          onPhotos={
-            canSave
-              ? async (pages) => {
-                  await library.create(6, 6);
-                  editPuzzle((p) => addPages(p, pages));
-                  setDialog('photos');
+            <Icon name={mode === 'build' ? 'place' : 'edit'} size={18} />
+            {mode === 'build' ? 'Play' : 'Build'}
+          </button>
+          <button
+            className="button wide-only px-3"
+            disabled={!draft}
+            onClick={() => setDialog('people')}
+          >
+            <Icon name="person" size={18} />
+            People
+          </button>
+          <button
+            className="button"
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+            disabled={!history || undoTarget(history) === undefined}
+            onClick={undoHere}
+          >
+            <Icon name="undo" />
+          </button>
+          <button
+            className="button"
+            aria-label="Redo"
+            title="Redo (Ctrl+Y)"
+            disabled={!history || redoTarget(history) === undefined}
+            onClick={redoHere}
+          >
+            <Icon name="redo" />
+          </button>
+          {playing && (
+            <button
+              className="button"
+              aria-label="Label this point"
+              title="Label this point"
+              onClick={() => setLabeling({ stepId: marks.attempt!.history.current })}
+            >
+              <Icon name="tag" />
+            </button>
+          )}
+          <button
+            className="button"
+            aria-label="Boards"
+            title="Boards"
+            disabled={!canSave}
+            onClick={() => setDialog('library')}
+          >
+            <Icon name="library" />
+          </button>
+          <button
+            className="button wide-only px-3"
+            onClick={() => setDialog('new')}
+            disabled={!draft}
+          >
+            <Icon name="new" size={18} />
+            New
+          </button>
+        </header>
+
+        <div className="notices" role="status">
+          {signedOut && (
+            <p>
+              Your sign-in has expired. Everything is kept on this device until you sign in.{' '}
+              <button className="underline" onClick={() => window.location.assign('/api/sign-in')}>
+                Sign in again
+              </button>
+            </p>
+          )}
+          {update.updating && <p>Updating… This can take a moment.</p>}
+          {update.ready && !update.updating && (
+            <p>
+              A new version of the app is ready.{' '}
+              <button
+                className="underline"
+                onClick={() =>
+                  void Promise.all([library.settle(), marks.settle()]).then(update.use, () =>
+                    setProblem('Your last change isn’t saved yet, so the app wasn’t updated.'),
+                  )
                 }
-              : undefined
-          }
-          onCreate={(rows, columns) => {
-            setDialog(undefined);
-            if (canSave) {
-              library
-                .create(rows, columns)
-                .catch(() =>
-                  setProblem('This board isn’t saved yet, so a new one wasn’t started.'),
-                );
-            } else {
-              edit(() => createPuzzle(rows, columns).grids[0]!);
-              setRestarts(restarts + 1);
+              >
+                Update now
+              </button>
+            </p>
+          )}
+          {sync.questions.length > 0 && (
+            <p>
+              {sync.questions.length === 1
+                ? 'Something was changed on two devices.'
+                : `${sync.questions.length} things were changed on two devices.`}{' '}
+              <button
+                className="underline"
+                onClick={() => void ask(sync.questions[0]!).catch(() => {})}
+              >
+                Choose which to use
+              </button>
+            </p>
+          )}
+          {sync.failed > 0 && sync.state === 'synced' && (
+            <p>
+              {sync.failed === 1 ? 'One item' : `${sync.failed} items`} couldn’t be synced. Nothing
+              was lost. Reload the app to get the newest version.
+            </p>
+          )}
+          {saveState === 'failed' && (
+            <p>
+              Changes aren’t being saved on this device. Close other copies of the app and reload.
+            </p>
+          )}
+          {problem && (
+            <p>
+              {problem}{' '}
+              <button className="underline" onClick={() => setProblem(undefined)}>
+                OK
+              </button>
+            </p>
+          )}
+          {covered && (
+            <p>
+              That edit covers squares you marked: {covered}. The marks are kept.{' '}
+              <button className="underline" onClick={undo}>
+                Undo the edit
+              </button>{' '}
+              <button className="underline" onClick={() => setCovered(undefined)}>
+                OK
+              </button>
+            </p>
+          )}
+          {damaged && (
+            <p>The board you had open couldn’t be read. It was kept, and another one was opened.</p>
+          )}
+        </div>
+
+        {draft && playing && (
+          <Player
+            key={`${draft.puzzle.id} ${marks.replaced}`}
+            puzzle={draft.puzzle}
+            state={marks}
+            shortcuts={!dialog && !labeling && !asking}
+            onLabel={(stepId) => setLabeling({ stepId })}
+          />
+        )}
+        {draft && mode === 'build' && (
+          <Builder
+            key={`${draft.puzzle.id} ${restarts}`}
+            draft={draft}
+            shortcuts={!dialog && !asking}
+            onEdit={edit}
+            onProblem={setProblem}
+            custom={assets.assets.customObjects}
+            onSaveCustom={assets.saveObject}
+            onPhotos={() => setDialog('photos')}
+          />
+        )}
+        <footer className="no-print build">
+          Build {__BUILD_SHA__} · {whereSaved(saveState, sync)}
+        </footer>
+
+        {asking && (
+          <WhichCopy
+            key={asking.question.key}
+            question={asking.question}
+            board={asking.board}
+            onClose={() => setAsking(undefined)}
+            onAnswer={async (choice) => {
+              try {
+                // Strokes still being saved belong to the copy that is being chosen or set aside.
+                await library.settle();
+                await marks.settle();
+                await sync.answer(asking.question, choice);
+              } catch {
+                setProblem('That choice couldn’t be saved. Both copies are still there.');
+              }
+              setAsking(undefined);
+            }}
+          />
+        )}
+        {labeling && (
+          <Sheet title="Label this point" onClose={() => setLabeling(undefined)}>
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const text = String(new FormData(event.currentTarget).get('label')).trim();
+                if (text) marks.change((a) => labelPoint(a, text, labeling.stepId));
+                setLabeling(undefined);
+              }}
+            >
+              <input
+                className="field"
+                name="label"
+                autoFocus
+                autoComplete="off"
+                maxLength={200}
+                aria-label="Label"
+                placeholder="Such as: Guessed Irene in the Bedroom"
+              />
+              <button className="button primary px-3">Save label</button>
+            </form>
+          </Sheet>
+        )}
+        {dialog === 'new' && (
+          <NewBoard
+            title="New board"
+            note={
+              canSave
+                ? 'The board you’re working on stays in Boards.'
+                : 'This replaces the board you’re working on. Undo brings it back.'
             }
-          }}
-        />
-      )}
-      {dialog === 'library' && (
-        <Library
-          openId={draft?.puzzle.id}
-          actions={library}
-          assets={assets}
-          marks={marks}
-          news={news}
-          onNew={() => setDialog('new')}
-          onOpened={() => setDialog(undefined)}
-          onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
-        />
-      )}
-      {(dialog === 'details' || dialog === 'people' || dialog === 'photos') && draft && (
-        <CaseDetails
-          puzzle={draft.puzzle}
-          tab={dialog === 'details' ? 'case' : dialog}
-          canSave={canSave}
-          onEdit={editPuzzle}
-          addPicture={assets.addPicture}
-          onClose={() => setDialog(undefined)}
-        />
-      )}
-    </div>
+            onClose={() => setDialog(undefined)}
+            onPhotos={
+              canSave
+                ? async (pages) => {
+                    await library.create(6, 6);
+                    editPuzzle((p) => addPages(p, pages));
+                    setDialog('photos');
+                  }
+                : undefined
+            }
+            onCreate={(rows, columns) => {
+              setDialog(undefined);
+              if (canSave) {
+                library
+                  .create(rows, columns)
+                  .catch(() =>
+                    setProblem('This board isn’t saved yet, so a new one wasn’t started.'),
+                  );
+              } else {
+                edit(() => createPuzzle(rows, columns).grids[0]!);
+                setRestarts(restarts + 1);
+              }
+            }}
+          />
+        )}
+        {dialog === 'library' && (
+          <Library
+            openId={draft?.puzzle.id}
+            actions={library}
+            assets={assets}
+            marks={marks}
+            news={news}
+            onNew={() => setDialog('new')}
+            onOpened={() => setDialog(undefined)}
+            onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
+          />
+        )}
+        {(dialog === 'details' || dialog === 'people' || dialog === 'photos') && draft && (
+          <CaseDetails
+            puzzle={draft.puzzle}
+            tab={dialog === 'details' ? 'case' : dialog}
+            canSave={canSave}
+            onEdit={editPuzzle}
+            addPicture={assets.addPicture}
+            onClose={() => setDialog(undefined)}
+          />
+        )}
+      </div>
+    </PagesProvider>
   );
 }

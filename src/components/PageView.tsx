@@ -12,7 +12,7 @@ export function PageView(props: {
   corners?: Spot[];
   onCorners?: (corners: Spot[]) => void;
   /** Drawn over the photo. Places are parts of the photo's size, times what is passed in. */
-  children?: (size: { width: number; height: number }, scale: number) => ReactNode;
+  children?: (size: { width: number; height: number }) => ReactNode;
 }) {
   const { page } = props;
   const [shape, setShape] = useState<{ page: string; width: number; height: number }>();
@@ -119,7 +119,7 @@ function Sized(
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
           <g id={pictureId}>
             <image href={props.page} width={width} height={height} preserveAspectRatio="none" />
-            {props.children?.({ width, height }, view.scale)}
+            {props.children?.({ width, height })}
           </g>
           {corners?.map((corner, i) => (
             <circle

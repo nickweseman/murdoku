@@ -26,6 +26,7 @@ import {
   type Selection,
 } from '../model/selection.ts';
 import type { DrawOptions, FillKind, LineKind } from '../model/strokes.ts';
+import { readPref, writePref } from '../lib/prefs.ts';
 import { Board, type BoardHandle, type QuickAction, type Tool } from './Board.tsx';
 import { FloorSwatch } from './BoardArt.tsx';
 import { GridTabs } from './GridTabs.tsx';
@@ -112,6 +113,7 @@ export function Builder(props: {
   onProblem: (text: string) => void;
   custom: CustomObject[];
   onSaveCustom: (object: CustomObject) => void;
+  onPhotos: () => void;
 }) {
   const { draft } = props;
   const { grids } = draft.puzzle;
@@ -132,6 +134,12 @@ export function Builder(props: {
   const [workingIn, setWorkingIn] = useState<string>();
   const [joining, setJoining] = useState<string>();
   const boards = useRef(new Map<string, BoardHandle>());
+  const [photo, setPhoto] = useState(() => readPref('photo', { shown: true, strength: 50 }));
+  const changePhoto = (next: typeof photo) => {
+    setPhoto(next);
+    writePref('photo', next);
+  };
+  const togglePhoto = () => changePhoto({ ...photo, shown: !photo.shown });
 
   const grid = currentGrid(draft, activeId);
   const selection = presentSelection(grid, chosen);
@@ -197,6 +205,7 @@ export function Builder(props: {
     };
     const match = TOOLS.find((t) => t.key === key);
     if (match) return run(() => chooseTool(match.tool));
+    if (key === 'p' && grids.some((g) => g.photo)) return run(togglePhoto);
     if (key === 'escape') {
       return run(() => {
         setSeveral(false);
@@ -291,6 +300,7 @@ export function Builder(props: {
                 selectedOccupiable={selected ? isOccupiable(selected) : false}
                 dropTarget={dropTarget?.gridId === g.id ? dropTarget.squares : undefined}
                 landedIds={landedIds}
+                photoStrength={photo.shown ? photo.strength / 100 : 0}
                 rememberedRooms={() => rememberedRooms(draft, g.id)}
                 onPress={() => {
                   if (g.id === grid.id) return;
@@ -325,6 +335,32 @@ export function Builder(props: {
             </section>
           ))}
         </div>
+        {grids.some((g) => g.photo) && (
+          <div className="photo-strength no-print">
+            <button
+              className="button round"
+              aria-label="Page photo"
+              aria-pressed={photo.shown}
+              title={photo.shown ? 'Hide the page photo (P)' : 'Show the page photo (P)'}
+              onClick={togglePhoto}
+            >
+              <Icon name="photo" size={18} />
+            </button>
+            {photo.shown && (
+              <input
+                type="range"
+                min="10"
+                max="100"
+                step="5"
+                aria-label="Strength of the page photo"
+                value={photo.strength}
+                onChange={(event) =>
+                  changePhoto({ ...photo, strength: Number(event.target.value) })
+                }
+              />
+            )}
+          </div>
+        )}
       </main>
 
       <aside className={`app-palette no-print ${drawing ? 'shrunk' : ''}`}>
@@ -410,6 +446,11 @@ export function Builder(props: {
             </button>
           ))}
         </div>
+        {!draft.puzzle.photos && (
+          <button className="button wide-only px-3" onClick={props.onPhotos}>
+            <Icon name="photo" size={18} /> Trace a photo
+          </button>
+        )}
       </nav>
 
       {roomMenu && (

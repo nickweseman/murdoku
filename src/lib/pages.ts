@@ -67,7 +67,7 @@ export const pagesArrived = () => listeners.forEach((listener) => listener());
 const api = createApi();
 
 /** From this device, or else from the server. */
-async function findPage(id: string): Promise<string | undefined> {
+export async function findPage(id: string): Promise<string | undefined> {
   const here = (await loadPages([id]))[id];
   if (here) return here;
   const found = await api.getPicture(id);

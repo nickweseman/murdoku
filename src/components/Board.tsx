@@ -46,6 +46,8 @@ import {
   type Point,
   type Stroke,
 } from '../model/strokes.ts';
+import { PHOTO_MARGIN, useStraightened } from '../lib/pages.ts';
+import { photoPlace } from '../model/tracing.ts';
 import { BoardDefs, edgesPath, Floor, NameBox, squaresPath, Walls } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { PlacedArt } from './ObjectArt.tsx';
@@ -113,6 +115,8 @@ interface Props {
   /** Squares lit up by a drag from the palette. */
   dropTarget?: string[];
   landedIds: string[];
+  /** The page photo behind the board, and how strongly it shows, from 0 to 1. */
+  photoStrength: number;
   rememberedRooms: () => Room[];
   /** Any press on this board, before it does anything. */
   onPress?: () => void;
@@ -133,6 +137,7 @@ export function Board(props: Props) {
   const viewport = useViewport(grid, MARGIN);
   const { frame, size, view, toFrame, toBoard, pointers } = viewport;
   const artId = useId();
+  const photo = useStraightened(grid.photo);
 
   const [stroke, setStrokeState] = useState<Stroke>();
   const strokeRef = useRef<Stroke>(undefined);
@@ -501,6 +506,9 @@ export function Board(props: Props) {
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
           <g id={artId} transform={`translate(${slide.x} ${slide.y})`}>
             <Floor grid={shown} />
+            {photo && props.photoStrength > 0 && (
+              <TracedPhoto grid={shown} address={photo} strength={props.photoStrength} />
+            )}
             {target && (
               <path d={squaresPath(target)} fill="#ffcf3f" fillOpacity=".55" className="target" />
             )}
@@ -742,6 +750,23 @@ function Grips(props: { grid: Grid; slide: Point; scale: number; active?: Side }
         );
       })}
     </g>
+  );
+}
+
+/** Above the floors and below everything else, so what has been drawn covers it. */
+function TracedPhoto(props: { grid: Grid; address: string; strength: number }) {
+  const { x, y } = photoPlace(props.grid);
+  const { rows, columns } = props.grid.photo!;
+  return (
+    <image
+      href={props.address}
+      x={x - PHOTO_MARGIN}
+      y={y - PHOTO_MARGIN}
+      width={columns + 2 * PHOTO_MARGIN}
+      height={rows + 2 * PHOTO_MARGIN}
+      preserveAspectRatio="none"
+      opacity={props.strength}
+    />
   );
 }
 

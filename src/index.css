@@ -314,6 +314,38 @@ button {
 .sheet.wide > .sheet-body:has(> .line-up) {
   height: 100%;
 }
+.page-panel {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  background: var(--surface);
+}
+.page-frame {
+  height: 34dvh;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--bg);
+}
+.photo-strength {
+  position: absolute;
+  bottom: 1.375rem;
+  left: 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.photo-strength input {
+  width: 6.5rem;
+  height: 2.75rem;
+}
+.photo-strength button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 .page-view {
   touch-action: none;
   cursor: grab;
@@ -913,6 +945,16 @@ button {
   }
   .clue-cards {
     grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  }
+  /* Upright, so it stays beside the board. */
+  .photo-strength {
+    flex-direction: column-reverse;
+  }
+  .photo-strength input {
+    width: 2.75rem;
+    height: 7rem;
+    writing-mode: vertical-lr;
+    direction: rtl;
   }
   .app-palette {
     border-top: 0;

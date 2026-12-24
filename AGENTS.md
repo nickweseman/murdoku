@@ -26,13 +26,16 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   sync with migration `0002` (`4f8c2e8`), sync in the app (`de1ad68`), offline opening, updates and home-screen icon
   (`b08ad13`). The approval didn't say which devices or steps were tried. At sign-off the live database held 3 boards,
   each uploaded once, and no marks: a change or marks going between real devices had not been seen there.
-- **Phase 5: IN PROGRESS.** Plan approved by the owner on 2026-12-24 with both extras. 5A (photo storage, sync, export) and 5B (choosing and lining up photos) are built.
+- **Phase 5: BUILT, waiting for the owner's sign-off.** Photo capture, straightening and tracing (`aabeca2`, `27b5512` and the
+  commit after it), with the page viewer and crops from a page. No real page, phone or HEIC file has been tried.
 - `npm test` 208/208.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 5: the next unfinished step of the plan below, then the owner's sign-off.
+Phase 5 sign-off: the owner lines up a photo of a real page on the phone and the computer and draws over it. If the lines
+drift in the middle of a curved page, four corners aren't enough; more points along the edges would be the next step.
+Then Phase 6, which needs a plan first.
 
 ### Phase 5 plan (approved by the owner, 2026-12-24)
 
@@ -44,9 +47,29 @@ One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and
   An older build can't read a board with a photo and leaves it alone until it is updated.
 - **5B, built:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
   and columns with a guess.
-- **5C:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
+- **5C, built:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
   portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.
-- `photoImport.ts` and the `photo_imports` table wait for Phase 6.
+- `photoImport.ts` and the `photo_imports` table wait for Phase 6. Its `grids` repeat what `Grid.photo` now holds.
+
+**How it works**
+
+- **Start from a photo** makes a new 6×6 board with the pages on it and opens Case details, Photos. An undrawn grid takes
+  the printed size; a drawn one keeps its own (`placePhoto`). Every step can be undone.
+- The size guess (`guessSize`) looks for thin dark lines at equal distances. It runs only for an undrawn grid that never had
+  a photo, after a corner has moved, and stops when the player uses plus or minus.
+- Turning a page saves a turned copy under a new id. Page photos are never deleted from the device or R2.
+- `usePage` looks on this device, then on the server. `useStraightened` keeps the last eight results in memory.
+- The strength and on/off choice (key P) stay on the device. The photo shows only in Build.
+- `heic-to` (LGPL-3.0, 3.2 MB) is fetched only for a HEIC file the browser can't open. `pwa/plugin.ts` leaves such parts out of
+  the offline files; the service worker's install check would fail with them, because the page doesn't name them.
+
+**Checks (2026-12-24):** `tests/tracing.test.ts` straightens made-up tilted pages with noise (lines within a twentieth of a
+square) and guesses sizes from 6×6 to 16×16. In the built-in Chromium with a made-up 12-megapixel page: lining up by mouse
+and with imitated touch and pinch, the guess, drawing over it, a turned page, a second grid, the page viewer and a portrait
+crop, at 1280×800 and an emulated 375×812.
+
+**Not checked:** a real phone, Edge, a real page (glare, shadows, curves), converting a real HEIC file, page photos going
+through the live server, and the size of the full export with many pages in it.
 
 Still open from Phase 4: once real marks have synced, look at the live processing time (10 ms limit) and errors.
 
@@ -123,15 +146,16 @@ making and deleting a temporary database for the restore rehearsal.
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
-- `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
+- `src/lib/`: `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
   `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
-  `Portrait.tsx`, `TextField.tsx` (saves when left),
+  `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
+  corners on), `PagePanel.tsx` (the page beside the clues), `Portrait.tsx`, `TextField.tsx` (saves when left),
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; one file
   per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,

@@ -101,14 +101,16 @@ export function LineUp(props: {
       <div className="line-up">
         {page && (
           <PageView page={page} corners={corners} onCorners={setCorners}>
-            {({ width, height }, scale) =>
+            {({ width, height }) =>
               usable && (
                 <path
                   d={gridLines(corners, rows, columns, width, height)}
                   fill="none"
                   stroke="#1f7ae0"
                   strokeOpacity=".85"
-                  strokeWidth={1.5 / scale}
+                  // As thin under the magnifier, so it doesn't hide the corner.
+                  vectorEffect="non-scaling-stroke"
+                  strokeWidth="1.5"
                 />
               )
             }

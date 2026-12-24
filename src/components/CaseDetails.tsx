@@ -6,6 +6,7 @@ import type { Puzzle } from '../model/puzzle.ts';
 import { gridTitle } from './GridTabs.tsx';
 import { Icon } from './Icon.tsx';
 import { NewBoard } from './NewBoard.tsx';
+import { PagePanel } from './PagePanel.tsx';
 import { PersonForm } from './PersonForm.tsx';
 import { PhotosTab } from './Photos.tsx';
 import { Initial, Portrait } from './Portrait.tsx';
@@ -48,6 +49,7 @@ export function CaseDetails(props: Props) {
           </button>
         ))}
       </div>
+      {(tab === 'case' || tab === 'people' || tab === 'rules') && <PagePanel />}
       {tab === 'case' && <CaseTabBody {...props} />}
       {tab === 'people' && <PeopleTab {...props} />}
       {tab === 'rules' && (
