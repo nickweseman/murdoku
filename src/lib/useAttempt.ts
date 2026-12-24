@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createAttempt, type Attempt } from '../model/attempt.ts';
 import { restart } from '../model/session.ts';
-import { createSaver, loadAttempts, saveAttempts } from './draftStore.ts';
+import { createSaver, loadAttempts, saveAttempts, viewOf, type View } from './draftStore.ts';
 
 export interface AttemptState {
   /** Undefined while it loads. */
   attempt?: Attempt;
+  /** Goes up when the attempt was replaced by one with another history. */
+  replaced: number;
   /** Other attempts at the same puzzle, the latest first. */
   earlier: Attempt[];
   change: (change: (attempt: Attempt) => Attempt) => void;
@@ -32,12 +34,20 @@ export function useAttempt(
   useEffect(() => {
     report.current = onProblem;
   });
-  const saverRef = useRef<ReturnType<typeof createSaver<Attempt>>>(undefined);
+  const [replaced, setReplaced] = useState(0);
+  /** The stored version that each attempt here came from. */
+  const views = useRef(new Map<string, View>());
+  const saverRef =
+    useRef<ReturnType<typeof createSaver<{ attempt: Attempt; view: View }>>>(undefined);
   saverRef.current ??= createSaver(
-    (attempt) => saveAttempts([attempt]),
-    (attempt) => attempt.id,
+    ({ attempt, view }) => saveAttempts([attempt], view),
+    ({ attempt }) => attempt.id,
     (status) => {
       if (status === 'failed') report.current('Your marks aren’t being saved on this device.');
+    },
+    () => {
+      report.current('These marks had just changed somewhere else, so your last one wasn’t kept.');
+      setReloads((n) => n + 1);
     },
   );
   const saver = saverRef.current;
@@ -52,11 +62,30 @@ export function useAttempt(
     let stale = false;
     const begin = (attempts: Attempt[]) => {
       if (stale) return;
+      views.current = new Map(attempts.map((attempt) => [attempt.id, viewOf(attempt)]));
       const open = attempts.find((attempt) => attempt.status !== 'abandoned');
+      const before = latest.current;
+      const steps = new Set(open?.history.steps.map((step) => step.id));
+      if (
+        before?.puzzleId === puzzleId &&
+        before.attempt.history.steps.some((step) => !steps.has(step.id))
+      ) {
+        setReplaced((n) => n + 1);
+        if (open && open.id !== before.attempt.id) {
+          report.current(
+            'Newer marks for this board came from another device. The ones you had here are under earlier attempts.',
+          );
+        }
+      }
       show({
         puzzleId,
         // A blank attempt is saved with its first mark.
-        attempt: open ?? createAttempt({ id: puzzleId }),
+        attempt:
+          open ??
+          // Keep the same blank one when there is still nothing to show.
+          (before?.puzzleId === puzzleId && before.attempt.updatedAt === before.attempt.createdAt
+            ? before.attempt
+            : createAttempt({ id: puzzleId })),
         earlier: attempts.filter((attempt) => attempt !== open),
       });
     };
@@ -64,11 +93,20 @@ export function useAttempt(
       begin([]);
       return;
     }
+    let shown: typeof state;
     saver
       .settled()
-      .then(() => loadAttempts(puzzleId))
+      .then(() => {
+        shown = latest.current;
+        return loadAttempts(puzzleId);
+      })
       .then(
         ({ attempts, damaged }) => {
+          // Something marked while it loaded must not disappear from the screen.
+          if (!stale && shown?.puzzleId === puzzleId && latest.current !== shown) {
+            setReloads((n) => n + 1);
+            return;
+          }
           begin(attempts);
           if (damaged && !stale) {
             report.current('Some marks on this board couldn’t be read. They were kept.');
@@ -85,7 +123,11 @@ export function useAttempt(
     (...attempts: Attempt[]) => {
       if (!canSave) return;
       keepBoard();
-      for (const attempt of attempts) void saver.save(attempt);
+      for (const attempt of attempts) {
+        const view = views.current.get(attempt.id) ?? { mark: '' };
+        views.current.set(attempt.id, view);
+        void saver.save({ attempt, view });
+      }
     },
     [canSave, saver, keepBoard],
   );
@@ -126,6 +168,7 @@ export function useAttempt(
   return {
     attempt: current?.attempt,
     earlier: current?.earlier ?? [],
+    replaced,
     change,
     settle: useCallback(async () => {
       if (!(await saver.settled())) throw new Error('The marks could not be saved');

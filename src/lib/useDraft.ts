@@ -21,7 +21,9 @@ import {
   saveBoards,
   saveImported,
   setOpenBoard,
+  viewOf,
   type Progress,
+  type View,
 } from './draftStore.ts';
 
 export type SaveState = 'saving' | 'saved' | 'failed';
@@ -46,7 +48,7 @@ export interface LibraryActions {
 }
 
 /** The board being built: loaded from this device, and saved back after every step. */
-export function useDraft() {
+export function useDraft(onProblem: (text: string) => void) {
   const [draft, setDraft] = useState<Draft>();
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [damaged, setDamaged] = useState(false);
@@ -56,16 +58,27 @@ export function useDraft() {
   const latest = useRef<Draft>(undefined);
   /** A new board that nothing has been drawn on, so it isn't saved yet. */
   const blankId = useRef<string>(undefined);
-  const saverRef = useRef<ReturnType<typeof createSaver<Draft>>>(undefined);
+  /** The stored version that the board on screen came from. */
+  const view = useRef<View>({ mark: '' });
+  const report = useRef(onProblem);
+  const refreshRef = useRef<(id: string) => void>(() => {});
+  const saverRef = useRef<ReturnType<typeof createSaver<{ draft: Draft; view: View }>>>(undefined);
   saverRef.current ??= createSaver(
-    (d) => saveBoards([d], d.puzzle.id),
-    (d) => d.puzzle.id,
+    (item) => saveBoards([item.draft], item.draft.puzzle.id, item.view),
+    (item) => item.draft.puzzle.id,
     setSaveState,
+    (item) => {
+      report.current(
+        'This board had just changed somewhere else, so your last change wasn’t kept.',
+      );
+      refreshRef.current(item.draft.puzzle.id);
+    },
   );
   const saver = saverRef.current;
 
   const show = useCallback((next: Draft) => {
     latest.current = next;
+    view.current = viewOf(next);
     setDraft(next);
   }, []);
   const showBlank = useCallback(
@@ -105,14 +118,46 @@ export function useDraft() {
       if (!before) return;
       const after = change(before);
       if (after === before) return;
-      show(after);
+      latest.current = after;
+      setDraft(after);
       if (!canSaveRef.current) return;
-      void saver.save(after);
+      blankId.current = undefined;
+      void saver.save({ draft: after, view: view.current });
       // Asks the browser not to clear the boards when space runs low. Some browsers ignore it.
       void navigator.storage?.persist?.().catch(() => {});
     },
-    [saver, show],
+    [saver],
   );
+
+  /** Shows the open board as it is stored now, if it's one of these. */
+  const refresh = useCallback(
+    async (ids: string[]) => {
+      const id = latest.current?.puzzle.id;
+      if (!id || !ids.includes(id) || id === blankId.current) return;
+      // Something drawn while it loads must not disappear from the screen, so then it loads again.
+      let found: Draft | undefined;
+      let unreadable: number | boolean;
+      let before: Draft | undefined;
+      do {
+        await saver.settled();
+        before = latest.current;
+        ({ draft: found, damaged: unreadable } = await loadBoard(id));
+        if (latest.current?.puzzle.id !== id) return;
+      } while (latest.current !== before);
+      if (found) return show(found);
+      if (unreadable) return;
+      const { draft: next } = await loadLastBoard();
+      if (latest.current?.puzzle.id !== id) return;
+      report.current('The open board was deleted on another device or in another tab.');
+      if (next) show(next);
+      else showBlank();
+    },
+    [saver, show, showBlank],
+  );
+  useEffect(() => {
+    report.current = onProblem;
+    refreshRef.current = (id) => void refresh([id]).catch(() => {});
+  });
 
   const library = useMemo((): LibraryActions => {
     // Leaving a board that isn't saved would lose it.
@@ -153,8 +198,8 @@ export function useDraft() {
           ...found,
           puzzle: { ...found.puzzle, archived, version: found.puzzle.version + 1 },
         };
-        await saveBoards([next]);
-        if (latest.current?.puzzle.id === id) show(next);
+        await saveBoards([next], undefined, viewOf(found));
+        await refresh([id]);
       },
       async remove(id) {
         await settle();
@@ -173,22 +218,22 @@ export function useDraft() {
           drafts.push(commitPuzzle(mine, { ...puzzle, createdAt, archived }));
         }
         await saveImported(drafts, attempts);
-        const replaced = drafts.find((d) => d.puzzle.id === latest.current?.puzzle.id);
-        if (replaced) show(replaced);
+        await refresh(drafts.map((d) => d.puzzle.id));
       },
     };
-  }, [saver, show, showBlank]);
+  }, [saver, show, showBlank, refresh]);
 
   /** Saves a blank board once it has marks, which would be lost without it. */
   const keepBoard = useCallback(() => {
     const now = latest.current;
     if (!canSaveRef.current || !now || now.puzzle.id !== blankId.current) return;
     blankId.current = undefined;
-    void saver.save(now);
+    void saver.save({ draft: now, view: view.current });
   }, [saver]);
 
   return {
     keepBoard,
+    refresh,
     draft,
     saveState,
     damaged,

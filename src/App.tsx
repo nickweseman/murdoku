@@ -6,16 +6,20 @@ import { Library } from './components/Library.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { Player } from './components/play/Player.tsx';
 import { Sheet } from './components/Sheet.tsx';
+import { WhichCopy } from './components/WhichCopy.tsx';
+import { loadBoard } from './lib/draftStore.ts';
 import { checkHealth } from './lib/health.ts';
 import { readPref, writePref } from './lib/prefs.ts';
 import { useAssets } from './lib/useAssets.ts';
 import { useAttempt } from './lib/useAttempt.ts';
 import { useDraft } from './lib/useDraft.ts';
+import type { Question } from './lib/sync.ts';
+import { useSync, type SyncState } from './lib/useSync.ts';
 import { redoTarget, undoTarget } from './model/history.ts';
 import { puzzleTitle } from './model/library.ts';
 import { parseSquare } from './model/geometry.ts';
 import { hiddenByEdit } from './model/play.ts';
-import { createPuzzle } from './model/puzzle.ts';
+import { createPuzzle, type Puzzle } from './model/puzzle.ts';
 import { labelPoint, redoPlay, undoPlay } from './model/session.ts';
 
 /** Asks for a new sign-in when the old one has expired. Checked again whenever the app reopens. */
@@ -36,16 +40,62 @@ function useSignedOut(): boolean {
   return signedOut;
 }
 
+/** Where the changes are, for the footer. */
+function whereSaved(
+  saveState: 'saving' | 'saved' | 'failed',
+  { state, waiting, questions }: SyncState,
+): string {
+  if (saveState === 'failed') return 'Not saved';
+  if (state === 'signed-out') return 'Saved here · Sign in to sync';
+  if (state === 'offline') {
+    return waiting ? `Offline · ${waiting} waiting to sync` : 'Offline · Saved here';
+  }
+  if (state === 'trouble') return 'Saved here · Can’t sync right now';
+  if (saveState === 'saving' || state !== 'synced') return 'Syncing…';
+  if (questions.length) return 'Saved here · Choose a copy';
+  return waiting ? `${waiting} not synced` : 'Synced';
+}
+
 export function App() {
-  const { draft, saveState, damaged, canSave, library, keepBoard, edit, editPuzzle, undo, redo } =
-    useDraft();
-  const signedOut = useSignedOut();
-  const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people'>();
   const [problem, setProblem] = useState<string>();
+  const {
+    draft,
+    saveState,
+    damaged,
+    canSave,
+    library,
+    keepBoard,
+    refresh,
+    edit,
+    editPuzzle,
+    undo,
+    redo,
+  } = useDraft(setProblem);
+  const loginExpired = useSignedOut();
+  const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people'>();
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
   const [mode, setMode] = useState<'build' | 'play'>(() => readPref('mode', 'build'));
   const marks = useAttempt(draft?.puzzle.id, canSave, setProblem, keepBoard);
+  /** Goes up when a sync or another tab changed something, so the library reads it again. */
+  const [news, setNews] = useState(0);
+  const sync = useSync(canSave, (keys) => {
+    const ids = (kind: string) =>
+      keys.filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
+    void refresh(ids('puzzle')).catch(() => {});
+    // Deleting or choosing a board can change its marks too.
+    if (ids('attempt').length || ids('puzzle').length) marks.reload();
+    if (ids('object').length || ids('picture').length) assets.reload();
+    setNews((n) => n + 1);
+  });
+  const signedOut = loginExpired || sync.state === 'signed-out';
+  const [asking, setAsking] = useState<{ question: Question; board?: Puzzle }>();
+  const ask = async (question: Question) => {
+    const { mine } = question.type === 'changed' ? question : {};
+    const boardId = mine?.kind === 'attempt' ? mine.value.puzzleId : undefined;
+    const found = boardId ? (await loadBoard(boardId)).draft?.puzzle : undefined;
+    setAsking({ question, board: found });
+  };
   /** The step being labeled. */
   const [labeling, setLabeling] = useState<{ stepId: string | null }>();
   const [covered, setCovered] = useState<string>();
@@ -74,7 +124,7 @@ export function App() {
   }, [puzzle, marked]);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (dialog || labeling || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    if (dialog || labeling || asking || event.altKey || !(event.ctrlKey || event.metaKey)) return;
     if ((event.target as HTMLElement).matches('input:not([type=checkbox]), textarea')) return;
     const key = event.key.toLowerCase();
     const run = (action: () => void) => {
@@ -178,10 +228,29 @@ export function App() {
       <div className="notices" role="status">
         {signedOut && (
           <p>
-            Your sign-in has expired. This board is kept on this device.{' '}
-            <button className="underline" onClick={() => window.location.reload()}>
+            Your sign-in has expired. Everything is kept on this device until you sign in.{' '}
+            <button className="underline" onClick={() => window.location.assign('/api/sign-in')}>
               Sign in again
             </button>
+          </p>
+        )}
+        {sync.questions.length > 0 && (
+          <p>
+            {sync.questions.length === 1
+              ? 'Something was changed on two devices.'
+              : `${sync.questions.length} things were changed on two devices.`}{' '}
+            <button
+              className="underline"
+              onClick={() => void ask(sync.questions[0]!).catch(() => {})}
+            >
+              Choose which to use
+            </button>
+          </p>
+        )}
+        {sync.failed > 0 && sync.state === 'synced' && (
+          <p>
+            {sync.failed === 1 ? 'One item' : `${sync.failed} items`} couldn’t be synced. Nothing
+            was lost. Reload the app to get the newest version.
           </p>
         )}
         {saveState === 'failed' && (
@@ -215,10 +284,10 @@ export function App() {
 
       {draft && playing && (
         <Player
-          key={draft.puzzle.id}
+          key={`${draft.puzzle.id} ${marks.replaced}`}
           puzzle={draft.puzzle}
           state={marks}
-          shortcuts={!dialog && !labeling}
+          shortcuts={!dialog && !labeling && !asking}
           onLabel={(stepId) => setLabeling({ stepId })}
         />
       )}
@@ -226,7 +295,7 @@ export function App() {
         <Builder
           key={`${draft.puzzle.id} ${restarts}`}
           draft={draft}
-          shortcuts={!dialog}
+          shortcuts={!dialog && !asking}
           onEdit={edit}
           onProblem={setProblem}
           custom={assets.assets.customObjects}
@@ -234,10 +303,28 @@ export function App() {
         />
       )}
       <footer className="no-print build">
-        Build {__BUILD_SHA__} ·{' '}
-        {saveState === 'failed' ? 'Not saved' : saveState === 'saving' ? 'Saving…' : 'Saved here'}
+        Build {__BUILD_SHA__} · {whereSaved(saveState, sync)}
       </footer>
 
+      {asking && (
+        <WhichCopy
+          key={asking.question.key}
+          question={asking.question}
+          board={asking.board}
+          onClose={() => setAsking(undefined)}
+          onAnswer={async (choice) => {
+            try {
+              // Strokes still being saved belong to the copy that is being chosen or set aside.
+              await library.settle();
+              await marks.settle();
+              await sync.answer(asking.question, choice);
+            } catch {
+              setProblem('That choice couldn’t be saved. Both copies are still there.');
+            }
+            setAsking(undefined);
+          }}
+        />
+      )}
       {labeling && (
         <Sheet title="Label this point" onClose={() => setLabeling(undefined)}>
           <form
@@ -292,6 +379,7 @@ export function App() {
           actions={library}
           assets={assets}
           marks={marks}
+          news={news}
           onNew={() => setDialog('new')}
           onOpened={() => setDialog(undefined)}
           onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}

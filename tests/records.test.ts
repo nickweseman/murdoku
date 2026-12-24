@@ -1,14 +1,5 @@
-import { readFileSync } from 'node:fs';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  deleteRecord,
-  listChanges,
-  pullRecord,
-  pushRecord,
-  type Database,
-  type Statement,
-} from '../server/records.ts';
+import { deleteRecord, listChanges, pullRecord, pushRecord } from '../server/records.ts';
 import {
   decodeRecord,
   encodeRecord,
@@ -17,38 +8,9 @@ import {
   type PushInfo,
   type StepPart,
 } from '../server/wire.ts';
+import { testDatabase } from './database.ts';
 import { createAttempt } from '../src/model/attempt.ts';
 import { createPuzzle, type Puzzle } from '../src/model/puzzle.ts';
-
-const sqlite = process.getBuiltinModule('node:sqlite');
-
-/** Runs the real migrations and statements. Like D1, a batch is one transaction. */
-function testDatabase(): Database & { raw: DatabaseSync } {
-  const raw = new sqlite.DatabaseSync(':memory:');
-  for (const name of ['0001_initial', '0002_sync']) {
-    raw.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'));
-  }
-  type Bound = Statement & { run: () => unknown[] };
-  const prepare = (sql: string, values: unknown[] = []): Bound => ({
-    bind: (...next) => prepare(sql, next),
-    run: () => raw.prepare(sql).all(...(values as SQLInputValue[])),
-  });
-  return {
-    raw,
-    prepare,
-    async batch(statements) {
-      raw.exec('BEGIN');
-      try {
-        const results = (statements as Bound[]).map((s) => ({ results: s.run() }));
-        raw.exec('COMMIT');
-        return results;
-      } catch (error) {
-        raw.exec('ROLLBACK');
-        throw error;
-      }
-    },
-  };
-}
 
 let db: ReturnType<typeof testDatabase>;
 let pushes = 0;
@@ -114,11 +76,11 @@ describe('sending a record', () => {
     await push(board, {}, [part(0, 'a')]);
     await push(renamed(board, 'Phone'), { base: 1 }, [part(1, 'phone')]);
     const late = await push(renamed(board, 'Computer'), { base: 1 }, [part(1, 'computer')]);
-    expect(late).toEqual({ state: 'changed', revision: 2 });
+    expect(late).toMatchObject({ state: 'changed', revision: 2 });
     const now = await pull(board.id);
     expect(JSON.parse(now!.body.doc).title).toBe('Phone');
     expect(stepsOf(now)).toEqual(['a', 'phone']);
-    expect(await push(board)).toEqual({ state: 'changed', revision: 2 });
+    expect(await push(board)).toMatchObject({ state: 'changed', revision: 2 });
   });
 
   it('saves once when the answer got lost and the device tries again', async () => {
@@ -205,7 +167,7 @@ describe('deleting', () => {
     await push(board);
     await push(renamed(board, 'Newer'), { base: 1 });
     const stale = await deleteRecord(db, 'puzzle', board.id, { pushId: 'd1', base: 1 });
-    expect(stale).toEqual({ state: 'changed', revision: 2 });
+    expect(stale).toMatchObject({ state: 'changed', revision: 2 });
     await deleteRecord(db, 'puzzle', board.id, { pushId: 'd2', base: 2 });
     expect(await push(renamed(board, 'Kept'), { base: 2 })).toEqual({ state: 'deleted' });
     expect(await push(renamed(board, 'Kept'))).toEqual({ state: 'deleted' });

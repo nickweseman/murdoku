@@ -52,7 +52,7 @@ export interface PullInfo {
 export type PushResult =
   | { state: 'saved'; revision: number; change: number }
   /** Another device saved it first. */
-  | { state: 'changed'; revision: number }
+  | { state: 'changed'; revision: number; /** The upload that saved it. */ pushId: string | null }
   | { state: 'deleted' }
   /** The server doesn't have it and nobody deleted it. */
   | { state: 'missing' }

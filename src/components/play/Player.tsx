@@ -598,7 +598,12 @@ export function Player(props: {
             key={attempt.id}
             seconds={attempt.elapsedSeconds}
             stopped={attempt.status === 'finished'}
-            onTime={(elapsedSeconds) => state.change((a) => annotate(a, { elapsedSeconds }))}
+            onTime={(seconds) =>
+              state.change((a) =>
+                // Another device may have added time.
+                annotate(a, { elapsedSeconds: Math.max(a.elapsedSeconds, seconds) }),
+              )
+            }
           />
         )}
         {celebrating && (

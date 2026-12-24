@@ -10,6 +10,8 @@ export interface AssetActions {
   addPicture: (data: string) => string;
   /** Adds what isn't here yet. Throws if it couldn't be saved. */
   addMissing: (found: Assets) => Promise<void>;
+  /** Reads them again after a sync. */
+  reload: () => void;
 }
 
 /** The player's own objects and portrait pictures, kept on this device. */
@@ -39,18 +41,20 @@ export function useAssets(onProblem: (text: string) => void): AssetActions {
     [show],
   );
 
-  useEffect(() => {
+  const reload = useCallback(() => {
+    const before = latest.current;
     // Storage problems are already reported where the board loads.
     loadAssets().then(
       (found) => {
         // Anything added before loading finished is newer than what was found.
-        const added = latest.current;
+        const added = latest.current === before ? undefined : latest.current;
         show(found);
-        merge(added);
+        if (added) merge(added);
       },
       () => {},
     );
   }, [show, merge]);
+  useEffect(reload, [reload]);
 
   return useMemo(() => {
     const keep = (changed: Assets, problem: string) => {
@@ -59,6 +63,7 @@ export function useAssets(onProblem: (text: string) => void): AssetActions {
     };
     return {
       assets,
+      reload,
       saveObject: (object) =>
         keep({ customObjects: [object], pictures: {} }, 'Your object couldn’t be saved.'),
       addPicture: (data) => {
@@ -80,5 +85,5 @@ export function useAssets(onProblem: (text: string) => void): AssetActions {
         merge(missing);
       },
     };
-  }, [assets, merge, onProblem]);
+  }, [assets, merge, onProblem, reload]);
 }

@@ -19,6 +19,8 @@ export function Timer(props: {
       props.onTime(seconds);
     }
   });
+  // Another device may have played on.
+  if (props.seconds > seconds) setSeconds(props.seconds);
   const running = !paused && !props.stopped;
   useEffect(() => {
     if (!running) return;

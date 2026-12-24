@@ -31,6 +31,8 @@ export function Library(props: {
   actions: LibraryActions;
   assets: AssetActions;
   marks: Pick<AttemptState, 'settle' | 'reload'>;
+  /** Changes when the boards were changed by a sync or another tab. */
+  news: number;
   onOpened: () => void;
   onNew: () => void;
   onClose: () => void;
@@ -61,7 +63,7 @@ export function Library(props: {
 
   useEffect(() => {
     reload().catch(() => setMessage('The boards on this device couldn’t be opened.'));
-  }, [reload]);
+  }, [reload, props.news]);
 
   /** Runs one change, then shows the list as it is now. */
   const run = async (work: () => Promise<void>, success?: string) => {
@@ -330,8 +332,8 @@ export function Library(props: {
       {deleting && (
         <Sheet title="Delete this board?" onClose={() => setDeleting(undefined)}>
           <p>
-            “{puzzleTitle(deleting)}” and everything marked on it will be deleted from this device.
-            This can’t be undone.
+            “{puzzleTitle(deleting)}” and everything marked on it will be deleted from all your
+            devices. This can’t be undone.
           </p>
           <div className="flex justify-end gap-2">
             <button className="button px-4" onClick={() => setDeleting(undefined)}>

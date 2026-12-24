@@ -183,7 +183,7 @@ export async function pushRecord(
   if (saved) {
     return saved.revision === base
       ? { state: 'steps-differ' }
-      : { state: 'changed', revision: saved.revision };
+      : { state: 'changed', revision: saved.revision, pushId: saved.push_id };
   }
   if (deleted) return { state: 'deleted' };
   if (kind === 'attempt' && !checks.has_board) return { state: 'no-board' };
@@ -213,11 +213,11 @@ export async function deleteRecord(
            AND EXISTS (SELECT 1 FROM deletions WHERE kind = ?1 AND id = ?2 AND push_id = ?3)`,
       )
       .bind(kind, id, pushId),
-    db.prepare(`SELECT revision FROM ${name} WHERE id = ?1`).bind(id),
+    db.prepare(`SELECT revision, push_id FROM ${name} WHERE id = ?1`).bind(id),
     db.prepare(`SELECT ${NOW} AS change`),
   ]);
-  const [left] = rows<{ revision: number }>(results.at(-2));
-  if (left) return { state: 'changed', revision: left.revision };
+  const [left] = rows<{ revision: number; push_id: string | null }>(results.at(-2));
+  if (left) return { state: 'changed', revision: left.revision, pushId: left.push_id };
   return {
     state: 'saved',
     revision: 0,

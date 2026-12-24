@@ -160,7 +160,7 @@ export interface ImportPlan {
 }
 
 /** Whether two values hold the same data. A missing field and an undefined one count as the same. */
-function sameData(a: unknown, b: unknown): boolean {
+export function sameData(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
@@ -171,13 +171,13 @@ function sameData(a: unknown, b: unknown): boolean {
 }
 
 /** Ignores what changes without the board changing. */
-function sameBoard(a: Puzzle, b: Puzzle): boolean {
+export function sameBoard(a: Puzzle, b: Puzzle): boolean {
   const { version, createdAt, updatedAt, archived } = a;
   return sameData(a, { ...b, version, createdAt, updatedAt, archived });
 }
 
 /** Ignores the clock, so a timer that ran on doesn't count as a change. */
-function sameAttempt(a: Attempt, b: Attempt): boolean {
+export function sameAttempt(a: Attempt, b: Attempt): boolean {
   const { revision, createdAt, updatedAt, elapsedSeconds } = a;
   return sameData(a, { ...b, revision, createdAt, updatedAt, elapsedSeconds });
 }
@@ -272,7 +272,7 @@ export type OnDifferent = 'keep-both' | 'replace';
  * Puts one of two versions of an attempt with the earlier ones. The app shows the latest attempt that
  * wasn't abandoned, so this one has to be older than the one that stays in view.
  */
-function asEarlier(attempt: Attempt, shown: Attempt): Attempt {
+export function asEarlier(attempt: Attempt, shown: Attempt): Attempt {
   const oldest = Math.min(Date.parse(attempt.updatedAt), Date.parse(shown.updatedAt) - 1);
   return {
     ...attempt,

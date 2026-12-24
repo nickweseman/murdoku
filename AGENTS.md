@@ -24,14 +24,15 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   The approval didn't say which devices were tried.
 - **Phase 4 (sync, offline use, export and restore): in progress.** The owner approved the plan on 2026-12-23.
   4A (full export and restore) is live as `32a77f0`; the owner confirmed the exports on 2026-12-23. 4B (server
-  side of sync) is built and migration `0002` is applied live. Nothing in the app uses it yet.
-- `npm test` 158/158.
+  side of sync) is live as `4f8c2e8`, with migration `0002` applied. 4C (sync in the app) is built; the owner hasn't
+  tried it on two devices yet.
+- `npm test` 186/186.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 4 follows the plan in "Phase 4 plan" below. 4A and 4B are done; next is 4C. Read `server/wire.ts` and
-"Phase 4B record" first.
+Phase 4 follows the plan in "Phase 4 plan" below. 4A to 4C are built; next is 4D, then the restore
+rehearsal and the owner's checks. Read "Phase 4C record" first.
 
 **What the current code assumes:**
 
@@ -60,7 +61,6 @@ Phase 4 follows the plan in "Phase 4 plan" below. 4A and 4B are done; next is 4C
 **Decided with the plan (owner, 2026-12-23):**
 
 - Sofa and rug can be occupied by default; stove and lamp can't.
-- Boards and custom pictures stay on each device until Phase 4. Export files move them until then.
 - About 60 objects for the first eight themes, and about five for each later theme.
 - The samples on the official book page are enough to recreate the four book boards.
 
@@ -78,7 +78,7 @@ making and deleting a temporary database for the restore rehearsal.
   - An `epoch` value is changed by hand after a point-in-time restore, so devices notice it.
   - Functions check only sizes, ids and the envelope. Full schema checks run in the browser (10 ms limit).
   - Pictures go to R2 by id and are never overwritten or deleted.
-- **4C:** sync a few seconds after a change, on opening or returning, and about every 30 seconds while open. Every
+- **4C, built:** sync a few seconds after a change, on opening or returning, and about every 30 seconds while open. Every
   device gets every board. The footer shows the state. Small choices stay on each device.
   - Both changed: show both copies and ask. The one not picked is kept too, as an earlier attempt or an archived
     board copy. A timer difference alone never asks; the longer time wins. Deleted on one side and changed on the
@@ -97,8 +97,7 @@ making and deleting a temporary database for the restore rehearsal.
   library thumbnails, sound and opening animations are not built. The timer choice is in the History tab.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
   inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
-  same history. Two open tabs each save
-  their own copy today, and the last one to change wins.
+  same history. (Done in 4B and 4C.)
 - **Installable app:** the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need
   to be reachable without sign-in.
 
@@ -114,14 +113,14 @@ making and deleting a temporary database for the restore rehearsal.
   tries, restart), `lists.ts`, `rules.ts`, `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
-  the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
+  the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
   `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
   `Portrait.tsx`, `TextField.tsx` (saves when left),
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; one file
-  per tab), `NewBoard.tsx`, `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
+  per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses. For sync: `changes.ts`,
   `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app).
@@ -150,6 +149,10 @@ making and deleting a temporary database for the restore rehearsal.
   counted, never overwritten.
 - Before another board is opened, `saver.settled()` must succeed, or the open one could be lost.
 - Leave the old `current` record in the `drafts` store alone: it is the backup of the pre-library board.
+- Every change by the player is saved through `writing` in `draftStore.ts`, which marks it as waiting to sync. A board
+  or attempt on screen is saved with the `View` it was loaded with; a `StaleError` means storage has a newer one, so
+  load that. Never save around this, or a synced change can be overwritten.
+- Sync never overwrites something that is waiting here. What changed on both sides becomes a question.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
 - Requests that change something need the header `X-Requested-With: XMLHttpRequest`, or the middleware refuses them.
@@ -211,6 +214,27 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Phase 4C record (2026-12-23)
+
+- **One sync:** list what is new, take it in, then send what is waiting: pictures, own objects, boards, attempts,
+  deletions. One at a time across tabs (Web Lock). Only new undo steps travel, unless the histories differ.
+- **When:** 3 seconds after a change, on opening, returning, leaving and reconnecting, and every 30 seconds while the
+  app is visible.
+- **Device storage** version 4 has a `sync` store. `mark` changes with every save; `waiting` is `clock` when only the
+  timer ran on. A record without an entry was never synced, which is how older boards get sent. The newest upload ids
+  are kept, so a device recognizes its own upload when the answer got lost; the server's `changed` answer names it.
+- **Questions** live in memory and come back after a reload, because the record is still waiting. Boards that aren't
+  picked become "(other copy)" in the archive; marks go under earlier attempts.
+- **New marks on one board from two devices** before they synced are two attempts. The newest is shown, the other is
+  under earlier attempts, and a notice says so.
+- **Unreadable records** from a newer version are left alone, counted in a notice, and read again after an update.
+- **After a restore of the database** (new epoch) every device compares everything again, and may ask.
+- **Bug found on screen and fixed:** a board that began as the blank one wasn't refreshed after a sync.
+- **Checks:** `tests/sync.test.ts` runs two devices with separate storage against the real migrations and SQL. In the
+  built-in Chromium, the production build at two local addresses: both directions, a board conflict, a marks conflict,
+  offline marks, a refused sign-in, two tabs and a deletion.
+- **Not checked:** real devices, the live site with real data (processing time included), and custom pictures on screen.
 
 ### Phase 4B record (2026-12-23)
 

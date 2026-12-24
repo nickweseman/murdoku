@@ -1,6 +1,7 @@
 import { attemptSchema, type Attempt } from '../model/attempt.ts';
 import { readAssets, type Assets } from '../model/assets.ts';
 import { readDraft, type Draft } from '../model/draft.ts';
+import { sameData } from '../model/library.ts';
 import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
 
 /**
@@ -16,11 +17,12 @@ import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
  * - pictures: portraits cropped from photos, as data URLs by id.
  * - attempts: attempt id to attempt without its history, so the library can read them all quickly.
  * - attemptHistories: attempt id to history.
+ * - sync: what each record needs for syncing, by `kind:id`. A record without an entry was never synced.
  * - drafts: the single board from before the library, under `current`, left as a backup. Records that
  *   couldn't be read are set aside here under `damaged-…`.
  */
 const DATABASE = 'murdoku-board';
-const VERSION = 3;
+const VERSION = 4;
 const STORES = [
   'drafts',
   'puzzles',
@@ -30,6 +32,7 @@ const STORES = [
   'pictures',
   'attempts',
   'attemptHistories',
+  'sync',
 ] as const;
 type StoreName = (typeof STORES)[number];
 
@@ -62,14 +65,14 @@ function open(): Promise<IDBDatabase> {
   return connection;
 }
 
-const done = <T>(request: IDBRequest<T>) =>
+export const done = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 
 /** Runs `work` in one transaction, so either all of it is saved or none. */
-async function inTransaction<T>(
+export async function inTransaction<T>(
   mode: IDBTransactionMode,
   work: (store: (name: StoreName) => IDBObjectStore) => Promise<T>,
 ): Promise<T> {
@@ -103,12 +106,98 @@ async function inTransaction<T>(
   return result;
 }
 
-type Stores = Parameters<Parameters<typeof inTransaction>[1]>[0];
+export type Stores = Parameters<Parameters<typeof inTransaction>[1]>[0];
 
-async function readBoard(store: Stores, id: string): Promise<{ draft?: Draft; damaged: boolean }> {
+// --- What syncing needs to know -------------------------------------------------------------------
+
+export interface SyncEntry {
+  /** New after every write, so a copy on screen can tell that it has become old. */
+  mark: string;
+  /** Changes the server doesn't have. `clock` when only the timer ran on. */
+  waiting: false | 'clock' | 'content';
+  /** Deleted here. For an attempt, together with this board. */
+  deleted?: true | string;
+  /** The player already said to delete it, whatever changed elsewhere. */
+  sure?: true;
+  /** Bring it back on the server, where it was deleted. */
+  revive?: true;
+  /** What the server had when they last agreed. Revision 0: nothing. */
+  revision: number;
+  /** Undo steps the server has, or -1 to send the whole history. */
+  steps: number;
+  lastStep: string | null;
+  generation: string | null;
+  /** Uploads that never got an answer. One of them may have been saved. */
+  pushes?: { id: string; mark: string; steps: number; lastStep: string | null; reset: boolean }[];
+}
+
+export const NEW_ENTRY: SyncEntry = {
+  mark: '',
+  waiting: 'content',
+  revision: 0,
+  steps: 0,
+  lastStep: null,
+  generation: null,
+};
+
+export type RecordKind = 'puzzle' | 'attempt' | 'object' | 'picture';
+export const keyOf = (kind: RecordKind, id: string) => `${kind}:${id}`;
+
+export const readEntry = (store: Stores, key: string) =>
+  done(store('sync').get(key)) as Promise<SyncEntry | undefined>;
+
+/** The stored version that a copy on screen came from. Saving the copy moves it along. */
+export interface View {
+  mark: string;
+}
+const views = new WeakMap<object, View>();
+/** For a board or attempt just read from storage, or a new one. */
+export const viewOf = (loaded: object): View => views.get(loaded) ?? { mark: '' };
+
+/** The record was changed by a sync or another tab, so saving the older copy would undo that. */
+export class StaleError extends Error {}
+
+const listeners = new Set<(keys: string[]) => void>();
+/** Reports changes made here, after they are saved. */
+export function onSaved(listener: (keys: string[]) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+type Touch = (key: string, change?: 'clock' | 'content', view?: View) => Promise<void>;
+
+/** Saves changes made by the player, and marks them as waiting to be synced. */
+async function writing(work: (store: Stores, touch: Touch) => Promise<void>): Promise<void> {
+  const moved: [View, string][] = [];
+  const keys: string[] = [];
+  await inTransaction('readwrite', (store) =>
+    work(store, async (key, change = 'content', view) => {
+      const entry = await readEntry(store, key);
+      if (view && (entry?.mark ?? '') !== view.mark) throw new StaleError(key);
+      const { deleted: _, sure: __, ...rest } = entry ?? NEW_ENTRY;
+      const mark = crypto.randomUUID();
+      const waiting =
+        change === 'clock' && entry && entry.waiting !== 'content' ? 'clock' : 'content';
+      store('sync').put({ ...rest, mark, waiting } satisfies SyncEntry, key);
+      if (view) moved.push([view, mark]);
+      keys.push(key);
+    }),
+  );
+  for (const [view, mark] of moved) view.mark = mark;
+  for (const listener of listeners) listener(keys);
+}
+
+// --- Boards ---------------------------------------------------------------------------------------
+
+export async function readBoard(
+  store: Stores,
+  id: string,
+): Promise<{ draft?: Draft; damaged: boolean }> {
   const puzzle: unknown = await done(store('puzzles').get(id));
   if (puzzle === undefined) return { damaged: false };
   const draft = readDraft({ puzzle, history: await done(store('histories').get(id)) });
+  const entry = await readEntry(store, keyOf('puzzle', id));
+  if (draft) views.set(draft, { mark: entry?.mark ?? '' });
   return { draft, damaged: !draft };
 }
 
@@ -166,22 +255,24 @@ export const loadBoard = (id: string): Promise<LoadResult> =>
 export const setOpenBoard = (id: string): Promise<void> =>
   inTransaction('readwrite', async (store) => void store('state').put(id, 'open'));
 
-function putBoards(store: Stores, drafts: Draft[]): void {
+export function putBoards(store: Stores, drafts: Draft[]): void {
   for (const { puzzle, history } of drafts) {
     store('puzzles').put(puzzle, puzzle.id);
     store('histories').put(history, puzzle.id);
   }
 }
 
-function putAttempts(store: Stores, attempts: Attempt[]): void {
+export function putAttempts(store: Stores, attempts: Attempt[]): void {
   for (const { history, ...rest } of attempts) {
     store('attempts').put(rest, rest.id);
     store('attemptHistories').put(history, rest.id);
   }
 }
 
-export function saveBoards(drafts: Draft[], openId?: string): Promise<void> {
-  return inTransaction('readwrite', async (store) => {
+/** With a `view`, for one board, it throws a StaleError if the stored board isn't the one it came from. */
+export function saveBoards(drafts: Draft[], openId?: string, view?: View): Promise<void> {
+  return writing(async (store, touch) => {
+    for (const { puzzle } of drafts) await touch(keyOf('puzzle', puzzle.id), 'content', view);
     putBoards(store, drafts);
     if (openId) store('state').put(openId, 'open');
   });
@@ -189,7 +280,7 @@ export function saveBoards(drafts: Draft[], openId?: string): Promise<void> {
 
 /** Saves boards and marks together, so a restore can't stop halfway. */
 export const saveImported = (drafts: Draft[], attempts: Attempt[]): Promise<void> =>
-  inTransaction('readwrite', async (store) => {
+  writing(async (store, touch) => {
     // An unreadable record under the same id is set aside, never overwritten.
     const setAside = (id: string, record: unknown) =>
       store('drafts').put(record, `damaged-${new Date().toISOString()}-${id}`);
@@ -210,6 +301,15 @@ export const saveImported = (drafts: Draft[], attempts: Attempt[]): Promise<void
       };
       if (!attemptSchema.safeParse(whole).success) setAside(id, whole);
     }
+    for (const { puzzle } of drafts) {
+      const key = keyOf('puzzle', puzzle.id);
+      await touch(key);
+      // Restoring a board that was deleted is meant, so the server shouldn't object.
+      const entry = (await readEntry(store, key))!;
+      if (entry.revision === 0)
+        store('sync').put({ ...entry, revive: true } satisfies SyncEntry, key);
+    }
+    for (const { id } of attempts) await touch(keyOf('attempt', id));
     putBoards(store, drafts);
     putAttempts(store, attempts);
   });
@@ -225,31 +325,92 @@ export function loadAssets(): Promise<Assets> {
 }
 
 export const saveAssets = ({ customObjects, pictures }: Assets): Promise<void> =>
-  inTransaction('readwrite', async (store) => {
-    for (const object of customObjects) store('customObjects').put(object, object.id);
-    for (const [id, data] of Object.entries(pictures)) store('pictures').put(data, id);
+  writing(async (store, touch) => {
+    for (const object of customObjects) {
+      await touch(keyOf('object', object.id));
+      store('customObjects').put(object, object.id);
+    }
+    for (const [id, data] of Object.entries(pictures)) {
+      await touch(keyOf('picture', id));
+      store('pictures').put(data, id);
+    }
   });
 
 export const listPuzzles = () => inTransaction('readonly', readPuzzles);
 
+/** Ids of a board's attempts, readable or not. */
+export async function attemptIds(store: Stores, puzzleId: string): Promise<string[]> {
+  const attempts = (await done(store('attempts').getAll())) as Attempt[];
+  return attempts.filter((attempt) => attempt.puzzleId === puzzleId).map(({ id }) => id);
+}
+
+/** Takes the board and its attempts out of storage, and returns the ids of the attempts. */
+export async function dropBoard(store: Stores, id: string): Promise<string[]> {
+  const attempts = await attemptIds(store, id);
+  store('puzzles').delete(id);
+  store('histories').delete(id);
+  for (const attemptId of attempts) {
+    store('attempts').delete(attemptId);
+    store('attemptHistories').delete(attemptId);
+  }
+  return attempts;
+}
+
 /** Takes the board's attempts with it. */
-export function deleteBoard(id: string): Promise<void> {
-  return inTransaction('readwrite', async (store) => {
-    store('puzzles').delete(id);
-    store('histories').delete(id);
-    const attempts: unknown[] = await done(store('attempts').getAll());
-    for (const { id: attemptId, puzzleId } of attempts as Attempt[]) {
-      if (puzzleId !== id) continue;
-      store('attempts').delete(attemptId);
-      store('attemptHistories').delete(attemptId);
+export async function deleteBoard(id: string): Promise<void> {
+  const key = keyOf('puzzle', id);
+  await inTransaction('readwrite', async (store) => {
+    const attempts = await dropBoard(store, id);
+    const entry = await readEntry(store, key);
+    // The server has to hear about it only if it may have the board.
+    if (entry && (entry.revision > 0 || entry.pushes)) {
+      const mark = crypto.randomUUID();
+      store('sync').put(
+        { ...entry, mark, waiting: 'content', deleted: true } satisfies SyncEntry,
+        key,
+      );
+    } else store('sync').delete(key);
+    for (const attemptId of attempts) {
+      const attemptKey = keyOf('attempt', attemptId);
+      const known = await readEntry(store, attemptKey);
+      if (known) {
+        store('sync').put(
+          { ...known, waiting: false, deleted: id } satisfies SyncEntry,
+          attemptKey,
+        );
+      }
     }
   });
+  for (const listener of listeners) listener([key]);
 }
 
 // --- Attempts -------------------------------------------------------------------------------------
 
-export const saveAttempts = (attempts: Attempt[]): Promise<void> =>
-  inTransaction('readwrite', async (store) => putAttempts(store, attempts));
+/** True if two versions differ only in the timer. Quick, because steps are only ever added. */
+async function onlyClock(store: Stores, attempt: Attempt): Promise<boolean> {
+  const saved = (await done(store('attempts').get(attempt.id))) as Attempt | undefined;
+  const old = (await done(store('attemptHistories').get(attempt.id))) as
+    Attempt['history'] | undefined;
+  if (!saved || !old) return false;
+  const { history, elapsedSeconds, updatedAt, ...rest } = attempt;
+  return (
+    old.steps.length === history.steps.length &&
+    old.current === history.current &&
+    old.tip === history.tip &&
+    sameData(old.labels, history.labels) &&
+    sameData({ ...saved, elapsedSeconds, updatedAt }, { ...rest, elapsedSeconds, updatedAt })
+  );
+}
+
+/** With a `view`, for one attempt, it throws a StaleError like `saveBoards`. */
+export const saveAttempts = (attempts: Attempt[], view?: View): Promise<void> =>
+  writing(async (store, touch) => {
+    for (const attempt of attempts) {
+      const change = (await onlyClock(store, attempt)) ? 'clock' : 'content';
+      await touch(keyOf('attempt', attempt.id), change, view);
+    }
+    putAttempts(store, attempts);
+  });
 
 /** Every board and attempt with its history. Unreadable ones are left alone and counted. */
 export function loadEverything(): Promise<{
@@ -287,8 +448,11 @@ export function loadAttempts(puzzleId: string): Promise<{ attempts: Attempt[]; d
       if (item.puzzleId !== puzzleId) continue;
       const history: unknown = await done(store('attemptHistories').get(item.id));
       const parsed = attemptSchema.safeParse({ ...item, history });
-      if (parsed.success) attempts.push(parsed.data);
-      else damaged++;
+      if (parsed.success) {
+        const entry = await readEntry(store, keyOf('attempt', item.id));
+        views.set(parsed.data, { mark: entry?.mark ?? '' });
+        attempts.push(parsed.data);
+      } else damaged++;
     }
     attempts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return { attempts, damaged };
@@ -321,6 +485,8 @@ export function createSaver<T>(
   save: (item: T) => Promise<void>,
   idOf: (item: T) => string,
   onChange: (state: 'saving' | 'saved' | 'failed') => void,
+  /** Called instead of failing when a newer version was stored in the meantime. */
+  onStale: (item: T) => void = () => {},
 ) {
   const waiting = new Map<string, T>();
   const failed = new Map<string, T>();
@@ -334,8 +500,11 @@ export function createSaver<T>(
       try {
         await save(item);
         failed.delete(id);
-      } catch {
-        failed.set(id, item);
+      } catch (error) {
+        if (error instanceof StaleError) {
+          failed.delete(id);
+          onStale(item);
+        } else failed.set(id, item);
       }
     }
     running = undefined;
