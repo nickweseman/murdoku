@@ -9,7 +9,7 @@ import {
   type Draft,
 } from '../model/draft.ts';
 import { createHistory } from '../model/history.ts';
-import { copyPuzzle, type ImportPlan } from '../model/library.ts';
+import { copyPuzzle, resolveImport, type ImportPlan, type OnDifferent } from '../model/library.ts';
 import type { Grid, Puzzle } from '../model/puzzle.ts';
 import {
   createSaver,
@@ -19,6 +19,7 @@ import {
   loadBoard,
   loadLastBoard,
   saveBoards,
+  saveImported,
   setOpenBoard,
   type Progress,
 } from './draftStore.ts';
@@ -39,7 +40,9 @@ export interface LibraryActions {
   setArchived: (id: string, archived: boolean) => Promise<void>;
   remove: (id: string) => Promise<void>;
   /** Replacing a board is a step in its history, so undo brings the old one back. */
-  addImported: (plan: ImportPlan, onDifferent: 'keep-both' | 'replace') => Promise<void>;
+  addImported: (plan: ImportPlan, onDifferent: OnDifferent) => Promise<void>;
+  /** Waits until the open board is saved. */
+  settle: () => Promise<void>;
 }
 
 /** The board being built: loaded from this device, and saved back after every step. */
@@ -51,6 +54,8 @@ export function useDraft() {
   const [canSave, setCanSave] = useState(false);
   const canSaveRef = useRef(false);
   const latest = useRef<Draft>(undefined);
+  /** A new board that nothing has been drawn on, so it isn't saved yet. */
+  const blankId = useRef<string>(undefined);
   const saverRef = useRef<ReturnType<typeof createSaver<Draft>>>(undefined);
   saverRef.current ??= createSaver(
     (d) => saveBoards([d], d.puzzle.id),
@@ -63,6 +68,14 @@ export function useDraft() {
     latest.current = next;
     setDraft(next);
   }, []);
+  const showBlank = useCallback(
+    (rows?: number, columns?: number) => {
+      const blank = createDraft(rows, columns);
+      blankId.current = blank.puzzle.id;
+      show(blank);
+    },
+    [show],
+  );
 
   useEffect(() => {
     let stale = false;
@@ -72,18 +85,19 @@ export function useDraft() {
         setDamaged(result.damaged);
         canSaveRef.current = true;
         setCanSave(true);
-        show(result.draft ?? createDraft());
+        if (result.draft) show(result.draft);
+        else showBlank();
       },
       () => {
         if (stale) return;
         setSaveState('failed');
-        show(createDraft());
+        showBlank();
       },
     );
     return () => {
       stale = true;
     };
-  }, [show]);
+  }, [show, showBlank]);
 
   const update = useCallback(
     (change: (draft: Draft) => Draft) => {
@@ -111,6 +125,7 @@ export function useDraft() {
       return found;
     };
     return {
+      settle,
       async list() {
         await saver.settled();
         return { ...(await listPuzzles()), progress: await listProgress() };
@@ -124,7 +139,7 @@ export function useDraft() {
       },
       async create(rows, columns) {
         await settle();
-        show(createDraft(rows, columns));
+        showBlank(rows, columns);
       },
       async duplicate(id) {
         await settle();
@@ -144,28 +159,36 @@ export function useDraft() {
       async remove(id) {
         await settle();
         await deleteBoard(id);
-        if (latest.current?.puzzle.id === id) show((await loadLastBoard()).draft ?? createDraft());
+        if (latest.current?.puzzle.id !== id) return;
+        const { draft: next } = await loadLastBoard();
+        if (next) show(next);
+        else showBlank();
       },
       async addImported(plan, onDifferent) {
         await settle();
-        const drafts = plan.added.map((puzzle) => ({ puzzle, history: createHistory() }));
-        for (const puzzle of plan.different) {
-          if (onDifferent === 'keep-both') {
-            drafts.push({ puzzle: copyPuzzle(puzzle), history: createHistory() });
-          } else {
-            const mine = await load(puzzle.id);
-            const { createdAt, archived } = mine.puzzle;
-            drafts.push(commitPuzzle(mine, { ...puzzle, createdAt, archived }));
-          }
+        const { drafts, replacements, attempts } = resolveImport(plan, onDifferent);
+        for (const puzzle of replacements) {
+          const mine = await load(puzzle.id);
+          const { createdAt, archived } = mine.puzzle;
+          drafts.push(commitPuzzle(mine, { ...puzzle, createdAt, archived }));
         }
-        await saveBoards(drafts);
+        await saveImported(drafts, attempts);
         const replaced = drafts.find((d) => d.puzzle.id === latest.current?.puzzle.id);
         if (replaced) show(replaced);
       },
     };
-  }, [saver, show]);
+  }, [saver, show, showBlank]);
+
+  /** Saves a blank board once it has marks, which would be lost without it. */
+  const keepBoard = useCallback(() => {
+    const now = latest.current;
+    if (!canSaveRef.current || !now || now.puzzle.id !== blankId.current) return;
+    blankId.current = undefined;
+    void saver.save(now);
+  }, [saver]);
 
   return {
+    keepBoard,
     draft,
     saveState,
     damaged,

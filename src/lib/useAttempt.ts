@@ -11,6 +11,10 @@ export interface AttemptState {
   change: (change: (attempt: Attempt) => Attempt) => void;
   startOver: () => void;
   reopen: (id: string) => void;
+  /** Waits until the marks are saved. Throws if they can't be. */
+  settle: () => Promise<void>;
+  /** Reads the marks again after an import. */
+  reload: () => void;
 }
 
 /** The player's marks on the open puzzle, saved on this device after every change. */
@@ -18,7 +22,10 @@ export function useAttempt(
   puzzleId: string | undefined,
   canSave: boolean,
   onProblem: (text: string) => void,
+  /** Called before marks are saved, so that their board is saved too. */
+  keepBoard: () => void,
 ): AttemptState {
+  const [reloads, setReloads] = useState(0);
   const [state, setState] = useState<{ puzzleId: string; attempt: Attempt; earlier: Attempt[] }>();
   const latest = useRef(state);
   const report = useRef(onProblem);
@@ -72,13 +79,15 @@ export function useAttempt(
     return () => {
       stale = true;
     };
-  }, [puzzleId, canSave, saver, show]);
+  }, [puzzleId, canSave, saver, show, reloads]);
 
   const save = useCallback(
     (...attempts: Attempt[]) => {
-      if (canSave) for (const attempt of attempts) void saver.save(attempt);
+      if (!canSave) return;
+      keepBoard();
+      for (const attempt of attempts) void saver.save(attempt);
     },
-    [canSave, saver],
+    [canSave, saver, keepBoard],
   );
 
   const change = useCallback(
@@ -118,6 +127,10 @@ export function useAttempt(
     attempt: current?.attempt,
     earlier: current?.earlier ?? [],
     change,
+    settle: useCallback(async () => {
+      if (!(await saver.settled())) throw new Error('The marks could not be saved');
+    }, [saver]),
+    reload: useCallback(() => setReloads((n) => n + 1), []),
     startOver: useCallback(
       () => setAside(() => createAttempt({ id: latest.current!.puzzleId })),
       [setAside],

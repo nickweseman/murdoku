@@ -37,14 +37,15 @@ function useSignedOut(): boolean {
 }
 
 export function App() {
-  const { draft, saveState, damaged, canSave, library, edit, editPuzzle, undo, redo } = useDraft();
+  const { draft, saveState, damaged, canSave, library, keepBoard, edit, editPuzzle, undo, redo } =
+    useDraft();
   const signedOut = useSignedOut();
   const [dialog, setDialog] = useState<'library' | 'new' | 'details' | 'people'>();
   const [problem, setProblem] = useState<string>();
   const assets = useAssets(setProblem);
   const [restarts, setRestarts] = useState(0);
   const [mode, setMode] = useState<'build' | 'play'>(() => readPref('mode', 'build'));
-  const marks = useAttempt(draft?.puzzle.id, canSave, setProblem);
+  const marks = useAttempt(draft?.puzzle.id, canSave, setProblem, keepBoard);
   /** The step being labeled. */
   const [labeling, setLabeling] = useState<{ stepId: string | null }>();
   const [covered, setCovered] = useState<string>();
@@ -290,6 +291,7 @@ export function App() {
           openId={draft?.puzzle.id}
           actions={library}
           assets={assets}
+          marks={marks}
           onNew={() => setDialog('new')}
           onOpened={() => setDialog(undefined)}
           onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}

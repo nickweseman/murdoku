@@ -1,31 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LibraryActions } from '../lib/useDraft.ts';
+import type { AttemptState } from '../lib/useAttempt.ts';
 import { shareFile } from '../lib/files.ts';
 import {
+  backupText,
   exportFileName,
   exportText,
   findPuzzles,
+  importQuestions,
   planImport,
   puzzleTitle,
   type ImportPlan,
   type LibraryQuery,
+  type OnDifferent,
   type Shelf,
   type SortBy,
 } from '../model/library.ts';
 import { usedAssets } from '../model/assets.ts';
-import type { Progress } from '../lib/draftStore.ts';
+import { loadEverything, type Progress } from '../lib/draftStore.ts';
 import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { Thumbnail } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Sheet } from './Sheet.tsx';
 
-const count = (n: number) => `${n} board${n === 1 ? '' : 's'}`;
+const count = (n: number, thing = 'board') => `${n} ${thing}${n === 1 ? '' : 's'}`;
 
 export function Library(props: {
   openId: string | undefined;
   actions: LibraryActions;
   assets: AssetActions;
+  marks: Pick<AttemptState, 'settle' | 'reload'>;
   onOpened: () => void;
   onNew: () => void;
   onClose: () => void;
@@ -37,6 +42,8 @@ export function Library(props: {
   const [message, setMessage] = useState<string>();
   const [deleting, setDeleting] = useState<Puzzle>();
   const [importing, setImporting] = useState<ImportPlan>();
+  /** A finished file that the browser will only hand over after another tap. */
+  const [ready, setReady] = useState<{ name: string; text: string; message: string }>();
   const [query, setQuery] = useState<LibraryQuery>({
     search: '',
     shelf: 'all',
@@ -76,13 +83,40 @@ export function Library(props: {
     [puzzles],
   );
 
-  const exportBoards = (boards: Puzzle[], assets = usedAssets(boards, props.assets.assets)) =>
-    shareFile(exportFileName(boards), exportText(boards, assets)).catch(() =>
-      setMessage('The file couldn’t be made.'),
-    );
+  const handOver = async (file: { name: string; text: string; message: string }) => {
+    const result = await shareFile(file.name, file.text);
+    setReady(result === 'needs-tap' ? file : undefined);
+    setMessage(result === 'done' ? file.message : undefined);
+  };
 
-  const finishImport = (plan: ImportPlan, onDifferent: 'keep-both' | 'replace') => {
+  const exportBoard = (board: Puzzle) =>
+    handOver({
+      name: exportFileName([board]),
+      text: exportText([board], usedAssets([board], props.assets.assets)),
+      message: `Exported “${puzzleTitle(board)}” without marks.`,
+    }).catch(() => setMessage('The file couldn’t be made.'));
+
+  const readEverything = async () => {
+    await actions.settle();
+    await props.marks.settle();
+    return loadEverything();
+  };
+
+  const exportEverything = async () => {
+    const { drafts, attempts, damaged: left } = await readEverything();
+    await handOver({
+      name: exportFileName([]),
+      text: backupText(drafts, attempts, props.assets.assets),
+      message:
+        `Exported ${count(drafts.length)} and ${count(attempts.length, 'set')} of marks.` +
+        (left > 0 ? ` ${left} couldn’t be read and aren’t in the file.` : ''),
+    });
+  };
+
+  const finishImport = (plan: ImportPlan, onDifferent: OnDifferent) => {
     setImporting(undefined);
+    const { inFile, same } = plan.attempts;
+    const marks = inFile.length - same.size;
     const parts = [
       plan.added.length > 0 && `Added ${count(plan.added.length)}.`,
       plan.different.length > 0 &&
@@ -90,22 +124,33 @@ export function Library(props: {
           ? `Replaced ${count(plan.different.length)}; undo brings the old one back.`
           : `Added ${count(plan.different.length)} as copies.`),
       plan.same.length > 0 && `${count(plan.same.length)} already here.`,
-      plan.unreadable > 0 && `${count(plan.unreadable)} couldn’t be read.`,
+      marks > 0 && `Added ${count(marks, 'set')} of marks.`,
+      onDifferent === 'replace' &&
+        plan.attempts.changed.size > 0 &&
+        'The marks that were here are under earlier attempts.',
+      plan.unreadable > 0 && `${count(plan.unreadable, 'item')} couldn’t be read.`,
     ];
     void run(
       async () => {
         await props.assets.addMissing(plan.assets);
+        await props.marks.settle();
         await actions.addImported(plan, onDifferent);
+        props.marks.reload();
       },
       parts.filter(Boolean).join(' ') || 'The file has no boards in it.',
     );
   };
 
   const readFile = async (file: File) => {
-    // Read the list again, so boards changed in the meantime are compared as they are now.
-    const plan = planImport(await file.text(), (await actions.list()).puzzles);
+    // Read everything again, so changes made in the meantime are compared as they are now.
+    const here = await readEverything();
+    const plan = planImport(
+      await file.text(),
+      here.drafts.map(({ puzzle }) => puzzle),
+      here.attempts,
+    );
     if (!plan) return setMessage('That file isn’t a board export.');
-    if (plan.different.length > 0) setImporting(plan);
+    if (importQuestions(plan, puzzles ?? []).length > 0) setImporting(plan);
     else finishImport(plan, 'keep-both');
   };
 
@@ -121,9 +166,12 @@ export function Library(props: {
         <button
           className="button px-3"
           disabled={!puzzles?.length}
-          onClick={() => void exportBoards(puzzles!, props.assets.assets)}
+          title="Save every board, mark, note and picture in one file"
+          onClick={() =>
+            void exportEverything().catch(() => setMessage('The file couldn’t be made.'))
+          }
         >
-          Export all
+          Export everything
         </button>
         <input
           ref={picker}
@@ -187,6 +235,19 @@ export function Library(props: {
       </div>
 
       <div role="status">
+        {ready && (
+          <p className="rounded-lg bg-(--accent-soft) p-2">
+            The file is ready.{' '}
+            <button
+              className="button px-3"
+              onClick={() =>
+                void handOver(ready).catch(() => setMessage('The file couldn’t be made.'))
+              }
+            >
+              Save the file
+            </button>
+          </p>
+        )}
         {message && <p className="rounded-lg bg-(--accent-soft) p-2">{message}</p>}
         {damaged > 0 && (
           <p className="text-(--problem)">
@@ -242,7 +303,7 @@ export function Library(props: {
               {(
                 [
                   ['duplicate', 'Duplicate', () => run(() => actions.duplicate(puzzle.id))],
-                  ['export', 'Export', () => exportBoards([puzzle])],
+                  ['export', 'Export', () => exportBoard(puzzle)],
                   [
                     'archive',
                     puzzle.archived ? 'Take out of the archive' : 'Archive',
@@ -292,10 +353,18 @@ export function Library(props: {
         <Sheet title="Some boards are already here" onClose={() => setImporting(undefined)}>
           <p>These are different in the file:</p>
           <ul className="list-disc pl-5">
-            {importing.different.map((puzzle) => (
-              <li key={puzzle.id}>{puzzleTitle(puzzle)}</li>
+            {importQuestions(importing, puzzles ?? []).map(({ puzzle, board, marks }) => (
+              <li key={puzzle.id}>
+                {puzzleTitle(puzzle)} (
+                {[board && 'board', marks && 'marks'].filter(Boolean).join(' and ')})
+              </li>
             ))}
           </ul>
+          <p className="text-sm text-(--text-muted)">
+            Keep both adds the file’s boards as copies and its marks under earlier attempts. Use the
+            file’s puts them in place; undo brings an old board back, and your marks move to earlier
+            attempts.
+          </p>
           <div className="flex justify-end gap-2">
             <button className="button px-4" onClick={() => finishImport(importing, 'replace')}>
               Use the file’s

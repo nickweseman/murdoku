@@ -166,15 +166,53 @@ export const loadBoard = (id: string): Promise<LoadResult> =>
 export const setOpenBoard = (id: string): Promise<void> =>
   inTransaction('readwrite', async (store) => void store('state').put(id, 'open'));
 
+function putBoards(store: Stores, drafts: Draft[]): void {
+  for (const { puzzle, history } of drafts) {
+    store('puzzles').put(puzzle, puzzle.id);
+    store('histories').put(history, puzzle.id);
+  }
+}
+
+function putAttempts(store: Stores, attempts: Attempt[]): void {
+  for (const { history, ...rest } of attempts) {
+    store('attempts').put(rest, rest.id);
+    store('attemptHistories').put(history, rest.id);
+  }
+}
+
 export function saveBoards(drafts: Draft[], openId?: string): Promise<void> {
   return inTransaction('readwrite', async (store) => {
-    for (const { puzzle, history } of drafts) {
-      store('puzzles').put(puzzle, puzzle.id);
-      store('histories').put(history, puzzle.id);
-    }
+    putBoards(store, drafts);
     if (openId) store('state').put(openId, 'open');
   });
 }
+
+/** Saves boards and marks together, so a restore can't stop halfway. */
+export const saveImported = (drafts: Draft[], attempts: Attempt[]): Promise<void> =>
+  inTransaction('readwrite', async (store) => {
+    // An unreadable record under the same id is set aside, never overwritten.
+    const setAside = (id: string, record: unknown) =>
+      store('drafts').put(record, `damaged-${new Date().toISOString()}-${id}`);
+    for (const { puzzle } of drafts) {
+      const { damaged } = await readBoard(store, puzzle.id);
+      if (!damaged) continue;
+      setAside(puzzle.id, {
+        puzzle: await done(store('puzzles').get(puzzle.id)),
+        history: await done(store('histories').get(puzzle.id)),
+      });
+    }
+    for (const { id } of attempts) {
+      const saved: unknown = await done(store('attempts').get(id));
+      if (saved === undefined) continue;
+      const whole = {
+        ...(saved as object),
+        history: await done(store('attemptHistories').get(id)),
+      };
+      if (!attemptSchema.safeParse(whole).success) setAside(id, whole);
+    }
+    putBoards(store, drafts);
+    putAttempts(store, attempts);
+  });
 
 /** Unreadable ones are left where they are and skipped. */
 export function loadAssets(): Promise<Assets> {
@@ -211,12 +249,33 @@ export function deleteBoard(id: string): Promise<void> {
 // --- Attempts -------------------------------------------------------------------------------------
 
 export const saveAttempts = (attempts: Attempt[]): Promise<void> =>
-  inTransaction('readwrite', async (store) => {
-    for (const { history, ...rest } of attempts) {
-      store('attempts').put(rest, rest.id);
-      store('attemptHistories').put(history, rest.id);
+  inTransaction('readwrite', async (store) => putAttempts(store, attempts));
+
+/** Every board and attempt with its history. Unreadable ones are left alone and counted. */
+export function loadEverything(): Promise<{
+  drafts: Draft[];
+  attempts: Attempt[];
+  damaged: number;
+}> {
+  return inTransaction('readonly', async (store) => {
+    const drafts: Draft[] = [];
+    const attempts: Attempt[] = [];
+    let damaged = 0;
+    for (const id of await done(store('puzzles').getAllKeys())) {
+      const { draft } = await readBoard(store, String(id));
+      if (draft) drafts.push(draft);
+      else damaged++;
     }
+    for (const id of await done(store('attempts').getAllKeys())) {
+      const item = (await done(store('attempts').get(id))) as object;
+      const history: unknown = await done(store('attemptHistories').get(id));
+      const parsed = attemptSchema.safeParse({ ...item, history });
+      if (parsed.success) attempts.push(parsed.data);
+      else damaged++;
+    }
+    return { drafts, attempts, damaged };
   });
+}
 
 /** Attempts at one puzzle, the last one changed first. Unreadable ones are left alone and counted. */
 export function loadAttempts(puzzleId: string): Promise<{ attempts: Attempt[]; damaged: number }> {

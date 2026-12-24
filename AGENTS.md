@@ -22,14 +22,15 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 - **Phases 2, 3 and 3b: CLOSED / approved together (owner, 2026-12-23).** Full builder and library; play mode
   with notes, rules and labeled history; solving lists, custom rows, margin labels and tries. Live as `7460b6d`.
   The approval didn't say which devices were tried.
-- **Phase 4 (sync, offline use, export and restore): next, not started.**
-- `npm test` 135/135.
+- **Phase 4 (sync, offline use, export and restore): in progress.** The owner approved the plan on 2026-12-23.
+  Step 4A (full export and restore) is built. **Waiting for the owner to export everything on both devices;
+  don't start 4C before that.**
+- `npm test` 145/145.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Plan Phase 4 and get the owner's approval before changing code. Read "Phase 4" under "Notes for later phases"
-first.
+Phase 4 follows the plan in "Phase 4 plan" below. 4A is done; next is 4B, once the owner confirms the exports.
 
 **What the current code assumes:**
 
@@ -62,6 +63,32 @@ first.
 - About 60 objects for the first eight themes, and about five for each later theme.
 - The samples on the official book page are enough to recreate the four book boards.
 
+### Phase 4 plan (approved by the owner, 2026-12-23)
+
+One sign-off, after 4D. Approval covers pushing each step, applying migration `0002` to the live database, and
+making and deleting a temporary database for the restore rehearsal.
+
+- **4A, done:** full export and restore. Then stop until both devices are exported.
+- **4B:** migration `0002` and the sync, record, picture and sign-in routes. Nothing visible.
+  - Existing tables gain sync columns; history gets its own rows, added in batches; deletions are recorded.
+    `custom_objects` is rebuilt, after checking that the live table is empty.
+  - Revision numbers decide conflicts, never device clocks. Each upload has an id, so a retry can't save twice.
+    A server-wide change counter tells a device what is new.
+  - An `epoch` value is changed by hand after a point-in-time restore, so devices notice it.
+  - Functions check only sizes, ids and the envelope. Full schema checks run in the browser (10 ms limit).
+  - Pictures go to R2 by id and are never overwritten or deleted.
+- **4C:** sync a few seconds after a change, on opening or returning, and about every 30 seconds while open. Every
+  device gets every board. The footer shows the state. Small choices stay on each device.
+  - Both changed: show both copies and ask. The one not picked is kept too, as an earlier attempt or an archived
+    board copy. A timer difference alone never asks; the longer time wins. Deleted on one side and changed on the
+    other: ask. Custom objects: the last to sync wins.
+  - First sync: the same id with the same content links up silently. Use `sameData` in `library.ts`.
+  - Open tabs tell each other about saves.
+- **4D:** a hand-written service worker, a PNG home-screen icon, and an "Update ready" button. The app opens from
+  the device even when the sign-in has expired, and never reloads by itself.
+- **Checks:** real migrations in tests with two simulated devices; a point-in-time restore rehearsed on a temporary
+  database; the owner tries both directions, airplane mode, a conflict, and the home-screen icon and sign-in.
+
 ### Notes for later phases
 
 - **Phase 3b storage:** the spec asks for a migration, but attempts are stored whole as JSON, so none was needed.
@@ -69,7 +96,7 @@ first.
   library thumbnails, sound and opening animations are not built. The timer choice is in the History tab.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
   inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
-  same history. Export files don't carry attempts yet. Two open tabs each save
+  same history. Two open tabs each save
   their own copy today, and the last one to change wins.
 - **Installable app:** the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need
   to be reachable without sign-in.
@@ -79,7 +106,7 @@ first.
 - `src/model/`: the data model and board logic, with no DOM or React. `geometry.ts` (square and edge
   keys); `puzzle.ts`, `attempt.ts`, `photoImport.ts` (zod schemas, types, blank-record factories);
   `history.ts` (undo steps, shared by builder and attempts); `rooms.ts` (walls and rooms in step);
-  `strokes.ts` (what a drag does); `library.ts` (find, copy, export, import); `objectTypes.ts` (the palette's data, search,
+  `strokes.ts` (what a drag does); `library.ts` (find, copy, export, restore); `objectTypes.ts` (the palette's data, search,
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
@@ -178,6 +205,21 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Phase 4A record (2026-12-23)
+
+- **Export everything** saves every board, undo history, attempt, custom object and picture in one file (format
+  version 2). Version 1 files still import. The export button on one board still saves that board alone, without marks.
+- **Restore** is Import. New items are added and equal ones skipped. For different ones the app asks once. Keep both
+  adds the file's boards as copies, with their marks and undo steps. Use the file's replaces the board as an undo
+  step. Either way, the version of an attempt that isn't picked goes under earlier attempts.
+- Boards and marks are saved in one transaction. An unreadable record under the same id is set aside first.
+- If the browser refuses the share sheet because making the file took too long, a "Save the file" button appears.
+- **Bug fixed:** marks made on a blank new board were saved without the board. The first mark now saves both.
+- **Checks:** `tests/backup.test.ts`. In the built-in Chromium, the export button's file was made from 4 local test
+  boards and 3 attempts. The same content was then imported into the production build with empty storage, and every
+  record matched. A second import changed nothing.
+- **Not checked:** the share sheet and restoring on a real iPhone, and Edge.
 
 ### Phases 2, 3 and 3b record (2026-12-23)
 

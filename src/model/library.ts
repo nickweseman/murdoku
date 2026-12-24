@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { readAssets, type Assets } from './assets.ts';
-import { diff } from './history.ts';
+import { attemptSchema, type Attempt } from './attempt.ts';
+import type { Draft } from './draft.ts';
+import { createHistory, historySchema, type History } from './history.ts';
 import { puzzleSchema, type Puzzle } from './puzzle.ts';
 
-/** Finding, copying and exchanging boards. Saving them is in lib/draftStore.ts. */
+/** Finding, copying, exporting and restoring boards. Saving them is in lib/draftStore.ts. */
 
 export const DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Expert'];
 
@@ -87,19 +89,41 @@ export function copyPuzzle(puzzle: Puzzle, now = new Date()): Puzzle {
 
 const exportSchema = z.object({
   format: z.literal('murdoku-boards'),
-  formatVersion: z.literal(1),
+  // Version 2 added the undo histories and the attempts.
+  formatVersion: z.union([z.literal(1), z.literal(2)]),
   puzzles: z.array(z.unknown()),
-  // Missing in files made before these existed.
+  // Missing in files made before these existed, and in the file of a single board.
+  histories: z.record(z.string(), z.unknown()).optional(),
+  attempts: z.array(z.unknown()).optional(),
   customObjects: z.unknown().optional(),
   pictures: z.unknown().optional(),
 });
 
+/** Boards on their own: no undo steps and no marks. */
 export function exportText(puzzles: Puzzle[], assets: Assets, now = new Date()): string {
   return JSON.stringify({
     format: 'murdoku-boards',
-    formatVersion: 1,
+    formatVersion: 2,
     exportedAt: now.toISOString(),
     puzzles,
+    ...assets,
+  });
+}
+
+/** Everything the player has, so it can all be put back. */
+export function backupText(
+  drafts: Draft[],
+  attempts: Attempt[],
+  assets: Assets,
+  now = new Date(),
+): string {
+  return JSON.stringify({
+    format: 'murdoku-boards',
+    formatVersion: 2,
+    exportedAt: now.toISOString(),
+    puzzles: drafts.map(({ puzzle }) => puzzle),
+    histories: Object.fromEntries(drafts.map(({ puzzle, history }) => [puzzle.id, history])),
+    attempts,
     ...assets,
   });
 }
@@ -119,19 +143,51 @@ export interface ImportPlan {
   same: Puzzle[];
   /** Already here, but changed on one side. The player chooses what happens. */
   different: Puzzle[];
+  /** Undo histories in the file, by puzzle id. */
+  histories: Map<string, History>;
+  attempts: {
+    /** Every readable attempt in the file. */
+    inFile: Attempt[];
+    /** The ones already here with different marks, as they are here. By attempt id. */
+    changed: Map<string, Attempt>;
+    /** Ids of the ones already here with the same marks. */
+    same: Set<string>;
+  };
+  /** Boards, histories and attempts that were left out. */
   unreadable: number;
   /** Custom objects and pictures in the file. */
   assets: Assets;
 }
 
+/** Whether two values hold the same data. A missing field and an undefined one count as the same. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((key) =>
+    sameData(x[key], y[key]),
+  );
+}
+
 /** Ignores what changes without the board changing. */
 function sameBoard(a: Puzzle, b: Puzzle): boolean {
   const { version, createdAt, updatedAt, archived } = a;
-  return diff(a, { ...b, version, createdAt, updatedAt, archived }).length === 0;
+  return sameData(a, { ...b, version, createdAt, updatedAt, archived });
 }
 
-/** Sorts the boards in a file by what importing them would do. Undefined if it isn't an export. */
-export function planImport(text: string, existing: Puzzle[]): ImportPlan | undefined {
+/** Ignores the clock, so a timer that ran on doesn't count as a change. */
+function sameAttempt(a: Attempt, b: Attempt): boolean {
+  const { revision, createdAt, updatedAt, elapsedSeconds } = a;
+  return sameData(a, { ...b, revision, createdAt, updatedAt, elapsedSeconds });
+}
+
+/** Sorts what is in a file by what importing it would do. Undefined if it isn't an export. */
+export function planImport(
+  text: string,
+  existing: Puzzle[],
+  existingAttempts: Attempt[] = [],
+): ImportPlan | undefined {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -140,8 +196,15 @@ export function planImport(text: string, existing: Puzzle[]): ImportPlan | undef
   }
   const file = exportSchema.safeParse(json);
   if (!file.success) return undefined;
-  const assets = readAssets(file.data.customObjects, file.data.pictures);
-  const plan: ImportPlan = { added: [], same: [], different: [], unreadable: 0, assets };
+  const plan: ImportPlan = {
+    added: [],
+    same: [],
+    different: [],
+    histories: new Map(),
+    attempts: { inFile: [], changed: new Map(), same: new Set() },
+    unreadable: 0,
+    assets: readAssets(file.data.customObjects, file.data.pictures),
+  };
   const here = new Map(existing.map((puzzle) => [puzzle.id, puzzle]));
   const seen = new Set<string>();
   for (const item of file.data.puzzles) {
@@ -156,6 +219,107 @@ export function planImport(text: string, existing: Puzzle[]): ImportPlan | undef
     if (!mine) plan.added.push(puzzle);
     else if (sameBoard(mine, puzzle)) plan.same.push(puzzle);
     else plan.different.push(puzzle);
+
+    const saved = file.data.histories?.[puzzle.id];
+    if (saved === undefined) continue;
+    const history = historySchema.safeParse(saved);
+    if (history.success) plan.histories.set(puzzle.id, history.data);
+    else plan.unreadable++;
+  }
+
+  const attemptsHere = new Map(existingAttempts.map((attempt) => [attempt.id, attempt]));
+  const seenAttempts = new Set<string>();
+  for (const item of file.data.attempts ?? []) {
+    const parsed = attemptSchema.safeParse(item);
+    const board = parsed.data?.puzzleId;
+    // Marks are no use without their board.
+    if (
+      !parsed.success ||
+      seenAttempts.has(parsed.data.id) ||
+      !(seen.has(board!) || here.has(board!))
+    ) {
+      plan.unreadable++;
+      continue;
+    }
+    const attempt = parsed.data;
+    seenAttempts.add(attempt.id);
+    plan.attempts.inFile.push(attempt);
+    const mine = attemptsHere.get(attempt.id);
+    if (!mine) continue;
+    if (sameAttempt(mine, attempt)) plan.attempts.same.add(attempt.id);
+    else plan.attempts.changed.set(attempt.id, mine);
   }
   return plan;
+}
+
+/** Boards the player has to decide about, and what is different on each. */
+export function importQuestions(
+  plan: ImportPlan,
+  existing: Puzzle[],
+): { puzzle: Puzzle; board: boolean; marks: boolean }[] {
+  const boards = new Set(plan.different.map((puzzle) => puzzle.id));
+  const marks = new Set([...plan.attempts.changed.values()].map((attempt) => attempt.puzzleId));
+  const titles = new Map([...existing, ...plan.different].map((puzzle) => [puzzle.id, puzzle]));
+  return [...new Set([...boards, ...marks])].flatMap((id) => {
+    const puzzle = titles.get(id);
+    return puzzle ? [{ puzzle, board: boards.has(id), marks: marks.has(id) }] : [];
+  });
+}
+
+export type OnDifferent = 'keep-both' | 'replace';
+
+/**
+ * Puts one of two versions of an attempt with the earlier ones. The app shows the latest attempt that
+ * wasn't abandoned, so this one has to be older than the one that stays in view.
+ */
+function asEarlier(attempt: Attempt, shown: Attempt): Attempt {
+  const oldest = Math.min(Date.parse(attempt.updatedAt), Date.parse(shown.updatedAt) - 1);
+  return {
+    ...attempt,
+    id: crypto.randomUUID(),
+    status: attempt.status === 'finished' ? 'finished' : 'abandoned',
+    updatedAt: new Date(oldest).toISOString(),
+  };
+}
+
+/**
+ * What importing saves. Neither choice loses marks: the version of an attempt that isn't picked goes
+ * with the earlier attempts.
+ */
+export function resolveImport(
+  plan: ImportPlan,
+  onDifferent: OnDifferent,
+): {
+  /** New boards, with their undo steps. */
+  drafts: Draft[];
+  /** Boards that take the place of the ones here. */
+  replacements: Puzzle[];
+  attempts: Attempt[];
+} {
+  const historyOf = (id: string) => plan.histories.get(id) ?? createHistory();
+  const drafts = plan.added.map((puzzle) => ({ puzzle, history: historyOf(puzzle.id) }));
+  const copies = new Map<string, string>();
+  if (onDifferent === 'keep-both') {
+    for (const puzzle of plan.different) {
+      const copy = copyPuzzle(puzzle);
+      copies.set(puzzle.id, copy.id);
+      drafts.push({ puzzle: copy, history: historyOf(puzzle.id) });
+    }
+  }
+  const attempts = plan.attempts.inFile.flatMap((attempt): Attempt[] => {
+    // A copied board takes along the marks it had in the file.
+    const copyId = copies.get(attempt.puzzleId);
+    if (copyId) return [{ ...attempt, id: crypto.randomUUID(), puzzleId: copyId }];
+    if (plan.attempts.same.has(attempt.id)) return [];
+    const mine = plan.attempts.changed.get(attempt.id);
+    if (!mine) return [attempt];
+    return onDifferent === 'replace'
+      ? [attempt, asEarlier(mine, attempt)]
+      : [asEarlier(attempt, mine)];
+  });
+  return {
+    drafts,
+    replacements: onDifferent === 'replace' ? plan.different : [],
+    attempts,
+  };
 }
