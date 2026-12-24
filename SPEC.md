@@ -560,3 +560,4 @@ Neither of these blocks the build.
 
 - **2026-12-23: public GitHub repo.** The app and its data stay private behind Cloudflare Access; the source code is public, following the usual convention. This copy of the spec therefore says “the custom domain” and leaves out personal names.
 - **2026-12-24: two extras in Phase 5.** The page photo can be shown beside the people and clues while typing, and portraits and custom objects can be cropped from a saved page photo.
+- **2026-12-24: Phase 6 plan.** Walls are measured on the straightened photo as well as read by Gemini. Gemini’s raw answer stays on the device that asked, and corrections aren’t logged. What is left to review is saved with the board, so it moves between devices.

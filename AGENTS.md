@@ -30,13 +30,14 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   page (`aabeca2`, `27b5512`, `0170926`). Asked whether a real page lined up on the phone and the computer, the owner said yes.
   They didn't mention the size guess, HEIC files or a photo syncing between devices.
 - **Bug fixes after a full review (2026-12-24):** done; waiting for the owner to try them. See "Bug fix record".
-- `npm test` 227/227.
+- **Phase 6: in progress.** Plan approved (owner, 2026-12-24), one sign-off after 6C. 6A is built; see "Phase 6 plan and record".
+- `npm test` 249/249.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 6: Gemini page reading and review. It needs a plan the owner approves first, and the owner has to make the AI Studio key
-and store it as an encrypted Cloudflare secret. The page photos and corners are already there ("Phase 5 record").
+Phase 6B: turn the answers into a board (see "Phase 6 plan and record"). Before that, or alongside, ask the two larger models
+the same questions: their free requests ran out on 2026-12-24. Two or three requests each are enough to compare.
 
 Still open from Phase 5: if lines ever drift in the middle of a curved page, add more points along the edges. Watch the size
 of the full export as pages add up.
@@ -75,6 +76,60 @@ Still open from Phase 4: once real marks have synced, look at the live processin
 - Sofa and rug can be occupied by default; stove and lamp can't.
 - About 60 objects for the first eight themes, and about five for each later theme.
 - The samples on the official book page are enough to recreate the four book boards.
+
+### Phase 6 plan and record
+
+Approved by the owner on 2026-12-24. Approval covers pushing each step, the 12 free color printables in `test-pages/`, and sending
+them to Gemini. The key is a Cloudflare secret (Production) and is in the git-ignored `.env` for local work. Cropping portraits
+from the page by itself was offered as an extra and is not approved.
+
+- **6A, built:** the route, the questions and answers, measuring walls, and a comparison on test pages. Nothing visible.
+- **6B:** answers become rooms, walls, doors, windows, floors, objects, people and clues, as one undo step, asking first when
+  something is drawn. A printed legend overrides occupancy. Unknown objects become custom objects cropped from the page.
+- **6C:** amber outlines, "Next uncertain item", "Accept board", Play locked until then, and messages for limits, no connection
+  and failed reads. What is left to review is saved in the puzzle, so it syncs; an older build can't open such a board.
+- Gemini's raw answer stays on the device that asked, and corrections aren't logged, so `photoImport.ts` and the
+  `photo_imports` table stay unused.
+
+**How 6A works**
+
+- Three kinds of question (`reading.ts`): `rooms` for the whole board, `objects` for parts of at most 9×9, `text` for the pages.
+  A board up to 9×9 takes 3 requests, a larger one up to 24×24 at most 11. The pictures must have each square's number drawn in its
+  corner, counted from 1. `test-pages/tools/ask2.mjs` shows how; the app's own version belongs to 6B.
+- `POST /api/read` adds the key and passes the body on unread, because of the 10 ms limit. It sends spaces until Google
+  answers, so the status is always 200 and a refusal is in `error.code` (`answerText`).
+- `walls.ts` measures how thick each printed line is, then joins squares where their whole border looks least like a wall.
+
+**What was found (2026-12-24)**
+
+- Google refuses an answer format with the list of object types in it, so the ids are in the question and checked here.
+- Free limits seen: 20 requests a day and 5 a minute for `gemini-4-hydrogen` and `gemini-3.8-flash`; 250,000 input tokens
+  a minute for `gemini-3.5-flash-lite`. A request refused as busy (503) counts too, so never retry without the player.
+- The daily limit comes with the same code as the one per minute. Only the message says "per day".
+- All models were often busy. The two larger ones never answered, so they are **not compared yet**.
+- The model calls nearly everything "high" confidence, wrong or not. Amber has to come from our own checks: measured walls against
+  Gemini's rooms, a legend that doesn't list an object, objects outside a room, large objects, `[?]` in a clue.
+- `gemini-3.5-flash-lite` without extra thinking, on six clean pages from 6×6 to 16×16 (one part of the 16×16 zoo never
+  got an answer and counts as missed):
+
+| | Right |
+| --- | --- |
+| Grid size (worked out by the app, all 12 pages) | 12 of 12 |
+| Clues word for word (first version of the question) | 67 of 68 |
+| Legend, can or cannot be occupied (first version) | 44 of 44 |
+| Room names | 36 of 43 |
+| Lines that are walls or not, by Gemini | 76% |
+| The same, measured by the app | 96% |
+| Objects on exactly the right squares | 210 of 252, and 21 invented |
+| Objects of the right kind too | 183 of 252 |
+| Doors | 2 of 6 |
+
+- So walls come from measuring, and Gemini's rooms only give names and break ties. More thinking took 47 to 54 seconds and helped little.
+- **Local tools** in `test-pages/tools` (not in the repo): `ask2.mjs`, `score.mjs`, `walls.mjs`, `mix.mjs`; reference answers
+  in `test-pages/truth.mjs`, written by hand; answers so far in `test-pages/answers`.
+
+**Checks:** Vitest, typecheck, build, format. On the local runtime: 3 MB through the route, a real answer, a refusal, a missing header.
+**Not checked:** the route on the live site, photos taken by hand (all pages were clean pictures), black and white pages.
 
 ### Phase 4 plan (approved by the owner, 2026-12-23)
 
@@ -119,7 +174,7 @@ making and deleting a temporary database for the restore rehearsal.
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
@@ -133,9 +188,9 @@ making and deleting a temporary database for the restore rehearsal.
   per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses. For sync: `changes.ts`,
-  `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app).
+  `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app). `read.ts` passes questions to Gemini.
 - `server/`: code shared by Functions. `access.ts` verifies the Access token, `records.ts` holds the sync rules and
-  SQL, `http.ts` the answers, `wire.ts` how records travel (also for the browser).
+  SQL, `http.ts` the answers, `gemini.ts` the call to Google, `wire.ts` how records travel (also for the browser).
 - `pwa/`: `service-worker.js` (keeps the app's files on the device), `plugin.ts` (fills it in at build time and puts the
   home-screen icon in the page). `src/lib/useUpdate.ts` registers it. `scripts/make-icons.mjs` draws the PNG icons.
 - `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
@@ -279,7 +334,7 @@ One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and
   and columns with a guess.
 - **5C, built:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
   portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.
-- `photoImport.ts` and the `photo_imports` table wait for Phase 6. Its `grids` repeat what `Grid.photo` now holds.
+- `photoImport.ts` and the `photo_imports` table are unused (Phase 6 plan). Its `grids` repeat what `Grid.photo` now holds.
 
 **How it works**
 
