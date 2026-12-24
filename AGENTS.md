@@ -36,7 +36,23 @@ Phase 8 (several grids, "Change 2" in `SPEC.md`) is being built; its plan was ap
 
 ## Where work picks up next
 
-Next is the owner's sign-off of Phase 8 and the audit fixes. Other new work starts with a plan in `SPEC.md` and the owner's approval. Small open ends, none urgent:
+Next is the owner's sign-off of Phase 8 and the audit fixes, and then the round below. Other new work starts with a plan in `SPEC.md` and the owner's approval.
+
+**Next round: rest of the second audit list** (owner, 2026-12-24; its number 40, the `<link>` check in `index.html`, is done). Found in the
+code at `c5ef7a6`, not reproduced on screen, nothing fixed yet:
+
+1. **Cached answers after Undo** (`isStillThere` in `pageReading.ts`): a text answer without people (only a title or legend) counts as unused
+   every time. And when a page was read onto a board that was already drawn, Undo brings the old drawing back but its answers still count as
+   used. Make them usable again without asking Gemini. `addHeadings` also goes by `job.used`: a name the player cleared must stay cleared.
+2. **Enlarged clue** (`Player.tsx`, the sheet for `enlarged`): `onPoint` does nothing there, so tapping an underlined word does nothing. Show the
+   word help, or leave the underlines out.
+3. **Board polish:** put the dot for a room's note (`noted` in `PlayBoard.tsx`) where it follows `labelSize`, for example inside the scaled group of
+   `NameBox`. Keep the builder's `Grips` and `LineNumbers` from overlapping. Show `Ghost` over blocking objects for the X tool when `xOnObjects`
+   is on, and over placed people for the eraser.
+4. **Library:** closing it during the `UNSEAL_MS` wait must cancel opening the case. Await `marks.settle()` before `listMarks()` (`useDraft.ts`),
+   so thumbnails have the latest stroke.
+
+**Small open ends, none urgent:**
 
 - **Compare the larger Gemini models** (`gemini-4-hydrogen`, `gemini-3.8-flash`) with `gemini-3.5-flash-lite`, the default. Two or three
   requests each, once the free limit has reset. Use `ask2.mjs` and `score.mjs` in `test-pages/tools`.
