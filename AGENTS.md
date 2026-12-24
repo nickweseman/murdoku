@@ -22,19 +22,19 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 - **Phases 2, 3 and 3b: CLOSED / approved together (owner, 2026-12-23).** Full builder and library; play mode
   with notes, rules and labeled history; solving lists, custom rows, margin labels and tries. Live as `7460b6d`.
   The approval didn't say which devices were tried.
-- **Phase 4 (sync, offline use, export and restore): in progress.** The owner approved the plan on 2026-12-23.
-  4A (full export and restore) is live as `32a77f0`; the owner confirmed the exports on 2026-12-23. 4B (server
-  side of sync) is live as `4f8c2e8`, with migration `0002` applied. 4C (sync in the app) is live as `de1ad68`;
-  the owner confirmed it works, and the live database held 3 boards afterwards, but no marks yet. 4D (offline
-  opening, updates, home-screen icon) is built. Phase 4 awaits the owner's sign-off.
+- **Phase 4: CLOSED / approved (owner, 2026-12-23).** Export and restore of everything (`32a77f0`), server side of
+  sync with migration `0002` (`4f8c2e8`), sync in the app (`de1ad68`), offline opening, updates and home-screen icon
+  (`b08ad13`). The approval didn't say which devices or steps were tried. At sign-off the live database held 3 boards,
+  each uploaded once, and no marks: a change or marks going between real devices had not been seen there.
 - `npm test` 193/193.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 4 follows the plan in "Phase 4 plan" below. All four steps are built and a restore was
-rehearsed. Left: the owner's checks and sign-off, and
-a look at processing time once real marks have synced. Then Phase 5.
+Phase 5: photo capture, straightening and tracing. It needs a plan the owner approves first. Pictures already have a
+table, a route and an R2 bucket (see "Phase 4B record"); `photoImport.ts` has the data model.
+
+Still open from Phase 4: once real marks have synced, look at the live processing time (10 ms limit) and errors.
 
 **What the current code assumes:**
 
