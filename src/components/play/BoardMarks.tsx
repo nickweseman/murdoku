@@ -1,12 +1,21 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
+import { useSettings } from '../../lib/settings.ts';
 import type { BoardState } from '../../model/attempt.ts';
-import { gridSquare, marksAt, openSquares, withoutAbsent } from '../../model/play.ts';
+import { gridSquare, openSquares, shownMarks, withoutAbsent } from '../../model/play.ts';
 import type { Grid, Puzzle } from '../../model/puzzle.ts';
-import { Letter, Marks, ownersOf } from './PlayBoard.tsx';
+import { Face, FaceClip, Letter, Marks, ownersOf } from './PlayBoard.tsx';
 
 /** Marks and placed people on a still board: a thumbnail or a printed page. */
-export function BoardMarks(props: { puzzle: Puzzle; grid: Grid; board: BoardState }) {
+export function BoardMarks(props: {
+  puzzle: Puzzle;
+  grid: Grid;
+  board: BoardState;
+  /** People as portraits. On a thumbnail those would be too small to tell apart. */
+  faces?: boolean;
+}) {
   const { puzzle, grid } = props;
+  const { xOnObjects } = useSettings();
+  const clip = useId();
   const board = useMemo(() => withoutAbsent(puzzle, props.board), [puzzle, props.board]);
   const owners = useMemo(
     () => ownersOf(puzzle.people, board.lists.custom),
@@ -21,13 +30,19 @@ export function BoardMarks(props: { puzzle: Puzzle; grid: Grid; board: BoardStat
   const taken = new Set(placed.map(({ square }) => square));
   return (
     <>
-      {[...open].map((square) => {
-        const marks = taken.has(square) ? undefined : marksAt(board, grid, square);
-        return marks && <Marks key={square} square={square} marks={marks} owners={owners} />;
-      })}
-      {placed.map(({ square, owner }) => (
-        <Letter key={square} square={square} owner={owner} />
-      ))}
+      {shownMarks(board, grid, xOnObjects).map(({ square, marks }) =>
+        taken.has(square) ? null : (
+          <Marks key={square} square={square} marks={marks} owners={owners} />
+        ),
+      )}
+      {props.faces && <FaceClip id={clip} />}
+      {placed.map(({ square, owner }) =>
+        props.faces ? (
+          <Face key={square} square={square} owner={owner} clip={clip} />
+        ) : (
+          <Letter key={square} square={square} owner={owner} />
+        ),
+      )}
     </>
   );
 }

@@ -327,6 +327,7 @@ export function addFound(
       doubts.push('It crosses a wall.');
     }
     if (legend.length > 0 && !entry) doubts.push('The legend on the page doesn’t show it.');
+    if (thing.type === 'other' && !entry) doubts.push('Check whether it can be occupied.');
     const under = objects.find(
       (o) => o.layer > 0 === object.layer > 0 && o.squares.some((s) => squares.includes(s)),
     );

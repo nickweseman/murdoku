@@ -48,6 +48,23 @@ export const marksAt = (
   square: string,
 ): SquareMarks | undefined => board.marks[grid.id]?.[markKey(grid, square)];
 
+/** The marks to draw. Only an X can be on an object, while that is allowed. */
+export function shownMarks(
+  board: Pick<BoardState, 'marks'>,
+  grid: Grid,
+  xOnObjects: boolean,
+): { square: string; marks: SquareMarks }[] {
+  const open = openSquares(grid);
+  const blocked = xOnObjects ? blockedSquares(grid).keys() : [];
+  return [...open, ...blocked].flatMap((square) => {
+    const marks = marksAt(board, grid, square);
+    if (!marks) return [];
+    if (open.has(square)) return [{ square, marks }];
+    // Anything else was there before the object.
+    return marks.x ? [{ square, marks: { ...marks, symbols: [] } }] : [];
+  });
+}
+
 export function placedAt(board: BoardState, grid: Grid, square: string): string | undefined {
   const key = markKey(grid, square);
   return Object.entries(board.placements).find(

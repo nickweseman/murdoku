@@ -71,15 +71,22 @@ export function useReading(
     setWork({ puzzleId: before.id, kind: 'drawing' });
     try {
       const result = await applyAnswers(before, job, now.own);
-      const { puzzle: after } = latest.current;
-      if (after?.id !== before.id) return;
-      if (after.version !== before.version) {
+      const isSame = (p: Puzzle | undefined) => p?.id === before.id && p.version === before.version;
+      const giveUp = () => {
+        // Another board may be open by now, and then it isn't worth a message.
+        if (latest.current.puzzle?.id !== before.id) return;
         now.onProblem('You changed the board just now, so nothing was put on it. Try again.');
-        return;
-      }
+      };
+      if (!isSame(latest.current.puzzle)) return giveUp();
       // Pictures first, so the board never points to one that isn't there.
       await now.addMissing({ customObjects: result.objects, pictures: result.pictures });
-      now.onEdit((p) => (p.version === before.version ? result.puzzle : p));
+      // Saving those takes a moment, so the board can have changed again.
+      let isDrawn = false;
+      now.onEdit((p) => {
+        isDrawn = isSame(p);
+        return isDrawn ? result.puzzle : p;
+      });
+      if (!isDrawn) return giveUp();
       const next = { ...job, used: result.used };
       setStored(next);
       await saveJob(next);

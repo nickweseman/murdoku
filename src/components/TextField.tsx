@@ -12,6 +12,8 @@ export function TextField(props: {
   list?: string;
   placeholder?: string;
   hideLabel?: boolean;
+  /** For a box that opens with a button. */
+  autoFocus?: boolean;
   /** Says what is wrong while typing. Text with a problem isn't saved. */
   problem?: (value: string) => string | undefined;
   onSave: (value: string) => void;
@@ -44,6 +46,7 @@ export function TextField(props: {
     placeholder: props.placeholder,
     'aria-label': props.hideLabel ? label : undefined,
     'aria-invalid': wrong !== undefined,
+    autoFocus: props.autoFocus,
     onBlur: save,
   };
   return (

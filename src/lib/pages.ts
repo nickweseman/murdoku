@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { GridPhoto } from '../model/puzzle.ts';
 import { straighten, type Pixels } from '../model/straighten.ts';
 import { loadPages } from './draftStore.ts';
-import { loadPicture } from './pictures.ts';
+import { loadPicture, releasePicture } from './pictures.ts';
 import { createApi } from './syncApi.ts';
 import { putPicture } from './syncStore.ts';
 
@@ -45,7 +45,14 @@ function shrink(image: HTMLImageElement, turned = false): string {
   }
 }
 
-export const toPage = async (file: Blob): Promise<string> => shrink(await loadPicture(file));
+export async function toPage(file: Blob): Promise<string> {
+  const image = await loadPicture(file);
+  try {
+    return shrink(image);
+  } finally {
+    releasePicture(image);
+  }
+}
 export const turned = async (page: string): Promise<string> =>
   shrink(await loadPicture(page), true);
 

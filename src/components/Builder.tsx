@@ -375,6 +375,7 @@ export function Builder(props: {
                 onSelect={select}
                 onStamp={(squares) => {
                   const id = crypto.randomUUID();
+                  if (addObject(g, stampType!, squares, id) === g) return;
                   props.onEdit((now) => addObject(now, stampType!, squares, id), g.id);
                   land([id]);
                 }}
@@ -454,9 +455,10 @@ export function Builder(props: {
             const found = squaresUnder(type, x, y);
             if (!found) return;
             const id = crypto.randomUUID();
+            const target = grids.find((g) => g.id === found.gridId)!;
+            if (addObject(target, type, found.squares, id) === target) return;
             props.onEdit((g) => addObject(g, type, found.squares, id), found.gridId);
             setActiveId(found.gridId);
-            const target = grids.find((g) => g.id === found.gridId)!;
             setWorkingIn(roomAt(target, found.squares[0]!)?.id);
             select({ objectIds: [id] });
             land([id]);

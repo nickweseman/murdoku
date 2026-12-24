@@ -176,15 +176,16 @@ function Texture(props: { d: string; pattern: string; strength: number }) {
   );
 }
 
-/** `defs` is the id of the board's `BoardDefs`. */
-export function Floor({ grid, defs }: { grid: Grid; defs: string }) {
+/** `defs` is the id of the board's `BoardDefs`. Without tints, rooms are white, for printing in gray. */
+export function Floor(props: { grid: Grid; defs: string; tints?: boolean }) {
+  const { grid, defs, tints = true } = props;
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
   const floors = useMemo(() => floorAreas(grid), [grid]);
   const strength = useSettings().texture / 50;
   return (
     <>
-      <path d={paper} fill="#fffdf6" />
-      {grid.rooms.map((room, i) => {
+      <path d={paper} fill={tints ? '#fffdf6' : '#fff'} />
+      {(tints ? grid.rooms : []).map((room, i) => {
         // Squares with their own floor get that texture instead of the plain boards.
         const plain = squaresPath(room.squares.filter((square) => !grid.floors[square]));
         const area = squaresPath(room.squares);

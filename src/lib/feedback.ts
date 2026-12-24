@@ -13,20 +13,33 @@ function tone(from: number, to: number, start: number, length: number, loudness:
   pitch.frequency.setValueAtTime(from, at);
   pitch.frequency.exponentialRampToValueAtTime(to, at + length);
   level.gain.setValueAtTime(loudness, at);
-  level.gain.exponentialRampToValueAtTime(0.001, at + length);
+  // Well below where it starts, or a quiet sound wouldn't fade.
+  level.gain.exponentialRampToValueAtTime(Math.min(0.001, loudness * 0.05), at + length);
   pitch.connect(level).connect(context.destination);
   pitch.start(at);
   pitch.stop(at + length);
 }
+
+/** A sound that comes later than this doesn't belong to anything any more. */
+const LATEST_MS = 500;
 
 function play(sound: (loudness: number) => void) {
   const { sound: on, volume } = settings();
   if (!on || volume === 0) return;
   try {
     audio ??= new AudioContext();
-    // Browsers keep it silent until the page was tapped.
-    if (audio.state === 'suspended') void audio.resume();
-    sound((volume / 100) ** 2);
+    const context = audio;
+    const loudness = (volume / 100) ** 2;
+    if (context.state === 'running') return sound(loudness);
+    // Browsers keep it silent until the page was tapped, and an iPhone stops it during a call. Its
+    // clock stands still until it runs, so the sound is made after that.
+    const asked = Date.now();
+    context
+      .resume()
+      .then(() => {
+        if (context.state === 'running' && Date.now() - asked < LATEST_MS) sound(loudness);
+      })
+      .catch(() => {});
   } catch {
     // No sound on this device.
   }

@@ -190,23 +190,31 @@ export async function pushRecord(
   return { state: 'missing' };
 }
 
-/** Deletes only the revision the device has seen. Deleting something already gone is a success. */
+/**
+ * Deletes only the revision the device has seen. Deleting something already gone is a success.
+ * Marks don't change the revision of their board, so with `since` a board also stays when any of its
+ * attempts changed after that. Then the answer is `changed` with the same revision and no upload.
+ */
 export async function deleteRecord(
   db: Database,
   kind: Kind,
   id: string,
-  { pushId, base }: { pushId: string; base: number },
+  { pushId, base, since }: { pushId: string; base: number; since?: number },
 ): Promise<PushResult> {
   const { name } = TABLES[kind];
+  const isSeen = kind === 'puzzle' && since !== undefined;
+  const seen = isSeen
+    ? 'AND NOT EXISTS (SELECT 1 FROM attempts WHERE puzzle_id = ?2 AND change > ?5)'
+    : '';
   const results = await db.batch([
     db.prepare(BUMP),
     db
       .prepare(
         `INSERT INTO deletions (kind, id, revision, change, push_id)
-         SELECT ?1, id, revision, ${NOW}, ?3 FROM ${name} WHERE id = ?2 AND revision = ?4
+         SELECT ?1, id, revision, ${NOW}, ?3 FROM ${name} WHERE id = ?2 AND revision = ?4 ${seen}
          ON CONFLICT DO NOTHING`,
       )
-      .bind(kind, id, pushId, base),
+      .bind(kind, id, pushId, base, ...(isSeen ? [since] : [])),
     db
       .prepare(
         `DELETE FROM ${name} WHERE id = ?2
@@ -217,7 +225,10 @@ export async function deleteRecord(
     db.prepare(`SELECT ${NOW} AS change`),
   ]);
   const [left] = rows<{ revision: number; push_id: string | null }>(results.at(-2));
-  if (left) return { state: 'changed', revision: left.revision, pushId: left.push_id };
+  if (left) {
+    const { revision, push_id } = left;
+    return { state: 'changed', revision, pushId: revision === base ? null : push_id };
+  }
   return {
     state: 'saved',
     revision: 0,

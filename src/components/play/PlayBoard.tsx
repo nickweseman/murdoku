@@ -8,9 +8,9 @@ import {
   blockedSquares,
   gridSquare,
   marginTexts,
-  marksAt,
   markSquares,
   openSquares,
+  shownMarks,
   squaresBetween,
   startAction,
   type MarkAction,
@@ -136,6 +136,8 @@ export function PlayBoard(props: Props) {
   const gesture = useRef<Gesture>(undefined);
   const pressed = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
+  /** Shift was down when it was pressed. It may be let go before the button. */
+  const shifted = useRef(false);
   const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef(props);
   useEffect(() => {
@@ -192,6 +194,7 @@ export function PlayBoard(props: Props) {
     if (pointers.current.size > 2) return;
     pressed.current = toFrame(event.clientX, event.clientY);
     moved.current = false;
+    shifted.current = event.shiftKey;
     const at = toBoard(event.clientX, event.clientY);
     const square = squareOf(at.x, at.y);
     if (still || event.button === 1) {
@@ -293,15 +296,16 @@ export function PlayBoard(props: Props) {
     gesture.current = last ? undefined : { kind: 'done' };
     if (!current || !last) return;
     const done = strokeRef.current;
+    const shift = shifted.current || event.shiftKey;
     setStroke(undefined);
     if ('label' in current && current.label?.roomId && !moved.current) {
-      return props.onRoom?.(current.label.roomId, event.shiftKey);
+      return props.onRoom?.(current.label.roomId, shift);
     }
     switch (current.kind) {
       case 'tap':
         if (moved.current) return;
-        if (current.margin) return props.onMargin?.(...current.margin, event.shiftKey);
-        return current.square && props.onTap?.(current.square, event.shiftKey);
+        if (current.margin) return props.onMargin?.(...current.margin, shift);
+        return current.square && props.onTap?.(current.square, shift);
       case 'choose':
         return done && props.onChoose?.(done.squares, current.on);
       case 'stroke': {
@@ -332,13 +336,7 @@ export function PlayBoard(props: Props) {
     return place.gridId === grid.id && open.has(square) && owner ? [{ square, owner }] : [];
   });
   const placedSquares = new Set(placed.map(({ square }) => square));
-  const marked = [...open, ...(look.xOnObjects ? blocked.keys() : [])].flatMap((square) => {
-    const marks = marksAt(shown, grid, square);
-    if (!marks) return [];
-    if (open.has(square)) return [{ square, marks }];
-    // Only an X can be on an object. Anything else was there before it.
-    return marks.x ? [{ square, marks: { ...marks, symbols: [] } }] : [];
-  });
+  const marked = shownMarks(shown, grid, look.xOnObjects);
   const mine = ownerId ? owners.get(ownerId) : undefined;
   const possible = mine
     ? marked
@@ -374,9 +372,7 @@ export function PlayBoard(props: Props) {
         onContextMenu={(event) => event.preventDefault()}
       >
         <BoardDefs id={defs} />
-        <clipPath id={clip}>
-          <rect width="100" height="100" rx="16" />
-        </clipPath>
+        <FaceClip id={clip} />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
           <Scenery grid={grid} assets={assets} defs={defs} lit={props.lit.objects} />
           {props.shaded.size > 0 && (
@@ -424,49 +420,13 @@ export function PlayBoard(props: Props) {
               <Marks key={square} square={square} marks={marks} owners={owners} ownerId={ownerId} />
             ),
           )}
-          {placed.map(({ square, owner }) => {
-            const { row, column } = parseSquare(square);
-            if (look.placedAs === 'letter') {
-              return <Letter key={owner.id} square={square} owner={owner} chosen={ownerId} />;
-            }
-            return (
-              <g key={owner.id} transform={`translate(${column} ${row})`}>
-                <g transform="translate(.09 .09) scale(.0082)">
-                  <rect width="100" height="100" rx="16" fill="#fffdf6" />
-                  <g clipPath={`url(#${clip})`}>
-                    <PortraitArt person={owner.person!} />
-                  </g>
-                  <rect
-                    width="100"
-                    height="100"
-                    rx="16"
-                    fill="none"
-                    stroke={owner.color}
-                    strokeWidth={owner.id === ownerId ? 11 : 7}
-                  />
-                </g>
-                <circle
-                  cx=".79"
-                  cy=".79"
-                  r=".2"
-                  fill={owner.color}
-                  stroke="#fff"
-                  strokeWidth=".03"
-                />
-                <text
-                  x=".79"
-                  y=".79"
-                  dy=".35em"
-                  textAnchor="middle"
-                  fontSize={owner.mark.length > 1 ? 0.2 : 0.27}
-                  fontWeight="700"
-                  fill="#fff"
-                >
-                  {owner.mark}
-                </text>
-              </g>
-            );
-          })}
+          {placed.map(({ square, owner }) =>
+            look.placedAs === 'letter' ? (
+              <Letter key={owner.id} square={square} owner={owner} chosen={ownerId} />
+            ) : (
+              <Face key={owner.id} square={square} owner={owner} chosen={ownerId} clip={clip} />
+            ),
+          )}
           {chosen.length > 0 && (
             <path
               d={squaresPath(chosen)}
@@ -608,6 +568,49 @@ export function Marks(props: {
           <SymbolShape symbol={symbol} />
         </g>
       ))}
+    </g>
+  );
+}
+
+/** The rounded corners of every `Face` on one board. */
+export const FaceClip = ({ id }: { id: string }) => (
+  <clipPath id={id}>
+    <rect width="100" height="100" rx="16" />
+  </clipPath>
+);
+
+/** A placed person as their portrait. `clip` is the id of the board's `FaceClip`. */
+export function Face(props: { square: string; owner: Owner; chosen?: string; clip: string }) {
+  const { owner } = props;
+  const { row, column } = parseSquare(props.square);
+  return (
+    <g transform={`translate(${column} ${row})`}>
+      <g transform="translate(.09 .09) scale(.0082)">
+        <rect width="100" height="100" rx="16" fill="#fffdf6" />
+        <g clipPath={`url(#${props.clip})`}>
+          <PortraitArt person={owner.person!} />
+        </g>
+        <rect
+          width="100"
+          height="100"
+          rx="16"
+          fill="none"
+          stroke={owner.color}
+          strokeWidth={owner.id === props.chosen ? 11 : 7}
+        />
+      </g>
+      <circle cx=".79" cy=".79" r=".2" fill={owner.color} stroke="#fff" strokeWidth=".03" />
+      <text
+        x=".79"
+        y=".79"
+        dy=".35em"
+        textAnchor="middle"
+        fontSize={owner.mark.length > 1 ? 0.2 : 0.27}
+        fontWeight="700"
+        fill="#fff"
+      >
+        {owner.mark}
+      </text>
     </g>
   );
 }

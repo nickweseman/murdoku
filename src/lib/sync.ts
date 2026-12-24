@@ -18,6 +18,7 @@ import {
   forgetServer,
   listWaiting,
   missingPictures,
+  noteUpload,
   putPicture,
   readCursor,
   readPicture,
@@ -217,7 +218,8 @@ export function createSync(api: SyncApi, build: string) {
       const key = keyOf(kind, id);
       unread.delete(key);
       const { exists, entry, record: mine } = await readRecord(kind, id);
-      if (entry?.revision === revision) continue;
+      // One tried again has no revision. It must not count as the same as one that was never here.
+      if (revision !== undefined && entry?.revision === revision) continue;
       // Asked again below, about what the server has now.
       questions.delete(key);
       if (entry?.waiting || (exists && !entry)) continue;
@@ -306,10 +308,12 @@ export function createSync(api: SyncApi, build: string) {
   }
 
   async function sendDeletion({ id, key, entry }: Waiting): Promise<void> {
-    if (entry.contested && !entry.sure) return askAboutDeletion(id);
+    if (!entry.sure && (entry.contested || (await hasUnreadMarks(id)))) return askAboutDeletion(id);
+    // Marks sent by another device after this don't change the board, so the server looks for them.
+    const since = entry.sure ? undefined : (await readCursor())?.since;
     let base = entry.revision;
     for (let tries = 0; tries < 3; tries++) {
-      const answer = await api.remove('puzzle', id, crypto.randomUUID(), base);
+      const answer = await api.remove('puzzle', id, crypto.randomUUID(), base, since);
       if (answer.state === 'saved') return confirmDeleted(id);
       if (answer.state !== 'changed') throw new SyncError('trouble');
       // The change may be this device's own, from an upload whose answer got lost.
@@ -318,6 +322,23 @@ export function createSync(api: SyncApi, build: string) {
       base = answer.revision;
       await updateEntry(key, (now) => ({ ...now, revision: answer.revision }));
     }
+  }
+
+  /** Whether marks that this build can't read belong to the board. They would be deleted with it. */
+  async function hasUnreadMarks(boardId: string): Promise<boolean> {
+    for (const key of (await readCursor())?.unread ?? []) {
+      if (!key.startsWith('attempt:')) continue;
+      const found = await api.pull('attempt', key.slice('attempt:'.length));
+      if (!found) continue;
+      try {
+        const { puzzleId } = JSON.parse(found.body.doc) as Partial<Attempt>;
+        if (puzzleId === boardId) return true;
+      } catch {
+        // Whose marks these are can't be told, so the player decides.
+        return true;
+      }
+    }
+    return false;
   }
 
   async function sendRecord({ id, key, board }: Waiting, kind: SyncedKind): Promise<void> {
@@ -347,12 +368,8 @@ export function createSync(api: SyncApi, build: string) {
         lastStep: last,
         reset,
       };
-      if (!again) {
-        await updateEntry(key, (now) => ({
-          ...now,
-          pushes: [...(now.pushes ?? []).slice(-4), upload],
-        }));
-      }
+      // Deleted since it was read. Sending it now would bring it back.
+      if (!(await noteUpload(kind, id, upload))) return;
       const info: PushInfo = {
         pushId: upload.id,
         base: entry.revision,

@@ -10,9 +10,17 @@ const open = (source: Blob | string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Not a picture this browser can open'));
+    image.onerror = () => {
+      releasePicture(image);
+      reject(new Error('Not a picture this browser can open'));
+    };
     image.src = typeof source === 'string' ? source : URL.createObjectURL(source);
   });
+
+/** To be called when a picture made from a file is no longer shown, or the file stays in memory. */
+export function releasePicture({ src }: HTMLImageElement): void {
+  if (src.startsWith('blob:')) URL.revokeObjectURL(src);
+}
 
 /** iPhone photos. The file says so at its start, whatever its name is. */
 async function isHeic(file: Blob): Promise<boolean> {
@@ -20,7 +28,7 @@ async function isHeic(file: Blob): Promise<boolean> {
   return /^ftyp(hei|hev|mif1|msf1)/.test(start);
 }
 
-/** A file, or a picture kept as a data URL. */
+/** A file, or a picture kept as a data URL. One from a file has to be released after use. */
 export async function loadPicture(source: Blob | string): Promise<HTMLImageElement> {
   try {
     return await open(source);

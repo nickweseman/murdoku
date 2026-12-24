@@ -26,7 +26,8 @@ All planned phases are closed. Nothing is being built. Each was approved by the 
 
 - The approval of 6B, 6C and 7 didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
-- `npm test` 281/281. The live build is the last commit on `master`; no migration came after `0002`.
+- The fixes after the second audit ("Second bug fix record" in `docs/HISTORY.md`) wait for the owner's look.
+- `npm test` 313/313. The live build is the last commit on `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
@@ -63,7 +64,9 @@ No phase is planned. New work starts with a plan in `SPEC.md` and the owner's ap
 - A room's name takes a tap only while nobody is chosen or a rule is being written; otherwise the tap goes
   to the square under it.
 - Custom objects and portrait pictures live outside the puzzle (`assets.ts`) and are looked up by id. Export
-  files carry the ones their boards use.
+  files carry the ones their boards use. The full export carries every own object, and the pictures that boards or their undo
+  steps mention.
+- Printing with the browser's own command prints the same page as Print, through `PrintAnyway`. The dark colors are only for screens.
 - Objects may overlap and cross walls. Nothing warns about it.
 - **Reading a page:** `readPage.ts` makes pictures and asks, `pageReading.ts` decides what an answer may change, `assemble.ts` draws it,
   `review.ts` holds the open questions (`Puzzle.review`, synced). Walls come from measuring (`walls.ts`); Gemini's rooms only give names
@@ -151,6 +154,8 @@ No phase is planned. New work starts with a plan in `SPEC.md` and the owner's ap
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
 - Requests that change something need the header `X-Requested-With: XMLHttpRequest`, or the middleware refuses them.
+- Deleting a board sends `since`, how far the device has looked, and the server refuses while newer marks exist. Only an
+  answered question leaves it out.
 - A synced change is accepted only on the revision it was made from. Keep every statement of a change in one
   `db.batch`, each checking `push_id`.
 - Every `/api` route sits behind `functions/api/_middleware.ts`. Missing Access settings keep the API

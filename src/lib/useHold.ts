@@ -8,7 +8,10 @@ export function useHold(action: (() => void) | undefined, touchOnly = false) {
   const timeout = useRef<ReturnType<typeof setTimeout>>(undefined);
   const held = useRef(false);
   const from = useRef({ x: 0, y: 0 });
-  const stop = () => clearTimeout(timeout.current);
+  const stop = () => {
+    clearTimeout(timeout.current);
+    timeout.current = undefined;
+  };
   useEffect(() => stop, []);
   if (!action) return {};
   return {
@@ -18,6 +21,7 @@ export function useHold(action: (() => void) | undefined, touchOnly = false) {
       if (event.button !== 0 || (touchOnly && event.pointerType === 'mouse')) return;
       from.current = { x: event.clientX, y: event.clientY };
       timeout.current = setTimeout(() => {
+        timeout.current = undefined;
         held.current = true;
         action();
       }, HOLD_MS);

@@ -281,10 +281,19 @@ export function putAttempts(store: Stores, attempts: Attempt[]): void {
   }
 }
 
-/** With a `view`, for one board, it throws a StaleError if the stored board isn't the one it came from. */
+/**
+ * With a `view`, for one board, it throws a StaleError if the stored board isn't the one it came from,
+ * or a GoneError if the board was deleted.
+ */
 export function saveBoards(drafts: Draft[], openId?: string, view?: View): Promise<void> {
   return writing(async (store, touch) => {
-    for (const { puzzle } of drafts) await touch(keyOf('puzzle', puzzle.id), 'content', view);
+    for (const { puzzle } of drafts) {
+      // A board from before syncing has no mark that could tell.
+      if (view?.stored && (await done(store('puzzles').getKey(puzzle.id))) === undefined) {
+        throw new GoneError(puzzle.id);
+      }
+      await touch(keyOf('puzzle', puzzle.id), 'content', view);
+    }
     putBoards(store, drafts);
     if (openId) store('state').put(openId, 'open');
   });
@@ -400,7 +409,8 @@ export async function deleteBoard(id: string): Promise<void> {
     const attempts = await dropBoard(store, id);
     const entry = await readEntry(store, key);
     // The server has to hear about it only if it may have the board.
-    if (entry && (entry.revision > 0 || entry.pushes)) {
+    const isKnown = entry !== undefined && (entry.revision > 0 || entry.pushes !== undefined);
+    if (isKnown) {
       const mark = crypto.randomUUID();
       store('sync').put(
         { ...entry, mark, waiting: 'content', deleted: true } satisfies SyncEntry,
@@ -409,6 +419,11 @@ export async function deleteBoard(id: string): Promise<void> {
     } else store('sync').delete(key);
     for (const attemptId of attempts) {
       const attemptKey = keyOf('attempt', attemptId);
+      if (!isKnown) {
+        // Nothing would ever clear these notes away.
+        store('sync').delete(attemptKey);
+        continue;
+      }
       const known = await readEntry(store, attemptKey);
       if (known) {
         store('sync').put(
@@ -454,8 +469,11 @@ export const saveAttempts = (attempts: Attempt[], view?: View): Promise<void> =>
     for (const attempt of attempts) {
       if (view) {
         const here = await done(store('attempts').getKey(attempt.id));
-        const board = await readEntry(store, keyOf('puzzle', attempt.puzzleId));
-        if ((view.stored && here === undefined) || board?.deleted) throw new GoneError(attempt.id);
+        // A new board is always saved before its first marks, so a missing one was deleted.
+        const board = await done(store('puzzles').getKey(attempt.puzzleId));
+        if ((view.stored && here === undefined) || board === undefined) {
+          throw new GoneError(attempt.id);
+        }
       }
       const change = (await onlyClock(store, attempt)) ? 'clock' : 'content';
       await touch(keyOf('attempt', attempt.id), change, view);

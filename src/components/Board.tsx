@@ -212,10 +212,12 @@ export function Board(props: Props) {
         Math.round(moving.dy),
         Math.round(moving.dx),
       );
-      return selectionSquares(grid, moving.selection).map((square) => {
+      const squares = selectionSquares(grid, moving.selection).map((square) => {
         const [row, column] = square.split(',').map(Number) as [number, number];
         return squareKey(row + dr, column + dc) as string;
       });
+      // Nothing can stand on a cut-away square, so letting go here changes nothing.
+      return squares.some((square) => grid.missing.includes(square)) ? undefined : squares;
     }
     if (tool === 'stamp' && stampType && stampAt) return dropSquares(stampType, stampAt, grid);
     return undefined;
@@ -455,6 +457,7 @@ export function Board(props: Props) {
         }
         const dr = Math.round(at.y - current.from.y);
         const dc = Math.round(at.x - current.from.x);
+        if (moveSelection(grid, current.selection, dr, dc, context()) === grid) return;
         onEdit((g) => moveSelection(g, current.selection, dr, dc, context()));
         props.onLand(current.selection.objectIds);
         return;
@@ -583,7 +586,7 @@ export function Board(props: Props) {
                 fill="none"
               />
             )}
-            {stroke && <StrokeGuide stroke={stroke} grid={grid} />}
+            {stroke && guides && <StrokeGuide stroke={stroke} grid={grid} />}
           </g>
           {outline.length > 0 && !moving && (
             <path
@@ -666,7 +669,7 @@ export function Board(props: Props) {
       )}
       {drag?.kind === 'resize' && guides && (
         <p className="size-note">
-          {shown.columns} × {shown.rows}
+          {shown.rows} × {shown.columns}
         </p>
       )}
       <ZoomButtons viewport={viewport} />
@@ -916,7 +919,7 @@ function StrokeGuide({ stroke, grid }: { stroke: Stroke; grid: Grid }) {
         strokeWidth=".05"
         paintOrder="stroke"
       >
-        {columns} × {rows}
+        {rows} × {columns}
       </text>
     </>
   );

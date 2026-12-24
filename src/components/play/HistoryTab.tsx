@@ -108,7 +108,9 @@ export function HistoryTab(props: {
     );
   };
 
-  const branches = otherBranches(history);
+  const branches = otherBranches(history).filter(
+    (branch) => !labelsOnly || branch.steps.some((id) => labelsAt(id).length > 0),
+  );
   const newestFirst = path.map((id, i) => ({ id, i })).reverse();
   const visible = labelsOnly ? newestFirst : newestFirst.slice(0, limit);
   const summary = (item: Attempt) => {

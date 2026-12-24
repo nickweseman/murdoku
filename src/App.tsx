@@ -5,7 +5,7 @@ import { Icon } from './components/Icon.tsx';
 import { Library } from './components/Library.tsx';
 import { ReadPage } from './components/ReadPage.tsx';
 import { HelpSheet } from './components/HelpSheet.tsx';
-import { PrintSheet } from './components/PrintSheet.tsx';
+import { PrintAnyway, PrintSheet } from './components/PrintSheet.tsx';
 import { SettingsSheet } from './components/SettingsSheet.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { PagesProvider } from './components/PagePanel.tsx';
@@ -33,7 +33,7 @@ import { addPages } from './model/tracing.ts';
 import { labelPoint, redoPlay, undoPlay } from './model/session.ts';
 
 /** Asks for a new sign-in when the old one has expired. Checked again whenever the app reopens. */
-function useSignedOut(): boolean {
+function useSignedOut(): [boolean, (signedOut: boolean) => void] {
   const [signedOut, setSignedOut] = useState(false);
   useEffect(() => {
     const check = () => {
@@ -47,7 +47,7 @@ function useSignedOut(): boolean {
     document.addEventListener('visibilitychange', check);
     return () => document.removeEventListener('visibilitychange', check);
   }, []);
-  return signedOut;
+  return [signedOut, setSignedOut];
 }
 
 /** Where the changes are, for the footer. */
@@ -83,7 +83,7 @@ export function App() {
     undo,
     redo,
   } = useDraft(setProblem);
-  const loginExpired = useSignedOut();
+  const [loginExpired, setLoginExpired] = useSignedOut();
   const update = useUpdate();
   const [dialog, setDialog] = useState<
     'library' | 'new' | 'details' | 'people' | 'photos' | 'read'
@@ -108,6 +108,10 @@ export function App() {
     if (ids('picture').length) pagesArrived();
     setNews((n) => n + 1);
   });
+  // A sync that worked proves that the sign-in is good again.
+  useEffect(() => {
+    if (sync.state === 'synced') setLoginExpired(false);
+  }, [sync.state, setLoginExpired]);
   const signedOut = loginExpired || sync.state === 'signed-out';
   /** Something that was read but isn't used, after the player closed the notice. */
   const [ignored, setIgnored] = useState<string>();
@@ -503,13 +507,18 @@ export function App() {
             onHelp={() => setExtra('help')}
             onOpened={(play) => {
               setDialog(undefined);
-              if (play) setMode('play');
+              if (!play) return;
+              setMode('play');
+              writePref('mode', 'play');
             }}
             onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
           />
         )}
         {extra === 'settings' && <SettingsSheet onClose={() => setExtra(undefined)} />}
         {extra === 'help' && <HelpSheet onClose={() => setExtra(undefined)} />}
+        {extra !== 'print' && draft && (
+          <PrintAnyway puzzle={draft.puzzle} board={playing ? marks.attempt?.board : undefined} />
+        )}
         {extra === 'print' && draft && (
           <PrintSheet
             puzzle={draft.puzzle}

@@ -181,6 +181,30 @@ describe('deleting', () => {
   });
 });
 
+describe('deleting a board with marks', () => {
+  it('keeps it when marks changed after the device looked', async () => {
+    const [board, other] = [createPuzzle(), createPuzzle()];
+    const attempt = createAttempt(board);
+    await push(board);
+    await push(other);
+    await push(attempt, {}, [], 'attempt');
+    const since = (await listChanges(db, 0)).change;
+    await push(createAttempt(other), {}, [], 'attempt');
+    await push(attempt, { base: 1 }, [], 'attempt');
+    const removal = { pushId: 'd1', base: 1, since };
+    expect(await deleteRecord(db, 'puzzle', board.id, removal)).toEqual({
+      state: 'changed',
+      revision: 1,
+      pushId: null,
+    });
+    expect(await pull(attempt.id, 0, null, 'attempt')).toBeDefined();
+    expect((await listChanges(db, 0)).deleted).toEqual([]);
+    const later = { pushId: 'd2', base: 1, since: (await listChanges(db, 0)).change };
+    expect(await deleteRecord(db, 'puzzle', board.id, later)).toMatchObject({ state: 'saved' });
+    expect(await pull(attempt.id, 0, null, 'attempt')).toBeUndefined();
+  });
+});
+
 describe('list of changes', () => {
   it('gives only what is new', async () => {
     const [a, b] = [createPuzzle(), createPuzzle()];
@@ -232,5 +256,7 @@ describe('the address for deleting', () => {
     // An upload whose answer got lost leaves the device at 0.
     expect(read('push=p1&base=0')).toEqual({ pushId: 'p1', base: 0 });
     expect(read('push=p1&base=12')).toEqual({ pushId: 'p1', base: 12 });
+    expect(read('push=p1&base=12&since=40')).toEqual({ pushId: 'p1', base: 12, since: 40 });
+    expect(read('push=p1&base=12&since=')).toBeUndefined();
   });
 });

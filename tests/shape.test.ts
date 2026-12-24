@@ -217,6 +217,28 @@ describe('objects that don’t fit', () => {
     expect(dropSquares('rug', { x: 1, y: 1 }, blank())).toHaveLength(4);
   });
 
+  it('can’t be dropped on a cut-away square', () => {
+    const cut = cutSquares(blank(), ['2,2'], true, context());
+    expect(dropSquares('chair', { x: 2.5, y: 2.5 }, cut)).toBeUndefined();
+    expect(dropSquares('rug', { x: 1, y: 1 }, cut)).toHaveLength(4);
+    expect(dropSquares('rug', { x: 3, y: 3 }, cut)).toBeUndefined();
+  });
+
+  it('don’t go on behind a gap when they are stretched', () => {
+    const cut = cutSquares(blank(), ['0,2'], true, context());
+    const grid = addObject(cut, 'table', ['0,0', '1,0'], 't');
+    const [table] = grid.objects;
+    const corner = { kind: 'corner', vertical: 'top', horizontal: 'right' } as const;
+    expect(stretchedSquares(table!, corner, 4, 0, grid).sort()).toEqual(['0,0', '0,1', '1,0']);
+    // Around the gap is fine, because the squares still touch.
+    const side = { kind: 'side', side: 'right' } as const;
+    expect(stretchedSquares(table!, side, 3, 0, grid).sort()).toEqual(
+      ['0,0', '0,1', '0,3', '1,0', '1,1', '1,2', '1,3'].sort(),
+    );
+    const single = addObject(cut, 'table', ['0,0'], 't').objects[0]!;
+    expect(stretchedSquares(single, side, 4, 0, grid).sort()).toEqual(['0,0', '0,1']);
+  });
+
   it('don’t turn off the board or onto a cut-away square', () => {
     const narrow = addObject(blank(1, 6), 'sofa', ['0,0', '0,1'], 's');
     expect(rotateObject(narrow, 's')).toBe(narrow);
