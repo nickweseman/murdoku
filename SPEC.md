@@ -362,7 +362,7 @@ The library shows a thumbnail, title, book, case number, difficulty and status: 
 | Sound | Off |
 | Vibration and animations | On |
 | Label, object, wall and X sizes; texture and shadow strength | Middle of each range |
-| Gemini model | Chosen after testing |
+| Gemini model | Flash-Lite; the larger ones aren’t compared yet |
 
 ## Data model
 

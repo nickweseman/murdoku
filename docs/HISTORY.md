@@ -1,0 +1,477 @@
+# History
+
+Records of closed phases, newest first: what was built, why, what was checked and what wasn't. The current state, rules and layout
+are in `AGENTS.md`. Read this only when a reason or an old decision matters. Test counts here are from their own time.
+
+### What the owner said at each sign-off
+
+- **Phase 1 (2026-12-23):** confirmed build `c80962a` on their phone; everything works. No check in Edge was reported.
+- **Phases 2, 3 and 3b (2026-12-23):** approved together, without saying which devices were tried.
+- **Phase 4 (2026-12-23):** approved, without saying which devices or steps were tried. The live database then held 3 boards, each uploaded
+  once, and no marks: a change or marks going between real devices had not been seen there.
+- **Phase 5 (2026-12-24):** yes, a real page lined up on the phone and the computer. The size guess, HEIC files and a photo syncing
+  between devices weren't mentioned.
+- **Phase 6A (2026-12-24):** approved; it had nothing visible.
+- **Phases 6B, 6C and 7 (2026-12-24):** approved together, shortly after build `1d177b3` went live, without saying what was tried.
+
+### Phase 7 record (2026-12-24)
+
+Commit `1d177b3`.
+
+- **7A, settings:** one record on the device, `murdoku settings` (`settings.ts`); nonsense in it is ignored. Sizes and strengths run
+  from 0 to 100, and 50 draws things as before (`factor`). The theme and the animation switch are attributes on `<html>`
+  (`theme.ts`); the dark colors are in `index.css` twice, so change both.
+- **Clue words** (`clueWords.ts`): plain name matching, longest name first; people only with a capital letter. A word lights up
+  rooms, objects, people, numbered lines, corners, doors, windows and water. Names of rooms keep their compass words.
+- **Holding** (`useHold.ts`): a person to strike them off, a clue on a touch screen for large text.
+- **7B:** `PrintSheet.tsx` puts the page in `document.body`, visible only to the printer. `HelpSheet.tsx` is original text.
+- **7C:** pictures in the library show the marks of the attempt a board opens with (`listMarks`). Sounds are made in the browser
+  (`feedback.ts`). Envelopes and the opening animation remember on each device which cases were opened (`envelopes.ts`).
+- **Choices:** the Symbols tool is off by default, as the spec says. "Accept board" also marks a board as finished building. An
+  envelope is only for a finished board that was never played. An X that is on an object stays stored, but shows only
+  while X on objects is allowed.
+- **Checks:** Vitest, typecheck, build, format. In the built-in Chromium at 1280×800 and an emulated 375×812: clue words by mouse and
+  touch, both holds, sizes, theme, letters, list, numbers, X on objects, timer, envelope, both openings, thumbnails, finishing, help,
+  and the print page shown on screen in color and black and white. Both parity tables were gone through row by row.
+- **Not checked:** a real phone, Edge, sound by ear, real vibration, and a page from a real printer.
+
+### Phase 6 plan and record (2026-12-24)
+
+Commits: `2d172d8` 6A, `3c769f7` 6B and 6C.
+
+Approved by the owner on 2026-12-24. Approval covers pushing each step, the 12 free color printables in `test-pages/`, and sending
+them to Gemini. The key is a Cloudflare secret (Production) and is in the git-ignored `.env` for local work. The owner
+also approved cropping portraits from the page automatically.
+
+- **6A, built:** the route, the questions and answers, measuring walls, and a comparison on test pages. Nothing visible.
+- **6B, built:** answers become rooms, walls, doors, windows, floors, objects, people, portraits and clues, as one undo step. The
+  box says so first when something is drawn. A printed legend overrides occupancy. Unknown objects become custom objects
+  cropped from the page.
+- **6C, built:** amber outlines, "Next uncertain item" (key N), "Looks right", "Accept board", Play locked until then, and messages
+  for limits, no connection and failed reads. What is left to review is `Puzzle.review`, so it syncs; an older build can't open
+  such a board.
+- Gemini's raw answer stays on the device that asked, and corrections aren't logged, so `photoImport.ts` and the
+  `photo_imports` table stay unused.
+
+**How 6A works**
+
+- Three kinds of question (`reading.ts`): `rooms` for the whole board, `objects` for parts of at most 9×9, `text` for the pages.
+  A board up to 9×9 takes 3 requests, a larger one up to 24×24 at most 11. The pictures must have each square's number drawn in its
+  corner, counted from 1. The app does it in `readPage.ts`; `test-pages/tools/ask2.mjs` does the same outside it.
+- `POST /api/read` adds the key and passes the body on unread, because of the 10 ms limit. It sends spaces until Google
+  answers, so the status is always 200 and a refusal is in `error.code` (`answerText`).
+- `walls.ts` measures how thick each printed line is, then joins squares where their whole border looks least like a wall.
+
+**How 6B and 6C work**
+
+- `pageReading.ts` decides what to ask and what an answer may change; `assemble.ts` draws it; `review.ts` holds the open questions.
+  `readPage.ts` makes the pictures and asks, `useReading.ts` runs it for the open board.
+- Answers are kept in the `state` store as `reading <puzzleId>` until the board is deleted. Each is tied to the photo, corners and size it
+  was asked about (`about`), and `used` says which are on the board. Missing parts can be added later without touching the rest.
+- A question is sent once. Only the player can ask again, because refused requests count too. At most 3 run at once.
+- If everything arrived and the board wasn't changed meanwhile, it is drawn at once. Otherwise the player taps "Use what was read".
+- `evenLight` takes shadow and lamplight off a photo before measuring and asking. Clean pages stay as they are. On a tilted, shaded
+  test photo it brought most tables and rugs back.
+- Amber comes from our own checks: a doubtful wall, a room without a name, every door and window, a spot with little or nothing
+  drawn, a drawn spot without an object, large objects, something the legend doesn't list, `[?]` in a clue.
+- Changing a doubtful thing settles it (`settleReview`, inside `commitPuzzle`), and undo brings the question back.
+
+**What was found (2026-12-24)**
+
+- Google refuses an answer format with the list of object types in it, so the ids are in the question and checked here.
+- Free limits seen: 20 requests a day and 5 a minute for `gemini-4-hydrogen` and `gemini-3.8-flash`; 250,000 input tokens
+  a minute for `gemini-3.5-flash-lite`. A request refused as busy (503) counts too, so never retry without the player.
+- The daily limit comes with the same code as the one per minute. Only the message says "per day".
+- All models were often busy. The two larger ones never answered, so they are **not compared yet**.
+- The model calls nearly everything "high" confidence, wrong or not. Amber has to come from our own checks: measured walls against
+  Gemini's rooms, a legend that doesn't list an object, objects outside a room, large objects, `[?]` in a clue.
+- `gemini-3.5-flash-lite` without extra thinking, on six clean pages from 6×6 to 16×16 (one part of the 16×16 zoo never
+  got an answer and counts as missed):
+
+| | Right |
+| --- | --- |
+| Grid size (worked out by the app, all 12 pages) | 12 of 12 |
+| Clues word for word (first version of the question) | 67 of 68 |
+| Legend, can or cannot be occupied (first version) | 44 of 44 |
+| Room names | 36 of 43 |
+| Lines that are walls or not, by Gemini | 76% |
+| The same, measured by the app | 96% |
+| Objects on exactly the right squares | 210 of 252, and 21 invented |
+| Objects of the right kind too | 183 of 252 |
+| Doors | 2 of 6 |
+
+- So walls come from measuring, and Gemini's rooms only give names and break ties. More thinking took 47 to 54 seconds and helped little.
+- **Local tools** in `test-pages/tools` (not in the repo): `ask2.mjs`, `score.mjs`, `walls.mjs`, `mix.mjs`; reference answers
+  in `test-pages/truth.mjs`, written by hand; answers so far in `test-pages/answers`.
+
+**Checks of 6A:** Vitest, typecheck, build, format. On the local runtime: 3 MB through the route, a real answer, a refusal, a missing header.
+**Checks of 6B and 6C:** Vitest, typecheck, build, format. In the built-in Chromium with real Gemini answers, on the 9×9 courtroom page,
+once clean and once made to look like a tilted, shaded photo. Google was busy for 2 of the 3 parts twice; the part that arrived was kept
+and "Read the missing parts" finished it. The clean page came out very well (19 things to check), the photo-like one with walls near
+perfect and most furniture right (23 to check). Portraits 9 of 9. Play locked, Next, "Looks right", deleting and undo with a
+question, and accepting all worked, at 1280×800 and an emulated 375×812.
+
+**Not checked:** reading on the live site, a photo taken by hand, black and white pages, a board of several parts in the app, custom
+objects cropped from a page on screen, the portraits after they began to be cropped from the evened page, and the larger models.
+
+**Problems met**
+
+- `evenLight` first changed clean tinted pages too. It now works only when a color channel's light is uneven enough or dark
+  (`straighten.ts`); the clean pages stay below that.
+- The chair on a page may be drawn as an armchair: the kinds are close, and Gemini picks.
+
+### Bug fix record (2026-12-24)
+
+The owner pasted a review of the whole app and asked for its bugs to be fixed. All of them were read against the code first.
+
+**What changed for the player**
+
+- *Building:* an object larger than the board can't be dropped; turning or flipping onto a cut-away square does nothing, and
+  turning says so; a stretched box stops at a gap; the room box keeps what was typed when it closes; changing a clue no longer
+  overrides the chosen man or woman; shortcuts do nothing while a box is open.
+- *Playing:* placing lets go of the person; their clue fades; an X hides initials from Mark; choosing the same person with X or
+  Symbols goes back to Mark; Space and Enter choose or fill; holding Erase asks about clearing; a rule being written survives
+  other tabs; Undo and Redo close a preview; unnamed rooms no longer take taps; the room under a pointed name lights up.
+- *Boards:* sorting by recently played and by status, and a count of boards, in progress and finished.
+- *Syncing:* an unread record stays in the notice until it can be read, and is tried again when the app opens; an archived
+  board against one that isn't is a question; an own object isn't taken in without its picture.
+
+**What was behind the worst ones**
+
+- Marks still being saved could bring a deleted board's attempt back: now a `GoneError`, which drops them quietly.
+- New marks for a board waiting to be deleted were forgotten after a restart: `contested` on the board's entry.
+- A question answered in one tab could be answered again in another: see the rules.
+- The last seconds of the timer went to the attempt opened by Start over.
+- Assets that finished loading late replaced newer ones, and an export could miss them: exports read storage.
+- Server: a token whose parts are `null` is refused instead of failing, and a deletion needs a real revision.
+
+**Checks:** Vitest, typecheck, build and format check. In the built-in Chromium at 1280×800 and an emulated 375×812, with two
+grids: placing, going back to Mark, rule writing across tabs and by keyboard, holding Erase, a preview with Undo, the timer
+with Start over and a reload from another tab, a placed person deleted, the room box closed with Escape, library counts.
+
+**Not checked:** a real phone, Edge, the live site, two real tabs with a question, the recovery script in `index.html`, and on
+screen: turning, flipping and stretching, right-click, tries side by side, the new sorts and own objects.
+
+
+### Phase 5 record (2026-12-24)
+
+One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and both extras (page viewer, crops from a page).
+
+- **5A, built:** page photos are pictures with ids starting `page-`, in the same store and R2 bucket, so there is no migration
+  and no new storage version. They are never loaded with the other assets, because they are large. `Puzzle.photos` lists up
+  to four; `Grid.photo` holds the page, corners (parts of the photo's size), printed size and place from `Grid.origin`.
+  An older build can't read a board with a photo and leaves it alone until it is updated.
+- **5B, built:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
+  and columns with a guess.
+- **5C, built:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
+  portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.
+- `photoImport.ts` and the `photo_imports` table are unused (Phase 6 plan). Its `grids` repeat what `Grid.photo` now holds.
+
+**How it works**
+
+- **Start from a photo** makes a new 6×6 board with the pages on it and opens Case details, Photos. An undrawn grid takes
+  the printed size; a drawn one keeps its own (`placePhoto`). Every step can be undone.
+- The size guess (`guessSize`) looks for thin dark lines at equal distances. It runs only for an undrawn grid that never had
+  a photo, after a corner has moved, and stops when the player uses plus or minus.
+- Turning a page saves a turned copy under a new id. Page photos are never deleted from the device or R2.
+- `usePage` looks on this device, then on the server. `useStraightened` keeps the last eight results in memory.
+- The strength and on/off choice (key P) stay on the device. The photo shows only in Build.
+- `heic-to` (LGPL-3.0, 3.2 MB) is fetched only for a HEIC file the browser can't open. `pwa/plugin.ts` leaves such parts out of
+  the offline files; the service worker's install check would fail with them, because the page doesn't name them.
+
+**Checks (2026-12-24):** `tests/tracing.test.ts` straightens made-up tilted pages with noise (lines within a twentieth of a
+square) and guesses sizes from 6×6 to 16×16. In the built-in Chromium with a made-up 12-megapixel page: lining up by mouse
+and with imitated touch and pinch, the guess, drawing over it, a turned page, a second grid, the page viewer and a portrait
+crop, at 1280×800 and an emulated 375×812.
+
+**Not checked by Claude:** a real phone, Edge, a real page (the owner reported that one lined up), converting a real HEIC file, page photos going
+through the live server, and the size of the full export with many pages in it.
+
+### Phase 4D record (2026-12-23)
+
+- **Opening:** the page and its files come from the device, so the app opens offline and with an expired sign-in.
+  Every file of a build is kept together; if one can't be fetched, the version in use stays.
+- **Updates:** looked for on opening, on returning and every hour. "Update now" saves, switches and reloads that tab;
+  other tabs stay as they are and show the notice. Every commit counts as a new version, because the footer changes.
+- **A version that can't start** is replaced by the next one from a script in `index.html`, after 8 seconds of blank page.
+- **Icon:** a PNG inside the page as a data address, because a phone may fetch it without the sign-in cookie.
+- **Home-screen app on iPhone** has storage of its own, apart from Safari: it starts empty and fills by syncing.
+- **Checks in Edge 159 (headless, new profile):** first visit, opening offline, marking offline and reopening, expired
+  sign-in and back, an update with a second tab open, a broken version replaced. The built-in browser of the Claude app
+  can't fetch service workers, so use Edge for this. While Edge was installing extensions, a switch took over 20 seconds.
+- **Restore rehearsal** on a temporary database with the live tables, now deleted: a board deleted and another changed,
+  then back to the bookmark from before; both boards and their steps returned. Steps: read the bookmark for the moment
+  (`wrangler d1 time-travel info murdoku --timestamp=<time>`), restore to it, then set a new epoch (see 4B). Asking by time
+  failed on the database that was a minute old, and worked for the live one (only the lookup; it was not restored).
+- **Not checked:** the home-screen icon and signing in from it on a real iPhone, and processing time with long real histories. With the
+  first 3 real boards, live requests had no errors.
+
+### Phase 4C record (2026-12-23)
+
+- **One sync:** list what is new, take it in, then send what is waiting: pictures, own objects, boards, attempts,
+  deletions. One at a time across tabs (Web Lock). Only new undo steps travel, unless the histories differ.
+- **When:** 3 seconds after a change, on opening, returning, leaving and reconnecting, and every 30 seconds while the
+  app is visible.
+- **Device storage** version 4 has a `sync` store. `mark` changes with every save; `waiting` is `clock` when only the
+  timer ran on. A record without an entry was never synced, which is how older boards get sent. The newest upload ids
+  are kept, so a device recognizes its own upload when the answer got lost; the server's `changed` answer names it.
+- **Questions** live in memory and come back after a reload, because the record is still waiting. Boards that aren't
+  picked become "(other copy)" in the archive; marks go under earlier attempts.
+- **New marks on one board from two devices** before they synced are two attempts. The newest is shown, the other is
+  under earlier attempts, and a notice says so.
+- **Unreadable records** from a newer version are left alone, counted in a notice, and read again after an update.
+- **After a restore of the database** (new epoch) every device compares everything again, and may ask.
+- **Bug found on screen and fixed:** a board that began as the blank one wasn't refreshed after a sync.
+- **Checks:** `tests/sync.test.ts` runs two devices with separate storage against the real migrations and SQL. In the
+  built-in Chromium, the production build at two local addresses: both directions, a board conflict, a marks conflict,
+  offline marks, a refused sign-in, two tabs and a deletion.
+- **Not checked:** real devices, the live site with real data (processing time included), and custom pictures on screen.
+
+### Phase 4B record (2026-12-23)
+
+- **Sending:** `PUT /api/records/<kind>/<id>` with lines of text: a small JSON line, the record, its history head, then
+  parts of undo steps. The server splits lines without parsing them, because of the 10 ms limit. `base` is the
+  revision the change was made on (0 for new). Answers: `saved`, `changed`, `deleted`, `missing`, `no-board` or
+  `steps-differ`; all but the first are status 409 and change nothing.
+- **Reading:** `GET /api/changes?since=<n>` lists what is new, then `GET /api/records/...?steps=<n>&generation=<g>`
+  sends one record with only the steps the device lacks. A replaced history gets a new `generation`.
+- **Deleting:** `DELETE ...?push=<id>&base=<n>`. Attempts go with their board; only the board is listed as deleted.
+  `revive` brings a deleted record back.
+- **Retries:** sending the same `pushId` again answers as the first time. If another device saved in between, the
+  answer is `changed`, so the player may be asked although nothing was lost.
+- **Limits:** 1.9 MB a line, 20 MB a request, 2 MB a picture. Split steps into parts of about 500 KB.
+- **After a point-in-time restore** of the live database, set a new epoch by hand:
+  `UPDATE sync_state SET epoch = lower(hex(randomblob(8)))`.
+- **Checks:** `tests/records.test.ts` runs the real migrations and SQL on Node's SQLite. Over HTTP on the local
+  runtime: 2,400 steps (1.6 MB) created and read back, eight writes at once with one accepted, pictures, deletions,
+  damaged input and the missing header.
+- **Not checked:** processing time on the live site, which only 4C's real use will show.
+
+### Phase 4A record (2026-12-23)
+
+- **Export everything** saves every board, undo history, attempt, custom object and picture in one file (format
+  version 2). Version 1 files still import. The export button on one board still saves that board alone, without marks.
+- **Restore** is Import. New items are added and equal ones skipped. For different ones the app asks once. Keep both
+  adds the file's boards as copies, with their marks and undo steps. Use the file's replaces the board as an undo
+  step. Either way, the version of an attempt that isn't picked goes under earlier attempts.
+- Boards and marks are saved in one transaction. An unreadable record under the same id is set aside first.
+- If the browser refuses the share sheet because making the file took too long, a "Save the file" button appears.
+- **Bug fixed:** marks made on a blank new board were saved without the board. The first mark now saves both.
+- **Checks:** `tests/backup.test.ts`. In the built-in Chromium, the export button's file was made from 4 local test
+  boards and 3 attempts. The same content was then imported into the production build with empty storage, and every
+  record matched. A second import changed nothing.
+- **Not checked:** the share sheet and restoring on a real iPhone, and Edge.
+
+### Phases 2, 3 and 3b record (2026-12-23)
+
+Built as one run with one sign-off, at the owner's request.
+
+**Commits**
+
+| Commit | What it added |
+| --- | --- |
+| `c32a7f8` | 2A: library, export and import; the solving lists change merged into `SPEC.md` |
+| `293de83` | 2B: doors, windows, light lines, floors, cut-aways, resizing, room menu |
+| `af42b7b` | 2C: object themes, stretching, search, favorites, custom objects |
+| `1442d9d` | 2D and 2E: people, portraits, clues, checklist, several grids |
+| `9e314a6` | 3 and 3b: play mode, notes, rules, history, lists, tries |
+| `7460b6d` | Shark and crocodile |
+| `200d1cb` | Sign-off notes only |
+| next commit | Export file date fix and this record |
+
+**What was built: Phase 2**
+
+- *Library:* each board is saved separately, with search, filters, sorting, duplicate, archive and delete.
+  Export and import use files, and a different copy of the same board asks whether to keep both or replace.
+- *Walls and floors:* doors, windows and light lines; floor types; cut-away squares; resizing from the board's
+  edges; name boxes that can be moved; a room menu; selecting several things; joining and separating areas.
+- *Objects:* original drawings in themes. Some stretch as a box and some bend. Own objects can use an emoji or
+  a cropped picture.
+- *People:* pasted as a list or added one at a time, with initial, color, man or woman, victim, group and traits.
+  Portraits are drawn from parts or cropped from a photo. General clues, special rules and a quiet checklist.
+- *Several grids:* side by side on a computer, tabs on a phone. Shading stops at each grid or continues.
+
+**What was built: Phase 3**
+
+- *Marking:* Mark, Strike, X, Place, Erase, Squares (choose squares first, then people) and Symbols, plus Fill
+  room, row or column. The first usable square decides what a stroke does. One stroke is one undo step.
+- *Placing:* the Place tool, Enter, or holding still on a square for about half a second. Moving first cancels
+  the hold. Shading is worked out from placements each time.
+- *Notes, rules and history:* notes for the case, each person and each room; rules read as sentences, with
+  optional marking buttons; steps in plain words with labels, preview, Go back here and other paths.
+- *Other:* keyboard control, optional timer, Mark finished, Start over with earlier attempts kept, a resizable
+  left panel, and a notice naming marked squares that a board edit covers.
+
+**What was built: Phase 3b**
+
+- *Lists:* rooms per person with a short clue, counts per room, custom rows, and room codes. Entries are open,
+  crossed out or circled, and can be highlighted.
+- *On the board:* custom rows mark squares but can't be placed; labels beside rows and columns.
+- *Tries:* Try it both ways, more tries, names, side by side on a computer, and Clean copy.
+
+**Choices and reasons**
+
+- The full attempt shape, lists and tries included, was stored from the start, so 3b needed no conversion. The
+  spec asks for a migration; attempts are stored whole as JSON, so none was needed.
+- The phone panel was built as the pull-up panel straight away, not as a fixed area first.
+- Room names let taps through while somebody is chosen, because a name box covered the square under it. The
+  Fill buttons were added for the same reason.
+- Marking skips squares that hold a person, so nothing changes out of sight.
+- Phones show the tool help only when it matters, to leave the board more room.
+- An attempt's history is stored apart from the attempt, so the library can read progress quickly.
+- Deleting a board deletes its attempts.
+
+**Checks**
+
+- Vitest for `src/model/`, storage and the saver; typecheck, build and format check.
+- On screen at 1280×800 with imitated mouse events: marking, striking, X, undo, placing, keyboard selection,
+  Fill room, lists, rules, labels, preview and going back, tries, clean copy and margin labels.
+- After sign-off, on screen at 1280×800: Erase, Squares, Symbols, Fill row and column, clearing the board,
+  changing and deleting rules, clue marks, Shift-click, the Delete key, the panel divider and the export file.
+  That found one bug, now fixed: evening exports were named with the next day's date.
+- On screen at an emulated 375×812 with imitated touch: marking, holding to place, a pinch interrupting a stroke,
+  the panel, reload, timer, finish, start over and reopen, the covered-squares notice, wall drawing with the
+  magnifier, photo cropping and favorites.
+- The six example boards were rebuilt approximately from the references with the model functions in a local
+  browser and opened on screen, not drawn by hand. Nothing from them is in the repo.
+
+**Not checked by Claude**
+
+- A real phone, Edge and a trackpad. The owner's approval didn't say which devices were tried.
+
+### Phase 1 record (2026-12-23)
+
+**Commit:** `c80962a`.
+
+**How it works**
+
+- *Drawing:* a drag becomes a `Stroke` (`startStroke`, `extendStroke`). `Board.tsx` shows
+  `applyStroke(grid, stroke)` as the live preview and commits the same result on release. A second finger
+  or an interrupted touch throws the stroke away.
+- *Rooms:* `reconcileRooms` finds the closed areas after each edge change and gives each to the room it
+  overlaps most.
+- *Objects:* `Palette.tsx` tracks its own drag and asks the board which squares are underneath. A tap
+  arms stamping instead.
+- *Saving:* every edit goes through `edit` in `useDraft.ts`, which records a step and saves at once.
+- *History:* a step holds before and after values by path. `current` is the point on screen and `tip` is
+  the end of the open branch, which is where redo leads. Undo and redo are both `goTo`.
+
+**Choices and reasons**
+
+- A closed area becomes a room by itself when it covers at most half of the board. A larger one stays
+  paper with a "+ Room" box, so closing the first small room doesn't color the whole board.
+- An area that closes again gets its old name, color and id back, looked up in the undo steps.
+- A brush stroke that leaves the room it started in grows that room. One that stays inside carves out a
+  new room. The rectangle always makes a new room.
+- The outer border is always a wall and isn't stored. Doors and windows on it will be.
+- Autosave uses IndexedDB, because it has room for photos later. An unreadable saved board is moved to a
+  `damaged-…` key in the same store, never deleted.
+- Naming opens on the click after a tap, because the browser moves the focus away if it opens earlier.
+- On a phone the object tray shrinks when a drawing tool is chosen, not during the stroke, because
+  resizing the board mid-stroke would move it under the finger.
+- The board stays light in the dark theme, so rooms and objects keep their colors.
+- The legend doesn't cover sofa, rug, stove and lamp. Their defaults are a guess.
+
+**Spec update, same day**
+
+- The owner supplied a newer spec, now merged into `SPEC.md`. The separate spec files are gone.
+- Undo became a tree with no step limit. The first version kept 500 board copies and dropped redo steps
+  after a new edit.
+- A person gained an optional `gender` (man or woman). An attempt gained notes, rules, clue marks and
+  the shared history, and lost per-clue notes, linear undo and redo, and snapshots. No attempt had ever
+  been saved, so schema version 1 and the D1 tables are unchanged.
+- Room ids must now be unique across a puzzle's grids, because notes and rules name a room by id alone.
+
+**Checks:** Vitest for all of `src/model/`. In the built-in Chromium at 1280×800 with a mouse: wall,
+erase, room box, palette drag, stamp, move, naming, keyboard shortcuts, undo, redo, branching and reload.
+At an emulated 375×812 with imitated touch: drawing, a pinch interrupting a stroke, palette drag, the New
+box and the light theme.
+
+**Phone check (owner, 2026-12-23, build `c80962a`):** "everything works", after being asked to try
+two-finger zoom, the keyboard opening on a tapped name box, dragging an object out of the tray, swiping the
+tray sideways, and the board still being there after reopening the site.
+
+**Not checked**
+
+- Edge on the computer, a trackpad, boards larger than 9×9, and the expired sign-in notice on the live
+  site.
+- The room brush, flip, delete, right-click and arrow-key nudging were not all tried on screen. Their
+  logic is covered by tests, except right-click.
+
+### Phase 0 record (2026-12-23)
+
+**Commits:** `7912577` all code; `53e9997` database id and Cloudflare setup notes; `ac534c9` sign-off.
+
+**Choices and reasons**
+
+- React, Vite, Tailwind and Vitest, as in the owner's other Vite app; one app at the repo root. `zod` was
+  added because the spec wants every import checked against a schema, and it also gives the types.
+- Each D1 row keeps the whole record as JSON in `doc`, with a few copied columns for listing and
+  filtering. The board is always loaded and saved whole, and this keeps Functions under the 10 ms limit.
+- Drafts must validate, so the schemas check structure (squares inside the grid, no square in two rooms,
+  no duplicate ids) and not completeness. Unique initials and a chosen victim belong in the builder.
+- `version` on a puzzle and `revision` on an attempt are there for the Phase 4 "which copy to keep"
+  question. Nothing uses them yet.
+- Attempt history stores before and after values for each stroke. Phase 1 reused this for the builder.
+- The Access token is checked with the platform's own crypto, so there is no extra dependency. Signing keys
+  are cached for an hour and fetched again when an unknown key appears.
+- Only `/api` runs server code. The page files hold nothing private and Access already guards them.
+- One Access app covers all three addresses, so there is one audience tag. `ACCESS_AUD` still accepts
+  several.
+- Preview deployments are off, and the project fails closed. Cloudflare's default would skip the server
+  code once the free limit is reached.
+- The status page treats a redirect as "signed out", because that is how an expired Access login answers.
+- The repo is public (owner's choice), so `SPEC.md` has the private address and names removed.
+
+**How it was set up**
+
+- Cloudflare's dashboard sign-in fails its human check in the Claude desktop app's built-in browser, and
+  Wrangler's sign-in has no permission for Access or DNS. The Cloudflare connector in Claude covers
+  everything, so use that.
+- Order used: database, bucket and Pages project; Access app; settings; tables; domain and DNS; first
+  deploy. Locking the addresses before the first deploy meant nothing was ever public.
+- The first migration was run through the connector and recorded in `d1_migrations` by hand.
+- The custom domain showed "pending", then "error", for about two minutes before turning active.
+
+**Checks:** 29 tests, typecheck, build and format check. Signed out, every page and `/api` route tried
+returned 302 to Access on the custom domain, the `pages.dev` address, a deployment address and an arbitrary
+preview address. The owner signed in on the phone and all three status lines showed Working. Also a fresh clone on 2026-12-23: `npm ci`, tests, build, format
+check, `npm run db:local` and `npm run dev:cf` all worked from the README steps, and the live settings
+were read back and match "Cloudflare setup".
+
+**Not checked:** the site on the computer, dark and light themes on a real device, an expired sign-in on
+the live site, and the API's own token check on the live site with Access out of the way (unit tests and
+the local runtime cover it).
+
+### Phase 4 plan (approved by the owner, 2026-12-23)
+
+One sign-off, after 4D. Approval covers pushing each step, applying migration `0002` to the live database, and
+making and deleting a temporary database for the restore rehearsal.
+
+- **4A, done:** full export and restore.
+- **4B, done:** migration `0002` and the sync, record, picture and sign-in routes. Nothing visible.
+  - Existing tables gain sync columns; history gets its own rows, added in batches; deletions are recorded.
+    `custom_objects` is rebuilt, after checking that the live table was empty.
+  - Revision numbers decide conflicts, never device clocks. Each upload has an id, so a retry can't save twice.
+    A server-wide change counter tells a device what is new.
+  - An `epoch` value is changed by hand after a point-in-time restore, so devices notice it.
+  - Functions check only sizes, ids and the envelope. Full schema checks run in the browser (10 ms limit).
+  - Pictures go to R2 by id and are never overwritten or deleted.
+- **4C, built:** sync a few seconds after a change, on opening or returning, and about every 30 seconds while open. Every
+  device gets every board. The footer shows the state. Small choices stay on each device.
+  - Both changed: show both copies and ask. The one not picked is kept too, as an earlier attempt or an archived
+    board copy. A timer difference alone never asks; the longer time wins. Deleted on one side and changed on the
+    other: ask. Custom objects: the last to sync wins.
+  - First sync: the same id with the same content links up silently. Use `sameData` in `library.ts`.
+  - Open tabs tell each other about saves.
+- **4D, built:** a hand-written service worker, a PNG home-screen icon, and an "Update ready" button. The app opens from
+  the device even when the sign-in has expired, and never reloads by itself.
+- **Checks:** real migrations in tests with two simulated devices; a point-in-time restore rehearsed on a temporary
+  database; the owner tries both directions, airplane mode, a conflict, and the home-screen icon and sign-in.
+
+### Notes that were kept for later phases, all done
+
+- **Phase 3b storage:** the spec asks for a migration, but attempts are stored whole as JSON, so none was needed.
+- **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
+  inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
+  same history. (Done in 4B and 4C.)
