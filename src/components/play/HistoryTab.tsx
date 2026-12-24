@@ -95,7 +95,7 @@ export function HistoryTab(props: {
           </button>
           {labels.length === 0 && (
             <button
-              className="button border-0"
+              className="button ghost"
               aria-label="Label this step"
               title="Label this step"
               onClick={() => props.onLabel(id)}
@@ -161,7 +161,7 @@ export function HistoryTab(props: {
               </button>
             )}
             <button
-              className="button border-0"
+              className="button ghost"
               aria-label={`Take ${item.name} off the list`}
               title="Take off the list. Its steps stay in the history."
               onClick={() => {

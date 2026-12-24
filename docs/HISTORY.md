@@ -58,6 +58,32 @@ the server refused to delete one with newer marks, and a normal deletion went th
 **Not checked:** a real Volume 3 page, so no printed heading has been read; a real phone; a real printer; the live site after signing in; on screen
 fixes 19 and 20.
 
+### Visual polish record (2026-12-24)
+
+"Change 3" in `SPEC.md`, which the owner approved together with the two fonts before any of it was built.
+
+**Decisions**
+
+- Brass is only for the app's own controls. On the board amber already has a meaning, so selections stay blue; people lit by a clue
+  got a dashed outline, because their amber ring looked like the brass one of whoever is chosen.
+- The mat's shadow is made of wide, faint lines instead of a filter, for speed on a phone.
+- On a phone the footer's message takes two lines beside the zoom buttons instead of being cut off or running under them.
+- `Walls`, `Floor` and `NameBox` are shared with print, so what paper needs is passed to them.
+
+**Found on the way**
+
+- The service worker refuses to install when a file in `/assets/` isn't named in the page, which the new fonts weren't. The build now adds
+  them and stops if one is missing.
+- The rule for the Animations setting never reached pseudo-elements, such as the background of a dialog.
+- The floors of the printed page faded in, so a printer could have caught them pale. Nothing on that page moves now.
+
+**Checks:** 347 tests, typecheck, build, format check. The contrast of the new colors was calculated. In the built-in browser (Chromium), with
+made-up cases, over light and dark and widths 375, 390, 1024 and 1440: Build, Play with cards and with the list, the library with sealed and
+open envelopes, Settings, Help, and the print styles shown on screen while the device was dark. Not every page was seen in every combination.
+
+**Not checked:** a real phone, Safari, Edge, a real printer, the installed app offline with the new fonts (only that the page and the service
+worker list them), and the device's setting for less motion (the app's own switch was tried).
+
 ### Third bug fix record (2026-12-24)
 
 The last four items of the second audit list.

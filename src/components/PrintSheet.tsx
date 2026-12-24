@@ -135,7 +135,7 @@ function StillBoard(props: { puzzle: Puzzle; grid: Grid; board?: BoardState; pla
   return (
     <svg viewBox={`-0.15 -0.15 ${grid.columns + around} ${grid.rows + around}`}>
       <BoardDefs id={id} />
-      <Floor grid={grid} defs={id} tints={!props.plain} />
+      <Floor grid={grid} defs={id} tints={!props.plain} onPaper />
       {stackedObjects(grid).map((object) => (
         <PlacedArt key={object.id} object={object} />
       ))}

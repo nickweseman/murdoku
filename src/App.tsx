@@ -50,6 +50,16 @@ function useSignedOut(): [boolean, (signedOut: boolean) => void] {
   return [signedOut, setSignedOut];
 }
 
+/** The color of the dot in the footer. The words beside it say the same. */
+function syncLight(
+  saveState: 'saving' | 'saved' | 'failed',
+  { state, waiting, questions, failed }: SyncState,
+): 'synced' | 'waiting' | 'problem' {
+  if (saveState === 'failed' || state === 'trouble' || failed > 0) return 'problem';
+  const isDone = saveState === 'saved' && state === 'synced' && !waiting && !questions.length;
+  return isDone ? 'synced' : 'waiting';
+}
+
 /** Where the changes are, for the footer. */
 function whereSaved(
   saveState: 'saving' | 'saved' | 'failed',
@@ -65,6 +75,33 @@ function whereSaved(
   if (questions.length) return 'Saved here · Choose a copy';
   return waiting ? `${waiting} not synced` : 'Synced';
 }
+
+/** A floor plan under a magnifier. */
+const Emblem = () => (
+  <svg viewBox="0 0 32 32" width="30" height="30" className="emblem" aria-hidden="true">
+    <rect x="2" y="2" width="22" height="22" rx="4" fill="currentColor" fillOpacity=".16" />
+    <path
+      d="M6 2H20A4 4 0 0 1 24 6V9M9 24H6A4 4 0 0 1 2 20V6A4 4 0 0 1 6 2M10 2V10H2"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.200"
+      strokeLinecap="round"
+    />
+    <circle cx="18" cy="18" r="7" fill="var(--surface)" stroke="currentColor" strokeWidth="2.400" />
+    <path
+      d="M23.200 23.200L29 29"
+      stroke="currentColor"
+      strokeWidth="3.600"
+      strokeLinecap="round"
+    />
+    <path
+      d="M18 14.500V21.500M14.500 18H21.500"
+      stroke="currentColor"
+      strokeWidth="1.300"
+      opacity=".6"
+    />
+  </svg>
+);
 
 const NO_PAGES: string[] = [];
 
@@ -129,6 +166,16 @@ export function App() {
   const locked = draft !== undefined && needsReview(draft.puzzle);
   const building = mode === 'build' || locked;
   const playing = !building && marks.attempt !== undefined;
+  const choosePlay = (play: boolean) => {
+    if (play && locked) {
+      setMode('build');
+      setProblem('Look the board over first. Tap Accept board when it is right.');
+      return;
+    }
+    const next = play ? 'play' : 'build';
+    setMode(next);
+    writePref('mode', next);
+  };
   const latestDialog = useRef(dialog);
   useEffect(() => {
     latestDialog.current = dialog;
@@ -193,63 +240,72 @@ export function App() {
     <PagesProvider value={draft?.puzzle.photos ?? NO_PAGES}>
       <div className="app">
         <header className="app-header no-print">
-          <h1 className="mr-auto min-w-0 text-lg font-bold">
+          <Emblem />
+          <h1 className="mr-auto min-w-0">
             <button
-              className="min-h-11 w-full truncate text-left"
+              className="case-title"
               title="Case details"
+              data-untitled={draft !== undefined && !draft.puzzle.title}
               disabled={!draft}
               onClick={() => setDialog('details')}
             >
-              {draft ? puzzleTitle(draft.puzzle) : 'Murdoku Board'}
+              <span className="truncate">
+                {draft ? puzzleTitle(draft.puzzle) : 'Murdoku Board'}
+              </span>
+              <Icon name="edit" size={15} />
             </button>
           </h1>
+          <div className="segments" role="group" aria-label="Build or play">
+            <button
+              aria-pressed={building}
+              disabled={!draft}
+              title="Change this board"
+              onClick={() => choosePlay(false)}
+            >
+              <Icon name="edit" size={16} />
+              Build
+            </button>
+            <button
+              aria-pressed={!building}
+              disabled={!draft}
+              title="Mark this board"
+              onClick={() => choosePlay(true)}
+            >
+              <Icon name="place" size={16} />
+              Play
+            </button>
+          </div>
           <button
-            className="button px-3"
-            disabled={!draft}
-            title={building ? 'Mark this board' : 'Change this board'}
-            onClick={() => {
-              if (locked) {
-                setMode('build');
-                setProblem('Look the board over first. Tap Accept board when it is right.');
-                return;
-              }
-              const next = mode === 'build' ? 'play' : 'build';
-              setMode(next);
-              writePref('mode', next);
-            }}
-          >
-            <Icon name={building ? 'place' : 'edit'} size={18} />
-            {building ? 'Play' : 'Build'}
-          </button>
-          <button
-            className="button wide-only px-3"
+            className="button ghost wide-only px-3"
             disabled={!draft}
             onClick={() => setDialog('people')}
           >
             <Icon name="person" size={18} />
             People
           </button>
-          <button
-            className="button"
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-            disabled={!history || undoTarget(history) === undefined}
-            onClick={undoHere}
-          >
-            <Icon name="undo" />
-          </button>
-          <button
-            className="button"
-            aria-label="Redo"
-            title="Redo (Ctrl+Y)"
-            disabled={!history || redoTarget(history) === undefined}
-            onClick={redoHere}
-          >
-            <Icon name="redo" />
-          </button>
-          {playing && (
+          <div className="joined" role="group" aria-label="Steps">
             <button
               className="button"
+              aria-label="Undo"
+              title="Undo (Ctrl+Z)"
+              disabled={!history || undoTarget(history) === undefined}
+              onClick={undoHere}
+            >
+              <Icon name="undo" />
+            </button>
+            <button
+              className="button"
+              aria-label="Redo"
+              title="Redo (Ctrl+Y)"
+              disabled={!history || redoTarget(history) === undefined}
+              onClick={redoHere}
+            >
+              <Icon name="redo" />
+            </button>
+          </div>
+          {playing && (
+            <button
+              className="button ghost"
               aria-label="Label this point"
               title="Label this point"
               onClick={() => setLabeling({ stepId: marks.attempt!.history.current })}
@@ -258,7 +314,7 @@ export function App() {
             </button>
           )}
           <button
-            className="button"
+            className="button ghost"
             aria-label="Boards"
             title="Boards"
             disabled={!canSave}
@@ -267,7 +323,7 @@ export function App() {
             <Icon name="library" />
           </button>
           <button
-            className="button wide-only px-3"
+            className="button ghost wide-only px-3"
             onClick={() => setDialog('new')}
             disabled={!draft}
           >
@@ -275,7 +331,7 @@ export function App() {
             New
           </button>
           <button
-            className="button wide-only"
+            className="button ghost wide-only"
             aria-label="Settings"
             title="Settings"
             onClick={() => setExtra('settings')}
@@ -283,7 +339,7 @@ export function App() {
             <Icon name="settings" />
           </button>
           <button
-            className="button wide-only"
+            className="button ghost wide-only"
             aria-label="Help"
             title="Help"
             onClick={() => setExtra('help')}
@@ -413,8 +469,10 @@ export function App() {
             }}
           />
         )}
-        <footer className="no-print build">
-          Build {__BUILD_SHA__} · {whereSaved(saveState, sync)}
+        <footer className="no-print build" data-state={syncLight(saveState, sync)}>
+          <span>
+            Build {__BUILD_SHA__} · {whereSaved(saveState, sync)}
+          </span>
         </footer>
 
         {asking && (

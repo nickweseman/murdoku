@@ -20,14 +20,29 @@ export function offline(): Plugin {
     name: 'offline',
     enforce: 'post',
     // A phone may fetch the icon without the sign-in cookie, so it can't be a file of its own.
-    transformIndexHtml: () => [
+    transformIndexHtml: (_, { bundle }) => [
+      // Without this the letters would change after the first moment. It also names the fonts in the page,
+      // which the service worker needs: it only trusts files that the page mentions.
+      ...Object.keys(bundle ?? {})
+        .filter((name) => name.endsWith('.woff2'))
+        .map((name) => ({
+          tag: 'link',
+          attrs: {
+            rel: 'preload',
+            as: 'font',
+            type: 'font/woff2',
+            href: `/${name}`,
+            crossorigin: '',
+          },
+          injectTo: 'head' as const,
+        })),
       {
         tag: 'link',
         attrs: {
           rel: 'apple-touch-icon',
           href: `data:image/png;base64,${read('home-screen-icon.png').toString('base64')}`,
         },
-        injectTo: 'head',
+        injectTo: 'head' as const,
       },
     ],
     generateBundle(_, bundle) {
@@ -39,6 +54,10 @@ export function offline(): Plugin {
       );
       const page = bundle['index.html'];
       if (page?.type !== 'asset') this.error('The page has to be built before the service worker.');
+      const unnamed = built.filter((file) => !String(page.source).includes(`/${file.fileName}`));
+      if (unnamed.length > 0) {
+        this.error(`Offline use would break: the page doesn't name ${unnamed[0]!.fileName}.`);
+      }
       const fixed = readdirSync(new URL('../public/', import.meta.url)).filter(
         (name) => name !== '_headers',
       );

@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { whichGrid } from '../../model/grids.ts';
 import type { Person } from '../../model/puzzle.ts';
 import { annotate } from '../../model/session.ts';
@@ -92,11 +93,13 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
     context.litTargets.some((t) => t.kind === 'person' && t.personId === id);
   const marks = attempt.clueMarks[id] ?? { used: false, highlighted: false };
   const struck = attempt.struckPeople.includes(id);
+  const asCard = peopleAs === 'cards';
   const setMarks = (fields: Partial<typeof marks>) =>
     change((a) => annotate(a, { clueMarks: { ...a.clueMarks, [id]: { ...marks, ...fields } } }));
   return (
     <div
       className="clue-card"
+      style={{ '--person': person.color } as CSSProperties}
       data-selected={selected}
       data-picked={picked}
       data-struck={struck}
@@ -108,12 +111,20 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
         aria-pressed={selected}
         onClick={(event) => context.tapOwner(id, event.shiftKey)}
       >
-        <span className="flex items-center gap-2" {...strikeHold}>
-          {peopleAs === 'cards' && <Portrait person={person} className="h-11 w-11 flex-none" />}
-          <Initial person={person} />
-          <span className="min-w-0">
-            <span className="block truncate font-bold">{person.name}</span>
-            <span className="block truncate text-xs text-(--text-muted)">
+        <span className="clue-person" {...strikeHold}>
+          {asCard ? (
+            <span className="clue-photo">
+              <span className="photo-frame">
+                <Portrait person={person} />
+                <Initial person={person} />
+              </span>
+            </span>
+          ) : (
+            <Initial person={person} />
+          )}
+          <span className="nameplate">
+            <span className="clue-name">{person.name}</span>
+            <span className="clue-facts">
               {[
                 person.isVictim && 'Victim',
                 person.gender && (person.gender === 'man' ? '♂ Man' : '♀ Woman'),
@@ -129,7 +140,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
           {attempt.notes.people[id] && <span className="note-dot" title="Has a note" />}
         </span>
         {person.clue && (
-          <span {...clueHold}>
+          <span className="clue-body" {...clueHold}>
             <ClueText
               puzzle={context.puzzle}
               text={person.clue}

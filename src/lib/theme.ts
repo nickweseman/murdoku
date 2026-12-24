@@ -9,7 +9,7 @@ function apply() {
   // The phone colors its status bar with these.
   document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((meta) => {
     const own = meta.media.includes('dark') ? 'dark' : 'light';
-    meta.content = (theme === 'device' ? own : theme) === 'dark' ? '#1c1b22' : '#f4efe4';
+    meta.content = (theme === 'device' ? own : theme) === 'dark' ? '#18171e' : '#f4efe4';
   });
 }
 

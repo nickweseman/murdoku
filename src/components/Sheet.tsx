@@ -29,12 +29,12 @@ export function Sheet(props: {
     >
       <div className="sheet-body">
         <div className="flex items-center justify-between gap-3">
-          <h2 id={titleId} className="text-xl font-bold">
+          <h2 id={titleId} className="sheet-title">
             {props.title}
           </h2>
           <button
             type="button"
-            className="button border-0"
+            className="button ghost"
             aria-label="Close"
             onClick={() => dialog.current!.close()}
           >

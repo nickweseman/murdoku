@@ -362,18 +362,51 @@ function PartsPortrait({ parts, background }: { parts: Parts; background: string
   const front = HAIR_FRONT[hair];
   return (
     <>
-      <rect width="100" height="100" fill={background} opacity=".28" />
+      <rect width="100" height="100" fill={background} opacity=".34" />
+      {/* Light behind the head, darker corners, and the shadow the person casts on the wall. */}
+      <circle cx="50" cy="44" r="38" fill="#fff" opacity=".3" />
+      <path
+        d="M0 0H100V100H0ZM50 -8A58 58 0 0 0 50 108A58 58 0 0 0 50 -8Z"
+        fill={INK}
+        fillRule="evenodd"
+        opacity=".1"
+      />
+      <g fill={INK} opacity=".14">
+        <path d="M17 104Q19 82 43 80H67Q91 82 93 104Z" />
+        <ellipse cx="55" cy="47" rx="30" ry="36" />
+      </g>
       {back && <path d={back} fill={hairColor} {...line} />}
       {hair === 'bun' && <circle cx="50" cy="12" r="10" fill={hairColor} {...line} />}
       <path d="M12 104Q14 80 38 78H62Q86 80 88 104Z" fill={clothes} {...line} />
+      <path d="M64 79.500Q85 82 86.500 102.500H76Q76 88 60 80Z" fill={INK} opacity=".13" />
+      <path d="M36 79.500Q50 98 64 79.500" fill="none" {...line} strokeWidth="2" opacity=".45" />
       {OUTFITS[outfit]}
       <path d="M41 68V80Q50 88 59 80V68Z" fill={skin} {...line} />
+      <path d="M42.500 74Q50 79 57.500 74V79Q50 84.500 42.500 79Z" fill={INK} opacity=".2" />
       <circle cx="26" cy="50" r="5" fill={skin} {...line} />
       <circle cx="74" cy="50" r="5" fill={skin} {...line} />
       <path d="M26 44Q26 20 50 20Q74 20 74 44Q75 76 50 78Q25 76 26 44Z" fill={skin} {...line} />
+      <path
+        d="M62 24Q72.500 30 72.500 46Q73 66 60 74.500Q68 62 67 46Q67 32 62 24Z"
+        fill={INK}
+        opacity=".07"
+      />
+      <g fill="#dd5a4a" opacity=".22">
+        <ellipse cx="34" cy="58" rx="5" ry="3.200" />
+        <ellipse cx="66" cy="58" rx="5" ry="3.200" />
+      </g>
       <Beard kind={beard} color={hairColor} />
       <circle cx="39" cy="48" r="3" fill={INK} />
       <circle cx="61" cy="48" r="3" fill={INK} />
+      <circle cx="40" cy="47" r="1" fill="#fff" />
+      <circle cx="62" cy="47" r="1" fill="#fff" />
+      <path
+        d="M34 41Q39 37.500 44 40M56 40Q61 37.500 66 41"
+        fill="none"
+        {...line}
+        strokeWidth="2.200"
+        opacity=".75"
+      />
       <path d="M50 50V57H47" fill="none" {...line} strokeWidth="2" />
       <path d="M43 68Q50 73 57 68" fill="none" {...line} strokeWidth="2.500" />
       {FACES[face]}

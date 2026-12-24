@@ -18,7 +18,9 @@ export interface RoomLabel {
   fontSize: number;
 }
 
-const HEIGHT = 0.3;
+/** Boxes that only ask for a name are smaller, so they don't cover a small room. */
+const NAMED = { height: 0.3, font: 0.2, padding: 0.28 };
+const UNNAMED = { height: 0.21, font: 0.135, padding: 0.17 };
 
 /** Room for a longer name than a one-square room is wide. It then crosses the walls, as in the books. */
 const MIN_ROOM = 1.5;
@@ -39,7 +41,8 @@ export function nearestInside(squares: string[], { x, y }: Point): Point {
 }
 
 /** Puts the box along the top of the room's widest run of squares. */
-function place(squares: string[], text: string, grid: Grid, label?: Point) {
+function place(squares: string[], text: string, grid: Grid, named: boolean, label?: Point) {
+  const look = named ? NAMED : UNNAMED;
   const taken = new Set(squares);
   let best = { row: 0, column: 0, length: 0 };
   for (const square of squares) {
@@ -53,15 +56,15 @@ function place(squares: string[], text: string, grid: Grid, label?: Point) {
   }
   const room = Math.max(best.length - 0.16, MIN_ROOM);
   // Letters average a bit over half the font size wide.
-  const fontSize = Math.min(0.2, (room - 0.16) / (text.length * 0.56));
-  const width = Math.min(room, text.length * fontSize * 0.56 + 0.26);
+  const fontSize = Math.min(look.font, (room - 0.16) / (text.length * 0.56));
+  const width = Math.min(room, text.length * fontSize * 0.56 + look.padding);
   const dragged = label && nearestInside(squares, label);
   const x = dragged?.x ?? best.column + best.length / 2;
   return {
     x: Math.min(grid.columns - width / 2, Math.max(width / 2, x)),
-    y: dragged?.y ?? best.row + 0.06 + HEIGHT / 2,
+    y: dragged?.y ?? best.row + 0.06 + look.height / 2,
     width,
-    height: HEIGHT,
+    height: look.height,
     fontSize,
   };
 }
@@ -74,23 +77,26 @@ export function roomLabels(grid: Grid): RoomLabel[] {
       squares: room.squares,
       text,
       named: room.name !== '',
-      ...place(room.squares, text, grid, room.label),
+      ...place(room.squares, text, grid, room.name !== '', room.label),
     };
   });
   // On a blank board there is nothing to name yet.
   if (grid.rooms.length > 0) {
     for (const squares of openRegions(grid)) {
       const text = '+ Room';
-      labels.push({ squares, text, named: false, ...place(squares, text, grid) });
+      labels.push({ squares, text, named: false, ...place(squares, text, grid, false) });
     }
   }
   return labels;
 }
 
 export function labelAt(labels: RoomLabel[], { x, y }: Point): RoomLabel | undefined {
-  return labels.find(
-    (label) =>
-      Math.abs(x - label.x) <= label.width / 2 + 0.05 &&
-      Math.abs(y - label.y) <= label.height / 2 + 0.05,
-  );
+  return labels.find((label) => {
+    // A small box is as easy to hit as a large one.
+    const reach = label.named ? 0.05 : 0.1;
+    return (
+      Math.abs(x - label.x) <= label.width / 2 + reach &&
+      Math.abs(y - label.y) <= label.height / 2 + reach
+    );
+  });
 }

@@ -560,6 +560,24 @@ Lines match by their number on the board as it is now: row 3 continues in row 3.
 - [ ] Six grids can all be seen on a computer, and any one of them can be made large.
 - [ ] A real Volume 3 case with several grids has been entered. Until then the page count, the headings and the shading are assumptions.
 
+## Change 3: visual polish
+
+**Approved Dec 24, 2026.** One warm look, like a mystery game on a table, for light and dark, computer and phone. All art stays original. No saved data, setting or rule of the game changes.
+
+- **Colors:** a desk, panels and raised cards in three levels. The accent is brass instead of blue. Text keeps a contrast of at least 4.5 to 1 in both themes. The board’s paper stays light in the dark.
+- **Selections on the board stay slate blue.** Amber there already means “lit by a clue” or “needs checking”.
+- **Letters:** DM Sans for text and buttons, Fraunces for case titles, dialog titles and names of people. Both are open fonts, kept with the app so they work offline. Nothing is loaded from another site.
+- **Controls:** buttons have a lower edge, rise a little under the pointer and go down when pressed. Shortcuts look like small keys.
+- **Header:** an emblem, the title as a button with a pencil, Build and Play as one switch, Undo and Redo joined, the rest without outlines. On the phone the switch stays in the top bar, and Settings and Help stay in Boards.
+- **Dialogs and footer:** a brass stripe, a blurred background and a short opening. The footer’s dot is green when synced, amber while something waits, red for a problem; the words stay.
+- **Board:** lies on a sheet of paper with a soft shadow. Grid lines are lighter, walls darker, names are white pills. The place for a missing name is small and quiet until the pointer is on it.
+- **People:** a card is a framed photo on their color with a nameplate, and the clue below. Placed people lose some color and get a check mark. The list stays compact.
+- **Library:** framed thumbnails, badges for difficulty, size and status, and quieter actions at the bottom of each card. A new case is a brown envelope with tape and a wax seal.
+- **Print stays plain:** light colors, no sheet, no shadows on names, and stronger grid lines than on the screen.
+- **Motion:** everything respects the Animations setting and the device’s own setting for less motion.
+
+**Done when:** the owner has looked at it on the phone and the computer.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -652,3 +670,4 @@ Neither of these blocks the build.
 - **2026-12-24: Phase 6 plan.** Walls are measured on the straightened photo as well as read by Gemini. Gemini’s raw answer stays on the device that asked, and corrections aren’t logged. What is left to review is saved with the board, so it moves between devices.
 - **2026-12-24: phases 6B, 6C and 7 are built in one run, with one sign-off.** Portraits are cropped from the page automatically. A board that was read from a page can’t be played until the player accepts it. Settings stay on each device. Clue word help matches words only: it never interprets a clue or adds a mark.
 - **2026-12-24: everything on murdoku.com can be built.** The owner asked that no object, floor, room or person of the official cases be missing. The art stays original.
+- **2026-12-24: visual polish (Change 3).** DM Sans and Fraunces are added to the public repo with their licenses. Brass is the accent, but selections on the board stay blue. On the phone, Settings and Help stay inside Boards. Nothing about saved data changes.

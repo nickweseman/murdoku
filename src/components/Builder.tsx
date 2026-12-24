@@ -538,9 +538,11 @@ export function Builder(props: {
           ))}
         </div>
         {!draft.puzzle.photos && (
-          <button className="button wide-only px-3" onClick={props.onPhotos}>
-            <Icon name="photo" size={18} /> Start from a photo
-          </button>
+          <div className="tool-secondary wide-only">
+            <button className="button w-full px-2 text-sm" onClick={props.onPhotos}>
+              <Icon name="photo" size={18} /> Start from a photo
+            </button>
+          </div>
         )}
       </nav>
 

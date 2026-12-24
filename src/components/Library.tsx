@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { LibraryActions } from '../lib/useDraft.ts';
 import type { AttemptState } from '../lib/useAttempt.ts';
 import { shareFile } from '../lib/files.ts';
@@ -35,51 +35,125 @@ const count = (n: number, thing = 'board') => `${n} ${thing}${n === 1 ? '' : 's'
 /** As long as the animation in index.css. */
 const UNSEAL_MS = 650;
 
+/** Original drawing: a brown envelope with tape and a wax seal. Opening it takes `UNSEAL_MS`. */
 function Envelope({ open }: { open: boolean }) {
+  const id = useId();
+  const ink = { stroke: '#4a3520', strokeWidth: 1.6, strokeLinejoin: 'round' } as const;
   return (
-    <svg
-      viewBox="0 0 80 80"
-      className="envelope h-20 w-20 flex-none"
-      data-open={open}
-      aria-hidden="true"
-    >
-      <rect
-        className="letter"
-        x="14"
-        y="22"
-        width="52"
-        height="38"
-        rx="2"
-        fill="#fffdf6"
-        stroke="#332b3b"
-        strokeWidth="1.500"
-      />
-      <path
-        d="M6 24H74V68H6Z"
-        fill="#d9b98a"
-        stroke="#332b3b"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path d="M6 68L34 44M74 68L46 44" stroke="#332b3b" strokeWidth="1.500" opacity=".5" />
-      <path
-        className="flap"
-        d="M6 24H74L40 50Z"
-        fill="#e8cda3"
-        stroke="#332b3b"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <circle
-        className="seal"
-        cx="40"
-        cy="46"
-        r="7"
-        fill="#b3261e"
-        stroke="#7d1a14"
-        strokeWidth="1.500"
-      />
+    <svg viewBox="0 0 80 80" className="envelope" data-open={open} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-pocket`} x1="0" y1="0" x2=".3" y2="1">
+          <stop offset="0" stopColor="#dcbb88" />
+          <stop offset="1" stopColor="#bd925a" />
+        </linearGradient>
+        <linearGradient id={`${id}-flap`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#d6b380" />
+          <stop offset="1" stopColor="#efd6ac" />
+        </linearGradient>
+        <radialGradient id={`${id}-wax`} cx=".35" cy=".3" r=".8">
+          <stop offset="0" stopColor="#d9544a" />
+          <stop offset="1" stopColor="#8f1d17" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="40" cy="72" rx="33" ry="3.500" fill="#2b2010" opacity=".18" />
+      <path className="flap-back" d="M6 26H74L40 50Z" fill="#a97f4a" {...ink} />
+      <path d="M6 26H74V70H6Z" fill="#8f6a3c" {...ink} />
+      <g className="letter">
+        <rect x="13" y="28" width="54" height="38" rx="1.500" fill="#fffdf6" {...ink} />
+        <path d="M19 35H47M19 40H61M19 45H55" stroke="#8a7a66" strokeWidth="1.600" opacity=".6" />
+        <path d="M55 31.500H62V38H55Z" fill="#c98a4b" opacity=".55" />
+      </g>
+      <path d="M6 26L40 52L74 26V70H6Z" fill={`url(#${id}-pocket)`} {...ink} />
+      <path d="M6 70L33 47M74 70L47 47" stroke="#4a3520" strokeWidth="1.200" opacity=".4" />
+      <g className="flap">
+        <path d="M6 28H74L40 55Z" fill="#2b2010" opacity=".22" />
+        <path d="M6 26H74L40 51.500Z" fill={`url(#${id}-flap)`} {...ink} />
+      </g>
+      <g className="seal">
+        <path
+          d="M40 38.500Q44 37 46 40.500Q50 42 48.500 46Q50 50 46 51.500Q43 55 40 53.500Q36.500 55 34.500 51.500Q30.500 50.500 31.500 46Q30.500 42 34 40.500Q36 37 40 38.500Z"
+          fill={`url(#${id}-wax)`}
+          stroke="#6b140f"
+          strokeWidth="1"
+        />
+        <circle
+          cx="39"
+          cy="45"
+          r="3.200"
+          fill="none"
+          stroke="#ffd9d2"
+          strokeWidth="1.200"
+          opacity=".75"
+        />
+        <path
+          d="M41.500 47.500L44 50"
+          stroke="#ffd9d2"
+          strokeWidth="1.400"
+          strokeLinecap="round"
+          opacity=".75"
+        />
+      </g>
+      <g transform="rotate(-5 40 62)">
+        <path
+          d="M14 57H66L64.500 59.500L66 62L64.500 64.500L66 67H14L15.500 64.500L14 62L15.500 59.500Z"
+          fill="#fff3cf"
+          opacity=".93"
+        />
+        <text
+          x="40"
+          y="64.800"
+          textAnchor="middle"
+          fontSize="7.600"
+          fontWeight="800"
+          letterSpacing=".6"
+          fill="#6b140f"
+        >
+          NEW CASE
+        </text>
+      </g>
     </svg>
+  );
+}
+
+/** Short facts about a board. The colors only repeat what the words say. */
+function Badges(props: {
+  puzzle: Puzzle;
+  isSealed: boolean;
+  isOpen: boolean;
+  progress: Progress | undefined;
+}) {
+  const { puzzle, progress } = props;
+  const [first] = puzzle.grids;
+  const several = puzzle.grids.length > 1;
+  return (
+    <span className="badges">
+      {puzzle.difficulty && (
+        <span className="badge" data-level={puzzle.difficulty.trim().toLowerCase()}>
+          {puzzle.difficulty}
+        </span>
+      )}
+      <span className="badge">
+        {several ? `${puzzle.grids.length} grids` : `${first!.rows} × ${first!.columns}`}
+      </span>
+      <span className="badge">
+        {props.isSealed ? 'New case' : puzzle.status === 'ready' ? 'Ready' : 'Draft'}
+      </span>
+      {progress === 'in-progress' && (
+        <span className="badge" data-level="going">
+          In progress
+        </span>
+      )}
+      {progress === 'finished' && (
+        <span className="badge" data-level="done">
+          Finished
+        </span>
+      )}
+      {props.isOpen && (
+        <span className="badge" data-level="going">
+          Open now
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -396,14 +470,14 @@ export function Library(props: {
         {shown.map((puzzle) => (
           <li key={puzzle.id} className="library-card" aria-current={puzzle.id === props.openId}>
             <button
-              className="flex min-w-0 items-center gap-3 text-left"
+              className="library-open"
               disabled={unsealing !== undefined}
               onClick={() => void open(puzzle)}
             >
               {isSealed(puzzle) ? (
                 <Envelope open={unsealing === puzzle.id} />
               ) : (
-                <Thumbnail grid={puzzle.grids[0]!} className="h-20 w-20 flex-none">
+                <Thumbnail grid={puzzle.grids[0]!} className="library-picture">
                   {boards.has(puzzle.id) &&
                     !(hideFinishedMarks && progress.get(puzzle.id) === 'finished') && (
                       <BoardMarks
@@ -414,32 +488,27 @@ export function Library(props: {
                     )}
                 </Thumbnail>
               )}
-              <span className="min-w-0">
-                <span className="block truncate font-bold">{puzzleTitle(puzzle)}</span>
-                <span className="block truncate text-sm text-(--text-muted)">
-                  {[
-                    puzzle.source.book,
-                    puzzle.source.caseNumber && `Case ${puzzle.source.caseNumber}`,
-                    puzzle.grids.length > 1 && `${puzzle.grids.length} grids`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || `${puzzle.grids[0]!.rows} × ${puzzle.grids[0]!.columns}`}
-                </span>
-                <span className="block truncate text-sm text-(--text-muted)">
-                  {[
-                    isSealed(puzzle) ? 'New case' : puzzle.status === 'ready' ? 'Ready' : 'Draft',
-                    { 'in-progress': 'In progress', finished: 'Finished', none: '' }[
-                      progress.get(puzzle.id) ?? 'none'
-                    ],
-                    puzzle.difficulty,
-                    puzzle.id === props.openId && 'Open now',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+              <span className="min-w-0 flex-1">
+                <span className="library-title">{puzzleTitle(puzzle)}</span>
+                {(puzzle.source.book || puzzle.source.caseNumber) && (
+                  <span className="block truncate text-sm text-(--text-muted)">
+                    {[
+                      puzzle.source.book,
+                      puzzle.source.caseNumber && `Case ${puzzle.source.caseNumber}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
+                <Badges
+                  puzzle={puzzle}
+                  isSealed={isSealed(puzzle)}
+                  isOpen={puzzle.id === props.openId}
+                  progress={progress.get(puzzle.id)}
+                />
               </span>
             </button>
-            <div className="flex justify-end">
+            <div className="library-actions">
               {(
                 [
                   ['duplicate', 'Duplicate', () => run(() => actions.duplicate(puzzle.id))],
@@ -454,7 +523,7 @@ export function Library(props: {
               ).map(([icon, label, action]) => (
                 <button
                   key={icon}
-                  className="button border-0"
+                  className={`button ghost ${icon === 'delete' ? 'risky' : ''}`}
                   aria-label={`${label}: ${puzzleTitle(puzzle)}`}
                   title={label}
                   onClick={() => void action()}

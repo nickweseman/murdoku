@@ -52,6 +52,7 @@ import {
   BoardDefs,
   edgesPath,
   Floor,
+  Mat,
   NameBox,
   squaresPath,
   Walls,
@@ -533,6 +534,9 @@ export function Board(props: Props) {
       >
         <BoardDefs id={artId} />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
+          <g transform={`translate(${slide.x} ${slide.y})`}>
+            <Mat grid={shown} scale={view.scale} />
+          </g>
           <g id={artId} transform={`translate(${slide.x} ${slide.y})`}>
             <Floor grid={shown} defs={artId} />
             {photo && props.photoStrength > 0 && (
@@ -606,7 +610,7 @@ export function Board(props: Props) {
                   key={label.roomId ?? label.squares[0]}
                   transform={`translate(${slide.x} ${slide.y})`}
                 >
-                  <NameBox label={label} />
+                  <NameBox label={label} defs={artId} />
                 </g>
               ),
           )}
@@ -1019,7 +1023,7 @@ function QuickActions(props: {
           ({ action, icon, label }) => (
             <button
               key={action}
-              className="button flex-1 border-0"
+              className="button ghost flex-1"
               aria-label={label}
               title={label}
               onClick={() => props.onAction(action)}

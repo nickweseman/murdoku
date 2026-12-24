@@ -1,18 +1,58 @@
 @import 'tailwindcss';
 
-/* All UI colors flow through these variables. */
+/* Kept with the app, so they work offline. Both fall back on the device's own letters. */
+@font-face {
+  font-family: 'DM Sans';
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url('./fonts/dm-sans.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./fonts/fraunces.woff2') format('woff2');
+}
+
+/*
+ * All UI colors flow through these variables. There are three levels: the desk (bg), panels on it
+ * (surface), and cards and buttons on those (surface-raised). The lip is the thick lower edge of
+ * something that can be pressed.
+ */
 :root {
   color-scheme: light dark;
+  --font-ui: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  /* How far things move under the pointer and when pressed. */
+  --lift: -1px;
+  --press: 1px;
   --bg: #f4efe4;
-  --surface: #fffdf8;
+  --surface: #fbf8f0;
+  --surface-raised: #fffefb;
   --text: #2b2733;
-  --text-muted: #625c6c;
-  --border: #d8cfbd;
-  --grid: #e3dac8;
-  --ok: #2f6b4f;
+  --text-muted: #5f5869;
+  --border: #ddd3bf;
+  --border-strong: #a1916f;
+  --grid: #ebe3d3;
+  --ok: #2a6548;
   --problem: #a3341f;
-  --accent: #2f6fb3;
-  --accent-soft: #d9e8f7;
+  --waiting: #8a5a00;
+  --accent: #83560c;
+  --accent-soft: #f6e7c5;
+  --on-accent: #fffdf8;
+  --accent-lip: #573805;
+  --lip: #d3c6ab;
+  --mat: #fffbf1;
+  --mat-edge: #cdbf9f;
+  --glow: rgb(255 255 255 / 0.65);
+  --shadow-sm: 0 1px 2px rgb(66 48 20 / 0.12);
+  --shadow: 0 2px 4px rgb(66 48 20 / 0.1), 0 6px 14px rgb(66 48 20 / 0.12);
+  --shadow-lg: 0 8px 20px rgb(43 32 16 / 0.18), 0 24px 56px rgb(43 32 16 / 0.28);
+  --shade: #3a2a10;
+  --easy: #23633f;
+  --medium: #76500a;
+  --hard: #97401a;
+  --expert: #6a3588;
 }
 
 :root[data-theme='light'] {
@@ -21,36 +61,99 @@
 /* The same colors twice: for the device's choice, and for the app's own. */
 @media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #1c1b22;
-    --surface: #27252f;
+    --bg: #18171e;
+    --surface: #221f29;
+    --surface-raised: #2d2a36;
     --text: #f1ecdf;
-    --text-muted: #b3acbd;
-    --border: #45414f;
-    --grid: #2a2832;
+    --text-muted: #b8b0c0;
+    --border: #3f3b49;
+    --border-strong: #6f687f;
+    --grid: #201e27;
     --ok: #8fd0b0;
     --problem: #f2a08e;
-    --accent: #8fc0f0;
-    --accent-soft: #2d4058;
+    --waiting: #f0c060;
+    --accent: #e6b85f;
+    --accent-soft: #453820;
+    --on-accent: #231a08;
+    --accent-lip: #96712a;
+    --lip: #15131a;
+    --mat: #2d2a36;
+    --mat-edge: #565064;
+    --glow: rgb(255 255 255 / 0.05);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 6px 14px rgb(0 0 0 / 0.35);
+    --shadow-lg: 0 8px 20px rgb(0 0 0 / 0.4), 0 24px 56px rgb(0 0 0 / 0.6);
+    --shade: #000000;
+    --easy: #93d6ac;
+    --medium: #efc877;
+    --hard: #f3a787;
+    --expert: #d5aeee;
   }
 }
 @media screen {
   :root[data-theme='dark'] {
     color-scheme: dark;
-    --bg: #1c1b22;
-    --surface: #27252f;
+    --bg: #18171e;
+    --surface: #221f29;
+    --surface-raised: #2d2a36;
     --text: #f1ecdf;
-    --text-muted: #b3acbd;
-    --border: #45414f;
-    --grid: #2a2832;
+    --text-muted: #b8b0c0;
+    --border: #3f3b49;
+    --border-strong: #6f687f;
+    --grid: #201e27;
     --ok: #8fd0b0;
     --problem: #f2a08e;
-    --accent: #8fc0f0;
-    --accent-soft: #2d4058;
+    --waiting: #f0c060;
+    --accent: #e6b85f;
+    --accent-soft: #453820;
+    --on-accent: #231a08;
+    --accent-lip: #96712a;
+    --lip: #15131a;
+    --mat: #2d2a36;
+    --mat-edge: #565064;
+    --glow: rgb(255 255 255 / 0.05);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+    --shadow: 0 2px 4px rgb(0 0 0 / 0.3), 0 6px 14px rgb(0 0 0 / 0.35);
+    --shadow-lg: 0 8px 20px rgb(0 0 0 / 0.4), 0 24px 56px rgb(0 0 0 / 0.6);
+    --shade: #000000;
+    --easy: #93d6ac;
+    --medium: #efc877;
+    --hard: #f3a787;
+    --expert: #d5aeee;
   }
 }
-:root[data-animations='off'] * {
+:root[data-animations='off'] {
+  --lift: 0px;
+  --press: 0px;
+}
+:root[data-animations='off'] *,
+:root[data-animations='off'] *::before,
+:root[data-animations='off'] *::after,
+:root[data-animations='off'] *::backdrop {
   animation: none !important;
   transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lift: 0px;
+    --press: 0px;
+  }
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+/* Safari before version 18 only knows these. */
+@supports not (scrollbar-width: thin) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
 }
 
 body {
@@ -59,17 +162,15 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
   color: var(--text);
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+  font-family: var(--font-ui);
   background-color: var(--bg);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 32px 32px;
+}
+input {
+  accent-color: var(--accent);
 }
 
 /* Phone: board on top, objects in a tray below it, tools at the bottom. */
@@ -89,11 +190,108 @@ body {
   grid-area: header;
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: calc(0.375rem + env(safe-area-inset-top)) calc(0.75rem + env(safe-area-inset-right))
-    0.375rem calc(0.75rem + env(safe-area-inset-left));
+  position: relative;
+  z-index: 2;
+  gap: 0.25rem;
+  padding: calc(0.375rem + env(safe-area-inset-top)) calc(0.5rem + env(safe-area-inset-right))
+    0.375rem calc(0.5rem + env(safe-area-inset-left));
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.emblem {
+  display: none;
+  flex: none;
+  color: var(--accent);
+}
+.case-title {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.case-title .icon {
+  display: none;
+  flex: none;
+  color: var(--text-muted);
+}
+.case-title[data-untitled='true'] {
+  color: var(--text-muted);
+}
+@media (hover: hover) {
+  .case-title:enabled:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-raised);
+  }
+  .case-title:enabled:hover .icon {
+    color: var(--accent);
+  }
+}
+/* Build or play: the one in use is filled in. */
+.segments {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.segments button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 2.75rem;
+  min-height: 2.5rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+/* 44 pixels to touch. */
+.segments button::after {
+  position: absolute;
+  inset: -3px 0;
+  content: '';
+}
+.segments button[aria-pressed='true'] {
+  background: var(--accent);
+  box-shadow: 0 1px 0 var(--accent-lip);
+  color: var(--on-accent);
+}
+.segments button:disabled {
+  opacity: 0.5;
+}
+.segments .icon {
+  display: none;
+}
+/* Buttons that belong together share one outline. */
+.joined {
+  display: flex;
+  flex: none;
+}
+.joined .button {
+  border-radius: 0;
+}
+.joined .button:first-child {
+  border-radius: 0.625rem 0 0 0.625rem;
+}
+.joined .button:last-child {
+  margin-left: -1px;
+  border-radius: 0 0.625rem 0.625rem 0;
+}
+.joined .button:hover {
+  transform: none;
 }
 .notices {
   grid-area: notices;
@@ -114,10 +312,34 @@ body {
   grid-area: board;
   align-self: end;
   justify-self: start;
-  padding: 0 0 0.25rem 0.5rem;
+  z-index: 1;
+  display: flex;
+  max-width: calc(100% - 1rem);
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0.375rem 0.5rem;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
   font-size: 0.6875rem;
+  line-height: 1.4;
   color: var(--text-muted);
   pointer-events: none;
+}
+.build::before {
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 999px;
+  background: var(--waiting);
+  content: '';
+}
+.build[data-state='synced']::before {
+  background: var(--ok);
+}
+.build[data-state='problem']::before {
+  background: var(--problem);
 }
 .boards {
   display: flex;
@@ -175,6 +397,7 @@ body {
   color: var(--text-muted);
 }
 .grid-name[aria-pressed='true'] {
+  font-family: var(--font-display);
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--text);
@@ -208,12 +431,25 @@ body {
   gap: 0.375rem;
 }
 .chip {
+  position: relative;
   min-height: 2.25rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: var(--surface);
+  background: var(--surface-raised);
+  box-shadow: 0 1px 0 var(--lip);
   font-size: 0.8125rem;
+  font-weight: 500;
+}
+/* A finger can land a little outside it, so it is 44 pixels to touch. */
+.chip::after {
+  position: absolute;
+  inset: -5px 0;
+  content: '';
+}
+.chip[aria-pressed='true'] {
+  box-shadow: 0 1px 0 var(--accent);
+  font-weight: 600;
 }
 .chip[aria-pressed='true'],
 .floor-button[aria-pressed='true'],
@@ -293,18 +529,27 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 0.125rem;
-  width: 4.75rem;
+  width: 5rem;
   padding: 0.375rem 0.25rem;
-  border: 2px solid transparent;
-  border-radius: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
   font-size: 0.75rem;
   cursor: grab;
   /* Sideways scrolls the tray; any other direction lifts the object out. */
   touch-action: pan-x;
 }
+@media (hover: hover) {
+  .palette-item:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-sm);
+    transform: translateY(var(--lift));
+  }
+}
 .palette-item[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .palette-handle {
   display: none;
@@ -349,6 +594,9 @@ body {
 }
 .tool[aria-pressed='true'] {
   background: var(--accent-soft);
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 2px 0 var(--accent);
   color: var(--accent);
   font-weight: 700;
 }
@@ -356,25 +604,98 @@ body {
   display: none;
 }
 .button {
+  --edge: var(--lip);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
   min-width: 2.75rem;
   min-height: 2.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 0.625rem;
-  background: var(--surface);
+  background: var(--surface-raised);
+  box-shadow:
+    inset 0 1px 0 var(--glow),
+    0 2px 0 var(--edge);
   color: var(--text);
+  font-weight: 500;
 }
 .button:disabled {
-  opacity: 0.35;
+  opacity: 0.4;
 }
 .button.primary {
-  border-color: var(--accent);
+  --edge: var(--accent-lip);
+  border-color: var(--accent-lip);
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
   font-weight: 700;
+}
+.button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* For what is needed less often: only a shape under the pointer. */
+.button.ghost {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .button:enabled:hover {
+    transform: translateY(var(--lift));
+    box-shadow:
+      inset 0 1px 0 var(--glow),
+      0 3px 0 var(--edge),
+      var(--shadow-sm);
+  }
+  .button.ghost:enabled:hover {
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+    box-shadow: none;
+    transform: none;
+  }
+  .chip:enabled:hover {
+    border-color: var(--accent);
+  }
+  .tool:hover:not([aria-pressed='true']) {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+  }
+}
+.button:enabled:active {
+  transform: translateY(var(--press));
+  box-shadow: 0 1px 0 var(--edge);
+}
+.button.ghost:enabled:active {
+  box-shadow: none;
+}
+.chip:enabled:active {
+  transform: translateY(var(--press));
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.button, .chip, .tool, .case-title, .segments button, .palette-item, .library-card) {
+    transition:
+      transform 120ms ease-out,
+      box-shadow 120ms ease-out,
+      background-color 120ms ease-out,
+      border-color 120ms ease-out;
+  }
+}
+/* A small key of the keyboard. */
+kbd {
+  display: inline-grid;
+  min-width: 1.5rem;
+  height: 1.375rem;
+  place-items: center;
+  padding: 0 0.3125rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.3125rem;
+  background: var(--surface-raised);
+  box-shadow: 0 2px 0 var(--border-strong);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
 }
 .button.round {
   border-radius: 999px;
@@ -422,7 +743,7 @@ button {
 }
 .photo-strength {
   position: absolute;
-  bottom: 1.375rem;
+  bottom: 2.25rem;
   left: 0.5rem;
   display: flex;
   align-items: center;
@@ -454,10 +775,10 @@ button {
 }
 .quick-actions {
   position: absolute;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 0.75rem;
-  background: var(--surface);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
 }
 .grip-row {
   cursor: ns-resize;
@@ -473,7 +794,7 @@ button {
   padding: 0.25rem 0.75rem;
   border-radius: 999px;
   background: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
   font-weight: 700;
   pointer-events: none;
 }
@@ -493,7 +814,8 @@ button {
   transform: translate(-50%, -50%);
   border: 2px solid var(--accent);
   border-radius: 0.75rem;
-  background: var(--surface);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
   color: var(--text);
 }
 .name-input input {
@@ -517,10 +839,20 @@ button {
 .sheet {
   margin: auto;
   width: min(24rem, calc(100vw - 2rem));
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 1rem;
-  background: var(--surface);
+  /* The stripe is a background, so it stays at the top while the box scrolls. */
+  background:
+    linear-gradient(var(--accent), var(--accent)) top / 100% 3px no-repeat,
+    var(--surface);
+  box-shadow: var(--shadow-lg);
   color: var(--text);
+}
+.sheet-title {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 650;
+  line-height: 1.2;
 }
 .sheet.medium {
   width: min(36rem, calc(100vw - 1rem));
@@ -542,9 +874,9 @@ button {
   min-width: 0;
   min-height: 2.75rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 0.625rem;
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--text);
   /* Below 16px an iPhone zooms the page in. */
   font-size: 1rem;
@@ -552,6 +884,7 @@ button {
   -webkit-user-select: text;
 }
 .button.danger {
+  --edge: color-mix(in srgb, var(--problem) 60%, black);
   border-color: var(--problem);
   background: var(--problem);
   color: var(--surface);
@@ -565,19 +898,124 @@ button {
 .library-card {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.875rem;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
 }
 .library-card[aria-current='true'] {
   border-color: var(--accent);
+  box-shadow:
+    0 0 0 1px var(--accent),
+    var(--shadow-sm);
+}
+@media (hover: hover) {
+  .library-card:hover {
+    box-shadow: var(--shadow);
+    transform: translateY(calc(2 * var(--lift)));
+  }
+}
+.library-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.75rem;
+  text-align: left;
+}
+.library-picture,
+.envelope {
+  flex: none;
+  width: 6rem;
+  height: 6rem;
+}
+/* The paper stays light, like the board. */
+.library-picture {
+  padding: 0.3125rem;
+  border: 1px solid #cdbf9f;
+  border-radius: 0.5rem;
+  background: #fffbf1;
+}
+.library-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding-top: 0.375rem;
+}
+.badge {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge[data-level='easy'] {
+  color: var(--easy);
+}
+.badge[data-level='medium'] {
+  color: var(--medium);
+}
+.badge[data-level='hard'] {
+  color: var(--hard);
+}
+.badge[data-level='expert'] {
+  color: var(--expert);
+}
+.badge[data-level='going'] {
+  color: var(--accent);
+}
+.badge[data-level='done'] {
+  color: var(--ok);
+}
+.library-actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.library-actions .button {
+  color: var(--text-muted);
+}
+@media (hover: hover) {
+  .library-actions .button:hover {
+    color: var(--text);
+  }
+  .button.risky:enabled:hover {
+    background: color-mix(in srgb, var(--problem) 14%, transparent);
+    color: var(--problem);
+  }
 }
 .sheet::backdrop {
-  background: rgb(0 0 0 / 0.45);
+  background: rgb(20 16 24 / 0.5);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .sheet[open] {
+    animation: open-sheet 0.16s ease-out;
+  }
+  .sheet[open]::backdrop {
+    animation: fill-in 0.16s ease-out;
+  }
   .room-floor {
     animation: fill-in 0.3s ease-out;
   }
@@ -585,6 +1023,31 @@ button {
     transform-box: fill-box;
     transform-origin: center;
     animation: land 0.22s ease-out;
+  }
+}
+/* A place for a name: quiet until the pointer is there. */
+.name-hint {
+  opacity: 0.6;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (hover: hover) {
+  .name-hint:hover {
+    opacity: 1;
+    transform: scale(1.4);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .name-hint {
+    transition:
+      opacity 120ms ease-out,
+      transform 120ms ease-out;
+  }
+}
+@keyframes open-sheet {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
   }
 }
 @keyframes fill-in {
@@ -670,7 +1133,8 @@ button {
 }
 .owner[data-picked='true'],
 .clue-card[data-picked='true'] {
-  outline: 3px solid #f0a500;
+  /* Broken, so it doesn't look like the ring of whoever is chosen. */
+  outline: 3px dashed #f0a500;
   outline-offset: -1px;
 }
 .owner[data-struck='true'] {
@@ -813,22 +1277,61 @@ button {
   align-items: start;
   gap: 0.5rem;
 }
+/* `--person` is their color. On a card it tints the backdrop, the nameplate and, faintly, the clue. */
 .clue-card {
+  --paper: var(--surface-raised);
+  position: relative;
   min-width: 0;
-  border: 2px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: 0.75rem;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
 }
-.clue-card[data-highlighted='true'] {
-  background: color-mix(in srgb, #ffcf3f 28%, var(--surface));
+.clue-cards.as-cards .clue-card:not(.row-card) {
+  --paper: color-mix(in srgb, var(--person) 7%, var(--surface-raised));
+  overflow: hidden;
 }
 .clue-card[data-selected='true'],
 .clue-card[aria-pressed='true'] {
   border-color: var(--accent);
-  background: var(--accent-soft);
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--shadow);
 }
-/* Readable again while that person is chosen. */
-.clue-card[data-placed='true']:not([data-selected='true']) .clue-main {
-  opacity: 0.6;
+.clue-cards.as-list .clue-card[data-selected='true'],
+.clue-card[aria-pressed='true'] {
+  --paper: var(--accent-soft);
+}
+.clue-cards .clue-card[data-highlighted='true']:not(.row-card) {
+  --paper: color-mix(in srgb, #ffcf3f 30%, var(--surface-raised));
+}
+/* Placed: less color and a stamp. The clue is still easy to read. */
+.clue-card[data-placed='true']:not([data-selected='true']) .clue-person {
+  filter: saturate(0.45);
+  opacity: 0.8;
+}
+.clue-card[data-placed='true']:not([data-selected='true']) .clue-text {
+  color: var(--text-muted);
+}
+.clue-card[data-placed='true']::after {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border: 2px solid #fffefb;
+  border-radius: 999px;
+  background: #2a6548;
+  box-shadow: var(--shadow-sm);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1;
+  transform: rotate(-10deg);
+  pointer-events: none;
+  content: '✓';
 }
 .clue-card[data-struck='true'] .clue-main {
   opacity: 0.45;
@@ -840,6 +1343,94 @@ button {
   gap: 0.375rem;
   padding: 0.375rem;
   text-align: left;
+}
+.clue-person {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.nameplate {
+  min-width: 0;
+}
+.clue-name,
+.clue-facts {
+  display: block;
+}
+.clue-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.clue-facts {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.as-cards .clue-main {
+  gap: 0;
+  padding: 0;
+}
+.as-cards .clue-person {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.clue-photo {
+  display: grid;
+  place-items: center;
+  padding: 0.625rem 0.5rem 0.75rem;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--person) 30%, var(--surface-raised)),
+    color-mix(in srgb, var(--person) 62%, var(--surface-raised))
+  );
+}
+/* A photo on white paper, also in the dark. */
+.photo-frame {
+  position: relative;
+  display: block;
+  padding: 0.25rem;
+  border-radius: 0.375rem;
+  background: #fffefb;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.3),
+    0 4px 10px rgb(0 0 0 / 0.2);
+}
+.photo-frame .portrait {
+  display: block;
+  width: 4.75rem;
+  height: 4.75rem;
+  border-radius: 0.1875rem;
+}
+.photo-frame .initial {
+  position: absolute;
+  right: -0.625rem;
+  bottom: -0.5rem;
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 2px solid #fffefb;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.as-cards .nameplate {
+  padding: 0.375rem 0.5rem;
+  border-block: 1px solid color-mix(in srgb, var(--person) 40%, var(--border));
+  background: color-mix(in srgb, var(--person) 15%, var(--surface-raised));
+  text-align: center;
+}
+.as-cards .clue-name {
+  font-size: 1.0625rem;
+}
+.as-cards .clue-body {
+  padding: 0.5rem 0.625rem 0.625rem;
+}
+.as-cards .note-dot {
+  position: absolute;
+  top: 0.625rem;
+  left: 0.625rem;
+  border: 2px solid #fffefb;
+  width: 0.875rem;
+  height: 0.875rem;
 }
 .clue-text {
   font-size: 0.875rem;
@@ -991,6 +1582,35 @@ button {
 }
 
 @media (width < 56rem) {
+  /* The title gets whatever the buttons can spare. */
+  .app-header {
+    gap: 0.125rem;
+    padding-inline: calc(0.375rem + env(safe-area-inset-left))
+      calc(0.25rem + env(safe-area-inset-right));
+  }
+  .case-title {
+    padding: 0 0.25rem;
+    font-size: 0.9375rem;
+  }
+  .segments {
+    margin-right: 0.25rem;
+  }
+  .segments button {
+    padding: 0 0.375rem;
+    font-size: 0.8125rem;
+  }
+  /* Beside the zoom buttons. A long message takes two lines. */
+  .app > .build {
+    max-width: calc(100% - 10.25rem);
+    border-radius: 0.75rem;
+  }
+  .photo-frame .portrait {
+    width: 3.5rem;
+    height: 3.5rem;
+  }
+  .clue-photo {
+    padding: 0.4375rem 0.5rem 0.5625rem;
+  }
   .wide-only {
     display: none;
   }
@@ -1054,7 +1674,11 @@ button {
     max-height: 40vh;
   }
   .clue-cards {
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr));
+  }
+  .photo-frame .portrait {
+    width: 5.5rem;
+    height: 5.5rem;
   }
   /* Upright, so it stays beside the board. */
   .photo-strength {
@@ -1106,6 +1730,12 @@ button {
   .tool-row {
     order: -1;
     flex-direction: column;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .tool-secondary {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border);
   }
   .grid-tabs {
     flex-wrap: wrap;
@@ -1127,10 +1757,27 @@ button {
     font-size: 0.9375rem;
   }
   .tool kbd {
-    display: block;
+    display: inline-grid;
     margin-left: auto;
-    font-size: 0.75rem;
-    opacity: 0.6;
+  }
+  .app-header {
+    gap: 0.5rem;
+    padding-inline: calc(0.75rem + env(safe-area-inset-left))
+      calc(0.75rem + env(safe-area-inset-right));
+  }
+  .emblem {
+    display: block;
+  }
+  .case-title {
+    padding: 0 0.875rem;
+    font-size: 1.1875rem;
+  }
+  .segments .icon,
+  .case-title .icon {
+    display: block;
+  }
+  .segments button {
+    padding: 0 0.875rem;
   }
 }
 
@@ -1170,12 +1817,17 @@ button {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+  /* The floors would still be fading in when the page is taken. */
+  .print-page * {
+    animation: none !important;
+  }
   /* Each by itself: a filter on the whole page would turn all of it into one picture. */
   .print-page.plain svg,
   .print-page.plain .initial {
     filter: grayscale(1);
   }
   .print-page h1 {
+    font-family: var(--font-display);
     font-size: 18pt;
     font-weight: 800;
   }
@@ -1268,8 +1920,16 @@ button {
 
 /* Words in clues. */
 .clue-word {
-  text-decoration: underline dotted 1px;
+  border-radius: 0.25rem;
+  text-decoration: underline 1.5px color-mix(in srgb, var(--accent) 50%, transparent);
   text-underline-offset: 0.2em;
+}
+@media (hover: hover) {
+  .clue-word:hover {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+    text-decoration-color: var(--accent);
+  }
 }
 .clue-text.used .clue-word {
   text-decoration: line-through;
@@ -1310,22 +1970,39 @@ button {
 }
 
 /* A new case comes in an envelope. */
-.envelope .flap {
-  transform-origin: 40px 24px;
+.envelope :is(.flap, .flap-back) {
+  transform-origin: 40px 26px;
+}
+.envelope .flap-back {
+  transform: scaleY(0);
 }
 .envelope[data-open='true'] .seal {
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .envelope * {
-    transition: transform 0.3s ease-in;
+  .envelope .letter {
+    transition: transform 0.2s ease-out;
   }
+  .envelope .seal {
+    transition: opacity 0.1s;
+  }
+  /* The front of the flap folds up, its back appears above, and the letter slides out between. */
   .envelope[data-open='true'] .flap {
+    transform: scaleY(0);
+    transition: transform 0.16s ease-in;
+  }
+  .envelope[data-open='true'] .flap-back {
     transform: scaleY(-0.8);
+    transition: transform 0.14s 0.16s ease-out;
   }
   .envelope[data-open='true'] .letter {
-    transform: translateY(-18px);
-    transition-delay: 0.3s;
+    transform: translateY(-22px);
+    transition: transform 0.34s 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  @media (hover: hover) {
+    :root:not([data-animations='off']) .library-card:hover .envelope[data-open='false'] .letter {
+      transform: translateY(-8px);
+    }
   }
 
   /* The first time a case is played. Each part starts a bit later, by --at. */

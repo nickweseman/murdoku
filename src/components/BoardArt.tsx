@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { parseSquare } from '../model/geometry.ts';
 import { factor, useSettings } from '../lib/settings.ts';
 import { floorType, FLOORS } from '../model/floors.ts';
@@ -9,7 +9,37 @@ import { boardSquares, neighbors } from '../model/rooms.ts';
 import { PlacedArt } from './ObjectArt.tsx';
 
 /** Drawing shared by the board on screen and its thumbnails. One unit is one square. */
-export const INK = '#332b3b';
+export const INK = '#221e27';
+
+/** Pixels of paper around a board. The numbers and labels beside the rows sit on it. */
+const MAT = 22;
+
+/**
+ * The sheet a board lies on. Its shadow is a few wide, faint lines: a blur over the whole board is slow
+ * on a phone. Not for printing.
+ */
+export const Mat = memo(function Mat({ grid, scale }: { grid: Grid; scale: number }) {
+  const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
+  const px = 1 / scale;
+  const line = (color: string, extra: number, opacity: number, down = 0) => (
+    <path
+      d={paper}
+      stroke={color}
+      strokeWidth={(2 * MAT + extra) * px}
+      strokeOpacity={opacity}
+      transform={down ? `translate(0 ${down * px})` : undefined}
+    />
+  );
+  return (
+    <g fill="none" strokeLinejoin="round" pointerEvents="none">
+      {line('var(--shade)', 14, 0.04, 6)}
+      {line('var(--shade)', 7, 0.06, 4)}
+      {line('var(--shade)', 2, 0.1, 2)}
+      {line('var(--mat-edge)', 2, 1)}
+      {line('var(--mat)', 0, 1)}
+    </g>
+  );
+});
 
 export function squaresPath(squares: string[]): string {
   return squares
@@ -258,6 +288,15 @@ export function BoardDefs({ id: board }: { id: string }) {
           floodOpacity={0.35 * shadow}
         />
       </filter>
+      <filter id={`${board}-label`} x="-15%" y="-30%" width="130%" height="190%">
+        <feDropShadow
+          dx="0"
+          dy=".035"
+          stdDeviation=".03"
+          floodColor={INK}
+          floodOpacity={Math.min(1, 0.35 * shadow)}
+        />
+      </filter>
       <filter id={`${board}-lifted`} x="-30%" y="-30%" width="170%" height="190%">
         <feDropShadow
           dx=".08"
@@ -294,9 +333,12 @@ function Texture(props: { d: string; pattern: string; strength: number }) {
   );
 }
 
-/** `defs` is the id of the board's `BoardDefs`. Without tints, rooms are white, for printing in gray. */
-export function Floor(props: { grid: Grid; defs: string; tints?: boolean }) {
-  const { grid, defs, tints = true } = props;
+/**
+ * `defs` is the id of the board's `BoardDefs`. Without tints, rooms are white, for printing in gray.
+ * On paper the grid lines need more ink than on a screen.
+ */
+export function Floor(props: { grid: Grid; defs: string; tints?: boolean; onPaper?: boolean }) {
+  const { grid, defs, tints = true, onPaper = false } = props;
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
   const floors = useMemo(() => floorAreas(grid), [grid]);
   const strength = useSettings().texture / 50;
@@ -327,7 +369,13 @@ export function Floor(props: { grid: Grid; defs: string; tints?: boolean }) {
           <Texture d={path} pattern={`${defs}-floor-${id}`} strength={strength} />
         </g>
       ))}
-      <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".65" strokeWidth=".02" />
+      <path
+        d={paper}
+        fill="none"
+        stroke="#5d5245"
+        strokeOpacity={onPaper ? 0.5 : 0.24}
+        strokeWidth=".02"
+      />
     </>
   );
 }
@@ -338,6 +386,16 @@ export function FloorSwatch({ id }: { id: string }) {
     <svg viewBox="0 0 1 1" className="h-9 w-9 rounded-md" aria-hidden="true">
       <rect width="1" height="1" fill={id ? floorType(id).color : '#fffdf6'} />
       {TEXTURES[id]}
+      <rect
+        width="1"
+        height="1"
+        rx=".17"
+        fill="none"
+        stroke={INK}
+        strokeOpacity=".45"
+        strokeWidth="2"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   );
 }
@@ -374,9 +432,16 @@ export function Walls({ grid }: { grid: Grid }) {
       <path
         d={solid}
         stroke={INK}
-        strokeOpacity={(0.22 * shadow) / 50}
+        strokeOpacity={(0.1 * shadow) / 50}
+        strokeWidth={0.15 * size}
+        transform="translate(.05 .075)"
+      />
+      <path
+        d={solid}
+        stroke={INK}
+        strokeOpacity={(0.16 * shadow) / 50}
         strokeWidth={0.1 * size}
-        transform="translate(.05 .07)"
+        transform="translate(.03 .045)"
       />
       <path d={solid} stroke={INK} strokeWidth={0.1 * size} />
       {openings.map(([edge, type]) => {
@@ -411,47 +476,50 @@ export function NameBox(props: {
   lit?: boolean;
   /** With the dot for a note. */
   noted?: boolean;
+  /** The id of the board's `BoardDefs`, for the shadow. Left out for printing. */
+  defs?: string;
 }) {
   const { label, lit = false } = props;
   const { x, y, width, height } = label;
   const size = factor(useSettings().labelSize, 0.6, 1.5);
   return (
-    <g
-      opacity={label.named ? 1 : 0.75}
-      transform={`translate(${x} ${y}) scale(${size}) translate(${-x} ${-y})`}
-    >
-      <rect
-        x={x - width / 2}
-        y={y - height / 2}
-        width={width}
-        height={height}
-        rx={height / 2.6}
-        fill={lit ? '#ffeaa8' : '#fff'}
-        stroke={lit ? '#f0a500' : INK}
-        strokeWidth={lit ? 0.04 : 0.02}
-        strokeDasharray={label.named ? undefined : '.06 .05'}
-      />
-      <text
-        x={x}
-        y={y}
-        dy=".35em"
-        textAnchor="middle"
-        fontSize={label.fontSize}
-        fontWeight={label.named ? 700 : 500}
-        fill={label.named ? INK : '#6b6272'}
-      >
-        {label.text}
-      </text>
-      {props.noted && (
-        <circle
-          cx={x + width / 2}
-          cy={y - height / 2}
-          r=".08"
-          fill="#d2553f"
-          stroke="#fff"
-          strokeWidth=".02"
+    <g transform={`translate(${x} ${y}) scale(${size}) translate(${-x} ${-y})`}>
+      <g className={label.named ? undefined : 'name-hint'}>
+        <rect
+          x={x - width / 2}
+          y={y - height / 2}
+          width={width}
+          height={height}
+          rx={height / 2}
+          filter={props.defs && label.named ? `url(#${props.defs}-label)` : undefined}
+          fill={lit ? '#ffeaa8' : '#fff'}
+          stroke={lit ? '#f0a500' : INK}
+          strokeWidth={lit ? 0.04 : label.named ? 0.022 : 0.014}
+          strokeDasharray={label.named ? undefined : '.05 .04'}
         />
-      )}
+        <text
+          x={x}
+          y={y}
+          dy=".35em"
+          textAnchor="middle"
+          fontSize={label.fontSize}
+          fontWeight={label.named ? 700 : 500}
+          letterSpacing={label.named ? '-.012em' : undefined}
+          fill={label.named ? INK : '#6b6272'}
+        >
+          {label.text}
+        </text>
+        {props.noted && (
+          <circle
+            cx={x + width / 2}
+            cy={y - height / 2}
+            r=".08"
+            fill="#d2553f"
+            stroke="#fff"
+            strokeWidth=".02"
+          />
+        )}
+      </g>
     </g>
   );
 }
@@ -479,7 +547,7 @@ export function Thumbnail(props: { grid: Grid; className?: string; children?: Re
       {floorAreas(grid).map(({ id, path, color, tinted }) => (
         <path key={id} d={path} fill={color} fillOpacity={tinted ? 0.45 : 1} />
       ))}
-      <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".5" strokeWidth=".02" />
+      <path d={paper} fill="none" stroke="#5d5245" strokeOpacity=".3" strokeWidth=".02" />
       {stackedObjects(grid).map((object) => (
         <PlacedArt key={object.id} object={object} />
       ))}

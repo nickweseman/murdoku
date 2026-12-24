@@ -131,7 +131,7 @@ export function Palette(props: Props) {
       }}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <TypePicture type={id} className="h-11 w-14" />
+      <TypePicture type={id} className="h-12 w-16 max-w-full" />
       <span className="max-w-full truncate">{name}</span>
     </button>
   );

@@ -34,11 +34,12 @@ Phase 8 (several grids, "Change 2" in `SPEC.md`) is built and live, and waits fo
   5, 9, 16, 19, 20, 25, 33), the rest are in "Second bug fix record" in `docs/HISTORY.md`.
 - The last four items of that list (answers after Undo, enlarged clue, board polish, library) are fixed too: "Third bug fix record" in
   `docs/HISTORY.md`.
-- The live build is the last commit on `master`; no migration came after `0002`.
+- The visual polish ("Change 3" in `SPEC.md`) is built and waits for the owner's look: "Visual polish record" in `docs/HISTORY.md`.
+- The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
-Next is the owner's sign-off of Phase 8 and the audit fixes, the last four items included. Other new work starts with a plan in `SPEC.md` and the owner's approval.
+Next is the owner's sign-off of Phase 8, the audit fixes (the last four items included) and the visual polish. Other new work starts with a plan in `SPEC.md` and the owner's approval.
 
 **Small open ends, none urgent:**
 
@@ -94,7 +95,11 @@ Next is the owner's sign-off of Phase 8 and the audit fixes, the last four items
   everybody without a portrait gets another face.
 - `tests/official.test.ts` lists what the official boards use, by our ids. A type in it can’t be renamed or removed.
 - Settings are one record on the device, `murdoku settings`. For sizes and strengths 50 means as originally drawn (`factor`).
-- The dark colors are in `index.css` twice, for the device's choice and the app's own. Change both.
+- The dark colors are in `index.css` twice, for the device's choice and the app's own. Change both. New colors go there as variables:
+  `--bg`, `--surface` and `--surface-raised` are the three levels, `--on-accent` is text on brass.
+- Rules in `index.css` win over Tailwind classes. A button without an outline is `button ghost`; `border-0` does nothing on a `.button`.
+- `Mat` in `BoardArt.tsx` is the paper around a board, 22 pixels wide at any zoom. Its shadow is drawn with lines, because a blur over a
+  whole board is slow on a phone. Print has no mat, gives `NameBox` no `defs` (so no shadow) and `Floor` `onPaper` (stronger grid lines).
 - Which cases were opened (envelopes, opening animation) is remembered per device.
 
 **Decided with the plan (owner, 2026-12-23):**
@@ -114,6 +119,7 @@ Next is the owner's sign-off of Phase 8 and the audit fixes, the last four items
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
   tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `draft.ts` (the
   saved board and its history).
+- `src/fonts/`: DM Sans and Fraunces (WOFF2, Latin, variable) with their licenses.
 - `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
@@ -168,6 +174,12 @@ Next is the owner's sign-off of Phase 8 and the audit fixes, the last four items
 - Time played goes through `keepTime` with the attempt's id. The timer reports late, when another attempt may be open.
 - Two boards can be on one page, so ids inside an SVG carry the board's own prefix. Memos that use objects also depend on
   the assets, which load after the board.
+- Every file in `/assets/` that the service worker keeps must be named in the page, or it refuses to install. `pwa/plugin.ts` adds
+  the fonts to the page and stops the build when a file is missing.
+- Fonts come from the app itself, never from another site.
+- Selections on the board stay blue (`#2f6fb3`). Amber there means lit by a clue or needs checking, and brass would look the same.
+- Animations go inside `prefers-reduced-motion: no-preference`. The app's own switch turns them off in one rule in `index.css`; pseudo-elements
+  are listed there one by one, because `:is()` can't hold them.
 - The service worker must never answer `/api/` or `/cdn-cgi/` (signing in happens there), never keep a redirected
   answer, and never take over without the player's tap.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.

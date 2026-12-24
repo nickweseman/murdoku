@@ -25,6 +25,7 @@ import {
   edgesPath,
   Floor,
   INK,
+  Mat,
   NameBox,
   squaresPath,
   Walls,
@@ -387,6 +388,7 @@ export function PlayBoard(props: Props) {
         <BoardDefs id={defs} />
         <FaceClip id={clip} />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
+          <Mat grid={grid} scale={view.scale} />
           <Scenery grid={grid} assets={assets} defs={defs} lit={props.lit.objects} />
           {props.shaded.size > 0 && (
             <path d={squaresPath([...props.shaded])} fill="#33507a" fillOpacity=".2" />
@@ -425,6 +427,7 @@ export function PlayBoard(props: Props) {
             >
               <NameBox
                 label={label}
+                defs={defs}
                 lit={isLit(label.roomId!)}
                 noted={props.noted.has(label.roomId!)}
               />

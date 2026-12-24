@@ -230,7 +230,7 @@ function PageCard(props: {
       <div className="flex items-center">
         <span className="mr-auto text-sm">{props.name}</span>
         <button
-          className="button border-0"
+          className="button ghost"
           aria-label={`Turn ${props.name}`}
           title="Turn a quarter to the right"
           disabled={!page || busy}
@@ -242,7 +242,7 @@ function PageCard(props: {
           <Icon name="rotate" size={18} />
         </button>
         <button
-          className="button border-0"
+          className="button ghost"
           aria-label={`Remove ${props.name}`}
           title="Remove. Undo brings it back."
           onClick={props.onRemove}
