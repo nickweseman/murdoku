@@ -60,6 +60,22 @@ the server refused to delete one with newer marks, and a normal deletion went th
 **Not checked:** a real Volume 3 page, so no printed heading has been read; a real phone; a real printer; the live site after signing in; on screen
 fixes 19 and 20.
 
+### Layout fixes after the polish (2026-12-24)
+
+Three small ones from an inspection the owner passed on. All in `index.css`.
+
+- *Lists to choose from* (`select.field`) have a fixed height. The report saw their text at the top of the box; the built-in browser
+  (Chromium 156) had it in the middle before and after, so this is a precaution.
+- *Clues as a list:* a placed person's line keeps room for the check mark, which covered the note dot.
+- *Tools on a computer:* an empty row of options no longer takes up a gap. With the guides off as well, the second line under the tools
+  is gone. It can't be done with `.tool-row + .tool-secondary`: those two are always neighbors, so the line would never show.
+
+Left alone, as optional in the report: on a phone in Play a long title is cut off early, and the footer's message covers the
+lower edge of the mat.
+
+**Checks:** 347 tests, typecheck, build, format check. In the built-in browser at 1280 × 850, dark, and the list of clues also at 390 × 844.
+**Not checked:** Edge, a real phone, the light colors.
+
 ### Visual polish record (2026-12-24)
 
 "Change 3" in `SPEC.md`, which the owner approved together with the two fonts before any of it was built.

@@ -38,6 +38,7 @@ Phases 0 to 8 and the visual polish are closed, each approved by the owner. Noth
 - The last four items of that list (answers after Undo, enlarged clue, board polish, library) are fixed too: "Third bug fix record" in
   `docs/HISTORY.md`.
 - The visual polish ("Change 3" in `SPEC.md`) is recorded under "Visual polish record" in `docs/HISTORY.md`.
+- Three small layout fixes after the polish: "Layout fixes after the polish" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next

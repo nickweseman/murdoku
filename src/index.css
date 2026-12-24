@@ -465,6 +465,10 @@ input {
 .tool-options:not(:empty) {
   padding: 0.125rem 0.25rem 0.375rem;
 }
+/* Or it would still take up a gap between its neighbors. */
+.tool-options:empty {
+  display: none;
+}
 .floor-row {
   display: flex;
   gap: 0.25rem;
@@ -882,6 +886,10 @@ button {
   font-size: 1rem;
   user-select: text;
   -webkit-user-select: text;
+}
+/* Some versions of Chromium put the text of a list at the top when it only has a least height. */
+select.field {
+  height: 2.75rem;
 }
 .button.danger {
   --edge: color-mix(in srgb, var(--problem) 60%, black);
@@ -1737,6 +1745,11 @@ button {
     padding-top: 0.75rem;
     border-top: 1px solid var(--border);
   }
+  /* No hint and no options: the line under the tools is enough. */
+  .tool-options:empty:first-child ~ .tool-secondary {
+    padding-top: 0;
+    border-top: 0;
+  }
   .grid-tabs {
     flex-wrap: wrap;
     touch-action: auto;
@@ -1954,6 +1967,10 @@ button {
 .clue-cards.as-list .clue-main {
   gap: 0;
   padding: 0.125rem 0.375rem;
+}
+/* Room for the check mark, which would cover the note dot or a long name. */
+.clue-cards.as-list .clue-card[data-placed='true'] .clue-person {
+  padding-right: 1.875rem;
 }
 @media (hover: hover) {
   .clue-cards[data-larger='true'] .clue-card:hover .clue-text {
