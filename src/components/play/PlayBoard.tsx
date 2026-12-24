@@ -1,0 +1,648 @@
+import { memo, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { BoardState, SquareMarks, Symbol } from '../../model/attempt.ts';
+import { parseSquare } from '../../model/geometry.ts';
+import { labelAt, roomLabels, type RoomLabel } from '../../model/labels.ts';
+import { objectBounds, stackedObjects } from '../../model/objects.ts';
+import {
+  blockedSquares,
+  gridSquare,
+  marginTexts,
+  marksAt,
+  markSquares,
+  openSquares,
+  squaresBetween,
+  startAction,
+  type MarkAction,
+  type MarkTool,
+} from '../../model/play.ts';
+import type { Grid, Person } from '../../model/puzzle.ts';
+import { outlineEdges } from '../../model/selection.ts';
+import { BoardDefs, edgesPath, Floor, INK, NameBox, squaresPath, Walls } from '../BoardArt.tsx';
+import { PlacedArt } from '../ObjectArt.tsx';
+import { PortraitArt } from '../Portrait.tsx';
+import { useViewport, ZoomButtons, type Pinch, type View } from '../useViewport.tsx';
+
+/** Whoever a mark can belong to: a person, or a custom row with its symbol. */
+export interface Owner {
+  id: string;
+  /** Initial or symbol. */
+  mark: string;
+  name: string;
+  color: string;
+  person?: Person;
+}
+
+/** What to light up, for a clue, a rule or the squares and places being chosen. */
+export interface Lit {
+  squares: Set<string>;
+  rooms: Set<string>;
+  objects: Set<string>;
+}
+
+interface Props {
+  grid: Grid;
+  board: BoardState;
+  owners: Map<string, Owner>;
+  ownerId?: string;
+  /** `tap` reports a tapped square and marks nothing. `squares` chooses squares. */
+  tool: MarkTool | 'tap' | 'squares';
+  /** The tool to show on the square under the mouse. */
+  ghost?: MarkTool | 'place' | 'squares';
+  symbol: Symbol;
+  /** For the eraser: only the chosen owner's marks. */
+  eraseOwner: boolean;
+  shaded: Set<string>;
+  lit: Lit;
+  chosen: Set<string>;
+  cursor?: string;
+  /** Rooms with a note. */
+  noted: Set<string>;
+  /** Looking only, for a preview or a second try. */
+  still?: boolean;
+  onPress?: () => void;
+  onMark?: (squares: string[], action: MarkAction) => void;
+  onChoose?: (squares: string[], on: boolean) => void;
+  /** Also called when the tool had nothing to do there. */
+  onTap?: (square: string, shift: boolean) => void;
+  onHold?: (square: string) => void;
+  onBlocked?: (name: string) => void;
+  /** Whether room names can be tapped. Otherwise a tap goes to the square underneath. */
+  namesOpen: boolean;
+  onRoom?: (roomId: string, shift: boolean) => void;
+  onMargin?: (side: 'rows' | 'columns', line: number, shift: boolean) => void;
+}
+
+const MARGIN = 30;
+const SLOP = 7;
+const HOLD_MS = 480;
+
+type Gesture =
+  | { kind: 'stroke'; action: MarkAction | undefined; tool: MarkTool; label?: RoomLabel }
+  | { kind: 'choose'; on: boolean; label?: RoomLabel }
+  | { kind: 'tap'; square?: string; label?: RoomLabel; margin?: ['rows' | 'columns', number] }
+  | { kind: 'pan'; view: View }
+  | { kind: 'pinch'; start: Pinch }
+  | { kind: 'done' };
+
+export function PlayBoard(props: Props) {
+  const { grid, board, owners, ownerId, tool, still } = props;
+  const viewport = useViewport(grid, MARGIN);
+  const { frame, view, toFrame, toBoard, pointers } = viewport;
+  const [stroke, setStrokeState] = useState<{ squares: string[]; action?: MarkAction }>();
+  const strokeRef = useRef(stroke);
+  const setStroke = (next: typeof stroke) => {
+    strokeRef.current = next;
+    setStrokeState(next);
+  };
+  const [hover, setHover] = useState<string>();
+  const gesture = useRef<Gesture>(undefined);
+  const pressed = useRef({ x: 0, y: 0 });
+  const moved = useRef(false);
+  const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef(props);
+  useEffect(() => {
+    latest.current = props;
+  });
+  useEffect(() => () => clearTimeout(holding.current), []);
+
+  const labels = useMemo(() => roomLabels(grid), [grid]);
+  const open = useMemo(() => openSquares(grid), [grid]);
+  const blocked = useMemo(() => blockedSquares(grid), [grid]);
+
+  // During a stroke this is the board as it would be on release.
+  const shown = useMemo(
+    () => (stroke?.action ? markSquares(board, grid, stroke.squares, stroke.action).board : board),
+    [board, grid, stroke],
+  );
+
+  const squareOf = (x: number, y: number) => {
+    const row = Math.floor(y);
+    const column = Math.floor(x);
+    const inside = row >= 0 && column >= 0 && row < grid.rows && column < grid.columns;
+    return inside ? `${row},${column}` : undefined;
+  };
+
+  const stopHolding = () => clearTimeout(holding.current);
+  const cancel = () => {
+    stopHolding();
+    setStroke(undefined);
+  };
+
+  const begin = (markTool: MarkTool, square: string) => {
+    const options = {
+      ownerId: markTool === 'erase' && !props.eraseOwner ? undefined : ownerId,
+      symbol: props.symbol,
+    };
+    return startAction(board, grid, square, markTool, options);
+  };
+
+  const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    props.onPress?.();
+    setHover(undefined);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, toFrame(event.clientX, event.clientY));
+    if (pointers.current.size === 2) {
+      cancel();
+      gesture.current = { kind: 'pinch', start: viewport.startPinch() };
+      return;
+    }
+    if (pointers.current.size > 2) return;
+    pressed.current = toFrame(event.clientX, event.clientY);
+    moved.current = false;
+    const at = toBoard(event.clientX, event.clientY);
+    const square = squareOf(at.x, at.y);
+    if (still || event.button === 1) {
+      gesture.current = { kind: 'pan', view };
+      return;
+    }
+    if (!square) {
+      const reach = MARGIN / view.scale;
+      const row = Math.floor(at.y);
+      const column = Math.floor(at.x);
+      if (at.x < 0 && at.x > -reach && row >= 0 && row < grid.rows) {
+        gesture.current = { kind: 'tap', margin: ['rows', row] };
+      } else if (at.y < 0 && at.y > -reach && column >= 0 && column < grid.columns) {
+        gesture.current = { kind: 'tap', margin: ['columns', column] };
+      } else gesture.current = { kind: 'pan', view };
+      return;
+    }
+    const names = event.button === 0 && (props.namesOpen || event.shiftKey);
+    const label = names ? labelAt(labels, at) : undefined;
+    if ((tool === 'tap' || event.shiftKey) && event.button === 0) {
+      gesture.current = { kind: 'tap', square, label };
+      return;
+    }
+    if (tool === 'squares' && event.button === 0) {
+      gesture.current = { kind: 'choose', on: !props.chosen.has(square), label };
+      if (!label) setStroke({ squares: [square] });
+      return;
+    }
+    // The right button puts an X down whatever the tool is.
+    const markTool: MarkTool = event.button === 2 ? 'x' : (tool as MarkTool);
+    const action = begin(markTool, square);
+    gesture.current = { kind: 'stroke', action, tool: markTool, label };
+    if (!label) setStroke({ squares: [square], action });
+    if (event.button === 0 && (markTool === 'mark' || markTool === 'strike') && ownerId) {
+      holding.current = setTimeout(() => {
+        gesture.current = { kind: 'done' };
+        setStroke(undefined);
+        latest.current.onHold?.(square);
+      }, HOLD_MS);
+    }
+  };
+
+  const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    if (!pointers.current.has(event.pointerId)) {
+      if (event.pointerType === 'mouse' && !still) {
+        const at = toBoard(event.clientX, event.clientY);
+        setHover(squareOf(at.x, at.y));
+      }
+      return;
+    }
+    const here = toFrame(event.clientX, event.clientY);
+    pointers.current.set(event.pointerId, here);
+    const current = gesture.current;
+    if (!current) return;
+    if (current.kind === 'pinch') return viewport.movePinch(current.start);
+    const dx = here.x - pressed.current.x;
+    const dy = here.y - pressed.current.y;
+    if (!moved.current && Math.hypot(dx, dy) < SLOP) return;
+    moved.current = true;
+    stopHolding();
+    if (current.kind === 'pan') return viewport.panFrom(current.view, dx, dy);
+    if (current.kind !== 'stroke' && current.kind !== 'choose') return;
+
+    const at = toBoard(event.clientX, event.clientY);
+    const start = squareOf(
+      (pressed.current.x - view.x) / view.scale,
+      (pressed.current.y - view.y) / view.scale,
+    )!;
+    const before = strokeRef.current?.squares ?? [start];
+    // Past the edge the stroke keeps to the nearest square.
+    const to = squareOf(
+      Math.max(0, Math.min(grid.columns - 0.01, at.x)),
+      Math.max(0, Math.min(grid.rows - 0.01, at.y)),
+    )!;
+    const squares = [...new Set([...before, ...squaresBetween(before.at(-1)!, to), to])];
+    // Keep the latest square last, so the next line starts there.
+    squares.splice(squares.indexOf(to), 1);
+    squares.push(to);
+    if (current.kind === 'stroke' && !current.action) {
+      // The first square had nothing to strike, so the first one that does decides.
+      for (const square of squares) {
+        current.action = begin(current.tool, square);
+        if (current.action) break;
+      }
+    }
+    setStroke({ squares, action: current.kind === 'stroke' ? current.action : undefined });
+  };
+
+  const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    if (!pointers.current.delete(event.pointerId)) return;
+    stopHolding();
+    const current = gesture.current;
+    const last = pointers.current.size === 0;
+    gesture.current = last ? undefined : { kind: 'done' };
+    if (!current || !last) return;
+    const done = strokeRef.current;
+    setStroke(undefined);
+    if ('label' in current && current.label?.roomId && !moved.current) {
+      return props.onRoom?.(current.label.roomId, event.shiftKey);
+    }
+    switch (current.kind) {
+      case 'tap':
+        if (moved.current) return;
+        if (current.margin) return props.onMargin?.(...current.margin, event.shiftKey);
+        return current.square && props.onTap?.(current.square, event.shiftKey);
+      case 'choose':
+        return done && props.onChoose?.(done.squares, current.on);
+      case 'stroke': {
+        if (!done) return;
+        const [first] = done.squares;
+        const name = blocked.get(first!);
+        if (name && done.squares.length === 1 && current.tool !== 'erase') {
+          return props.onBlocked?.(name);
+        }
+        if (done.action) props.onMark?.(done.squares, done.action);
+        else if (done.squares.length === 1) props.onTap?.(first!, false);
+      }
+    }
+  };
+
+  const onPointerCancel = (event: PointerEvent<SVGSVGElement>) => {
+    if (!pointers.current.delete(event.pointerId)) return;
+    cancel();
+    gesture.current = pointers.current.size === 0 ? undefined : { kind: 'done' };
+  };
+
+  // --- Drawing ----------------------------------------------------------------------------------
+
+  const placed = Object.entries(shown.placements).flatMap(([personId, place]) => {
+    const square = gridSquare(grid, place.square);
+    const owner = owners.get(personId);
+    return place.gridId === grid.id && open.has(square) && owner ? [{ square, owner }] : [];
+  });
+  const placedSquares = new Set(placed.map(({ square }) => square));
+  const marked = [...open].flatMap((square) => {
+    const marks = marksAt(shown, grid, square);
+    return marks ? [{ square, marks }] : [];
+  });
+  const mine = ownerId ? owners.get(ownerId) : undefined;
+  const possible = mine
+    ? marked
+        .filter(({ marks }) => marks.owners[mine.id] === 'possible' && !marks.x)
+        .map(({ square }) => square)
+    : [];
+  const choosing =
+    stroke && !stroke.action && gesture.current?.kind === 'choose'
+      ? { squares: stroke.squares, on: gesture.current.on }
+      : undefined;
+  const chosen = [...props.chosen].filter(
+    (s) => !choosing || choosing.on || !choosing.squares.includes(s),
+  );
+  if (choosing?.on) chosen.push(...choosing.squares);
+  const litRooms = grid.rooms.filter((room) => props.lit.rooms.has(room.id));
+  const litSquares = [...props.lit.squares];
+  const margins = marginTexts(board, grid);
+  const clip = useId();
+
+  return (
+    <div ref={frame} className="board-frame relative h-full w-full overflow-hidden">
+      <svg
+        role="img"
+        aria-label={`Board${grid.name ? ` ${grid.name}` : ''}, ${marked.length} marked squares, ${placed.length} people placed`}
+        className="board play absolute inset-0 h-full w-full"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onPointerLeave={() => setHover(undefined)}
+        onContextMenu={(event) => event.preventDefault()}
+      >
+        <BoardDefs />
+        <clipPath id={clip}>
+          <rect width="100" height="100" rx="16" />
+        </clipPath>
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
+          <Scenery grid={grid} lit={props.lit.objects} />
+          {props.shaded.size > 0 && (
+            <path d={squaresPath([...props.shaded])} fill="#33507a" fillOpacity=".2" />
+          )}
+          {litRooms.map((room) => (
+            <path
+              key={room.id}
+              d={edgesPath(outlineEdges(room.squares))}
+              stroke="#f0a500"
+              strokeWidth=".13"
+              strokeLinecap="round"
+              fill="none"
+            />
+          ))}
+          {litSquares.length > 0 && (
+            <path d={squaresPath(litSquares)} fill="#ffcf3f" fillOpacity=".5" />
+          )}
+          {mine && possible.length > 0 && (
+            <path d={squaresPath(possible)} fill={mine.color} fillOpacity=".2" />
+          )}
+          {labels.map((label) =>
+            label.named ? (
+              <g key={label.roomId ?? label.squares[0]} opacity=".85">
+                <NameBox label={label} />
+                {label.roomId && props.noted.has(label.roomId) && (
+                  <circle
+                    cx={label.x + label.width / 2}
+                    cy={label.y - label.height / 2}
+                    r=".08"
+                    fill="#d2553f"
+                    stroke="#fff"
+                    strokeWidth=".02"
+                  />
+                )}
+              </g>
+            ) : null,
+          )}
+          {marked.map(({ square, marks }) =>
+            // A person covers what is on their square. It shows again when they leave.
+            placedSquares.has(square) ? null : (
+              <Marks key={square} square={square} marks={marks} owners={owners} ownerId={ownerId} />
+            ),
+          )}
+          {placed.map(({ square, owner }) => {
+            const { row, column } = parseSquare(square);
+            return (
+              <g key={owner.id} transform={`translate(${column} ${row})`}>
+                <g transform="translate(.09 .09) scale(.0082)">
+                  <rect width="100" height="100" rx="16" fill="#fffdf6" />
+                  <g clipPath={`url(#${clip})`}>
+                    <PortraitArt person={owner.person!} />
+                  </g>
+                  <rect
+                    width="100"
+                    height="100"
+                    rx="16"
+                    fill="none"
+                    stroke={owner.color}
+                    strokeWidth={owner.id === ownerId ? 11 : 7}
+                  />
+                </g>
+                <circle
+                  cx=".79"
+                  cy=".79"
+                  r=".2"
+                  fill={owner.color}
+                  stroke="#fff"
+                  strokeWidth=".03"
+                />
+                <text
+                  x=".79"
+                  y=".79"
+                  dy=".35em"
+                  textAnchor="middle"
+                  fontSize={owner.mark.length > 1 ? 0.2 : 0.27}
+                  fontWeight="700"
+                  fill="#fff"
+                >
+                  {owner.mark}
+                </text>
+              </g>
+            );
+          })}
+          {chosen.length > 0 && (
+            <path
+              d={squaresPath(chosen)}
+              fill="#2f6fb3"
+              fillOpacity=".22"
+              stroke="#2f6fb3"
+              strokeWidth=".05"
+            />
+          )}
+          {hover && !stroke && props.ghost && open.has(hover) && !placedSquares.has(hover) && (
+            <Ghost square={hover} tool={props.ghost} owner={mine} symbol={props.symbol} />
+          )}
+          {props.cursor && <Cursor square={props.cursor} />}
+          <MarginLabels texts={margins.rows} side="rows" scale={view.scale} />
+          <MarginLabels texts={margins.columns} side="columns" scale={view.scale} />
+        </g>
+      </svg>
+      <ZoomButtons viewport={viewport} />
+    </div>
+  );
+}
+
+/** Everything that stays the same while marking, so a stroke doesn't draw it again. */
+const Scenery = memo(function Scenery({ grid, lit }: { grid: Grid; lit: Set<string> }) {
+  return (
+    <>
+      <Floor grid={grid} />
+      {stackedObjects(grid).map((object) => {
+        const { top, left, width, height } = objectBounds(object);
+        return (
+          <g key={object.id}>
+            {lit.has(object.id) && (
+              <rect
+                x={left + 0.03}
+                y={top + 0.03}
+                width={width - 0.06}
+                height={height - 0.06}
+                rx=".14"
+                fill="#ffcf3f"
+                fillOpacity=".7"
+                stroke="#f0a500"
+                strokeWidth=".06"
+              />
+            )}
+            <g filter="url(#resting)">
+              <PlacedArt object={object} />
+            </g>
+          </g>
+        );
+      })}
+      <Walls grid={grid} />
+    </>
+  );
+});
+
+function Marks(props: {
+  square: string;
+  marks: SquareMarks;
+  owners: Map<string, Owner>;
+  ownerId?: string;
+}) {
+  const { marks, owners, ownerId } = props;
+  const { row, column } = parseSquare(props.square);
+  // In the order of the list, so everybody keeps their place from square to square.
+  const shown = marks.x ? [] : [...owners.values()].filter(({ id }) => marks.owners[id]);
+  const across = shown.length < 2 ? 1 : shown.length < 5 ? 2 : shown.length < 10 ? 3 : 4;
+  const down = Math.max(1, Math.ceil(shown.length / across));
+  const size = [0, 0.56, 0.4, 0.3, 0.23][across]!;
+  const room = marks.symbols.length ? 0.76 : 0.94;
+  return (
+    <g transform={`translate(${column} ${row})`}>
+      {marks.x && (
+        <>
+          <path
+            d="M.22 .22L.78 .78M.78 .22L.22 .78"
+            stroke="#fff"
+            strokeWidth=".17"
+            strokeLinecap="round"
+          />
+          <path
+            d="M.22 .22L.78 .78M.78 .22L.22 .78"
+            stroke="#b3261e"
+            strokeWidth=".1"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+      {shown.map((owner, i) => {
+        const x = 0.04 + (0.92 / across) * ((i % across) + 0.5);
+        const y = 0.03 + (room / down) * (Math.floor(i / across) + 0.5);
+        const gone = marks.owners[owner.id] === 'eliminated';
+        const fontSize = owner.mark.length > 1 ? size * 0.74 : size;
+        return (
+          <g key={owner.id} opacity={gone ? 0.5 : 1}>
+            <text
+              x={x}
+              y={y}
+              dy=".35em"
+              textAnchor="middle"
+              fontSize={fontSize}
+              fontWeight={owner.id === ownerId ? 900 : 700}
+              fill={owner.color}
+              stroke="#fff"
+              strokeWidth={size * 0.2}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            >
+              {owner.mark}
+            </text>
+            {gone && (
+              <path
+                d={`M${x - size * 0.42} ${y + size * 0.24}L${x + size * 0.42} ${y - size * 0.24}`}
+                stroke={INK}
+                strokeWidth={size * 0.14}
+                strokeLinecap="round"
+              />
+            )}
+          </g>
+        );
+      })}
+      {marks.symbols.map((symbol, i) => (
+        <g key={symbol} transform={`translate(${0.16 + i * 0.22} .88) scale(.09)`}>
+          <SymbolShape symbol={symbol} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Two units wide, around its middle. */
+export function SymbolShape({ symbol }: { symbol: Symbol }) {
+  const look = { fill: '#fff', stroke: INK, strokeWidth: 0.35, strokeLinejoin: 'round' } as const;
+  switch (symbol) {
+    case 'triangle':
+      return <path d="M0 -1L1 .8H-1Z" {...look} />;
+    case 'circle':
+      return <circle r=".95" {...look} />;
+    case 'square':
+      return <path d="M-.85 -.85H.85V.85H-.85Z" {...look} />;
+    case 'star':
+      return (
+        <path
+          d="M0 -1.100L.32 -.4L1.080 -.32L.5 .2L.68 .95L0 .55L-.68 .95L-.5 .2L-1.080 -.32L-.32 -.4Z"
+          {...look}
+        />
+      );
+  }
+}
+
+/** The chosen person or tool, faintly, where a click would land. */
+function Ghost(props: {
+  square: string;
+  tool: NonNullable<Props['ghost']>;
+  owner?: Owner;
+  symbol: Symbol;
+}) {
+  const { tool, owner } = props;
+  const { row, column } = parseSquare(props.square);
+  const text = tool === 'x' ? '×' : tool === 'mark' || tool === 'place' ? owner?.mark : undefined;
+  return (
+    <g transform={`translate(${column} ${row})`} opacity=".4" pointerEvents="none">
+      {text ? (
+        <text
+          x=".5"
+          y=".5"
+          dy=".35em"
+          textAnchor="middle"
+          fontSize={tool === 'x' ? 0.9 : text.length > 1 ? 0.42 : 0.6}
+          fontWeight="700"
+          fill={tool === 'x' ? '#b3261e' : owner!.color}
+        >
+          {text}
+        </text>
+      ) : tool === 'symbol' ? (
+        <g transform="translate(.5 .5) scale(.2)">
+          <SymbolShape symbol={props.symbol} />
+        </g>
+      ) : (
+        <rect
+          x=".08"
+          y=".08"
+          width=".84"
+          height=".84"
+          rx=".1"
+          fill="none"
+          stroke={INK}
+          strokeWidth=".04"
+          strokeDasharray=".12 .08"
+        />
+      )}
+    </g>
+  );
+}
+
+function Cursor({ square }: { square: string }) {
+  const { row, column } = parseSquare(square);
+  return (
+    <rect
+      x={column + 0.05}
+      y={row + 0.05}
+      width=".9"
+      height=".9"
+      rx=".1"
+      fill="none"
+      stroke="#2f6fb3"
+      strokeWidth=".07"
+    />
+  );
+}
+
+/** The player's text beside each row or column. Empty ones show a faint place to tap. */
+function MarginLabels(props: { texts: string[]; side: 'rows' | 'columns'; scale: number }) {
+  const { texts, side, scale } = props;
+  const px = 1 / scale;
+  const fontSize = Math.min(13 * px, 0.6);
+  return (
+    <>
+      {texts.map((text, i) => {
+        const x = side === 'rows' ? -9 * px : i + 0.5;
+        const y = side === 'rows' ? i + 0.5 : -10 * px;
+        if (!text) return <circle key={i} cx={x} cy={y} r={2 * px} fill="#8d8496" opacity=".7" />;
+        return (
+          <text
+            key={i}
+            x={side === 'rows' ? -6 * px : x}
+            y={side === 'rows' ? y : -6 * px}
+            dy={side === 'rows' ? '.35em' : 0}
+            textAnchor={side === 'rows' ? 'end' : 'middle'}
+            fontSize={text.length > 3 ? fontSize * 0.75 : fontSize}
+            fontWeight="700"
+            fill="currentColor"
+          >
+            {text}
+          </text>
+        );
+      })}
+    </>
+  );
+}

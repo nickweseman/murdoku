@@ -26,8 +26,9 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   - 2C: 112 original objects in 14 themes, stretching, search, favorites, recent, suggestions, custom objects.
   - 2D: people pasted or added one at a time, portraits, general clues, checklist. 2E: adding and removing
     grids, and the shading choice.
-  - Left: recreating the six example boards; 3; 3b.
-  - `npm test` 109/109.
+  - 3 and 3b: play mode with marks, notes, rules, labeled history, lists, custom rows, margin labels, tries.
+  - Left: recreating the six example boards as a private check, then the owner's sign-off.
+  - `npm test` 134/134.
 - Details and reasons for both closed phases: "History" at the end of this file.
 
 ## Where work picks up next
@@ -37,7 +38,7 @@ stop only for a decision that is the owner's, and for sign-off at the end.
 
 **What the current code assumes:**
 
-- `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid only. `commitPuzzle`
+- `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid when no id is given. `commitPuzzle`
   records a step anywhere in the puzzle.
 - `reconcileRooms` follows each closed area of a room on its own, so joined areas stay joined. Blank areas
   that a change left alone stay blank.
@@ -45,6 +46,16 @@ stop only for a decision that is the owner's, and for sign-off at the end.
   to it, so resizing never moves them.
 - An object type's `stretch` decides its drawing: `box` art is drawn to size, `shape` art per covered square
   (so it can bend), and the rest at one size.
+- Marks, placements, margin labels and rule targets are keyed from `Grid.origin` (`markKey`, `gridSquare` in
+  `play.ts`), so they can be negative. Never store a plain grid square in an attempt.
+- A mark's owner is a person or a custom row. Only people can be placed.
+- The open try is wherever the history is now; the others hold their own `at` and `tip`. `switchTry` saves
+  the open one's place first.
+- Undo covers everything in `board`. Notes, ticked clues, struck people, room codes and time are outside it.
+- An attempt that was never touched isn't saved. The one shown is the latest that isn't abandoned.
+- Marking skips squares that hold a person, because their marks are out of sight.
+- A room's name takes a tap only while nobody is chosen or a rule is being written; otherwise the tap goes
+  to the square under it.
 - Custom objects and portrait pictures live outside the puzzle (`assets.ts`) and are looked up by id. Export
   files carry the ones their boards use.
 - Objects may overlap and cross walls. Nothing warns about it.
@@ -58,21 +69,12 @@ stop only for a decision that is the owner's, and for sign-off at the end.
 
 ### Notes for later phases
 
-- **Phase 3:** the model is ready: `gender` on a person; notes, rules and clue marks in `attempt.ts`;
-  labels and `goTo` in `history.ts`. To decide then:
-  - Whether undo covers striking a person off the list and ticking a clue. The spec lists only marks,
-    placements and rules, so both sit outside the history.
-  - How to show a note whose room is gone (merged or painted over). The note is kept.
-  - General clues have no ids, so they can't be ticked as used.
-- **Before starting Phase 3:** read "Change 1: solving lists (Phase 3b)" in `SPEC.md` and tell the owner
-  about any conflicts with what is built. In Phase 3, each mark's owner is a person or a custom row;
-  today `squareMarksSchema` in `attempt.ts` has only `people`, keyed by id. No attempt has been saved yet,
-  so that can still change freely.
-- **Phase 3b:** everything else in "Change 1". It changes
-  nothing in Phases 1 and 2. The schemas reject unknown fields, so attempts saved in Phase 3 need defaults
-  for the new ones to keep opening.
+- **Phase 3b storage:** the spec asks for a migration, but attempts are stored whole as JSON, so none was needed.
+- **Phase 7:** the display settings, separate highlight switches, larger clue text, clue word help, marks on
+  library thumbnails, sound and opening animations are not built. The timer choice is in the History tab.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
-  inside `doc`; steps are only ever added, so they can go in rows of their own. Two open tabs each save
+  inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
+  same history. Export files don't carry attempts yet. Two open tabs each save
   their own copy today, and the last one to change wins.
 - **Installable app:** the icon is SVG only. An iPhone home-screen icon needs a PNG, which may also need
   to be reachable without sign-in.
@@ -85,16 +87,18 @@ stop only for a decision that is the owner's, and for sign-off at the end.
   `strokes.ts` (what a drag does); `library.ts` (find, copy, export, import); `objectTypes.ts` (the palette's data, search,
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
-  initials, checklist); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
+  tries, restart), `lists.ts`, `rules.ts`, `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
-  the library's actions), `useAssets.ts`, `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
+  the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
   `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
   `Portrait.tsx`, `TextField.tsx` (saves when left),
-  `NewBoard.tsx`, `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
+  `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; one file
+  per tab), `NewBoard.tsx`, `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses.
 - `server/`: code shared by Functions. `access.ts` verifies the Access token.

@@ -9,7 +9,7 @@ export const DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Expert'];
 
 export const puzzleTitle = (puzzle: Pick<Puzzle, 'title'>) => puzzle.title || 'Untitled board';
 
-export type Shelf = 'all' | 'draft' | 'ready' | 'archived';
+export type Shelf = 'all' | 'draft' | 'ready' | 'in-progress' | 'finished' | 'archived';
 export type SortBy = 'changed' | 'added' | 'title' | 'difficulty';
 
 export interface LibraryQuery {
@@ -30,7 +30,12 @@ function difficultyRank({ difficulty }: Puzzle): number {
   return index < 0 ? DIFFICULTIES.length : index;
 }
 
-export function findPuzzles(puzzles: Puzzle[], query: LibraryQuery): Puzzle[] {
+export function findPuzzles(
+  puzzles: Puzzle[],
+  query: LibraryQuery,
+  /** From the player's attempts, by puzzle id. */
+  progress: ReadonlyMap<string, string> = new Map(),
+): Puzzle[] {
   const words = query.search.toLowerCase().split(/\s+/).filter(Boolean);
   const byTitle = (a: Puzzle, b: Puzzle) => compareText(puzzleTitle(a), puzzleTitle(b));
   const order: Record<SortBy, (a: Puzzle, b: Puzzle) => number> = {
@@ -47,6 +52,9 @@ export function findPuzzles(puzzles: Puzzle[], query: LibraryQuery): Puzzle[] {
       if (puzzle.archived !== (query.shelf === 'archived')) return false;
       if (query.shelf === 'draft' || query.shelf === 'ready') {
         if (puzzle.status !== query.shelf) return false;
+      }
+      if (query.shelf === 'in-progress' || query.shelf === 'finished') {
+        if (progress.get(puzzle.id) !== query.shelf) return false;
       }
       if (query.difficulty && puzzle.difficulty !== query.difficulty) return false;
       const { book, caseNumber, page } = puzzle.source;

@@ -19,6 +19,8 @@ const stepSchema = z.strictObject({
   /** The step this one was made from, or null for the starting point. */
   parentId: idSchema.nullable(),
   at: timestampSchema,
+  /** What happened, in plain words. Only attempts have a list that shows it. */
+  text: z.string().max(200).optional(),
   changes: z.array(changeSchema),
 });
 
@@ -79,9 +81,15 @@ export function pathTo(history: Pick<History, 'steps'>, id: string | null): (str
 }
 
 /** Adds a step after the current one. Steps that could have been redone stay as another branch. */
-export function record(history: History, changes: Change[], now: Date): History {
+export function record(history: History, changes: Change[], now: Date, text?: string): History {
   const id = crypto.randomUUID();
-  const step = { id, parentId: history.current, at: now.toISOString(), changes };
+  const step = {
+    id,
+    parentId: history.current,
+    at: now.toISOString(),
+    ...(text && { text }),
+    changes,
+  };
   return { ...history, steps: [...history.steps, step], current: id, tip: id };
 }
 

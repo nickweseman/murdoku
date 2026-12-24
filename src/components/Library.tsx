@@ -13,6 +13,7 @@ import {
   type SortBy,
 } from '../model/library.ts';
 import { usedAssets } from '../model/assets.ts';
+import type { Progress } from '../lib/draftStore.ts';
 import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { Thumbnail } from './BoardArt.tsx';
@@ -32,6 +33,7 @@ export function Library(props: {
   const { actions } = props;
   const [puzzles, setPuzzles] = useState<Puzzle[]>();
   const [damaged, setDamaged] = useState(0);
+  const [progress, setProgress] = useState(new Map<string, Progress>());
   const [message, setMessage] = useState<string>();
   const [deleting, setDeleting] = useState<Puzzle>();
   const [importing, setImporting] = useState<ImportPlan>();
@@ -47,6 +49,7 @@ export function Library(props: {
     const found = await actions.list();
     setPuzzles(found.puzzles);
     setDamaged(found.damaged);
+    setProgress(found.progress);
   }, [actions]);
 
   useEffect(() => {
@@ -64,7 +67,10 @@ export function Library(props: {
     }
   };
 
-  const shown = useMemo(() => findPuzzles(puzzles ?? [], query), [puzzles, query]);
+  const shown = useMemo(
+    () => findPuzzles(puzzles ?? [], query, progress),
+    [puzzles, query, progress],
+  );
   const difficulties = useMemo(
     () => [...new Set((puzzles ?? []).flatMap((p) => p.difficulty ?? []))].sort(),
     [puzzles],
@@ -150,6 +156,8 @@ export function Library(props: {
           <option value="all">All boards</option>
           <option value="draft">Drafts</option>
           <option value="ready">Ready</option>
+          <option value="in-progress">In progress</option>
+          <option value="finished">Finished</option>
           <option value="archived">Archived</option>
         </select>
         {difficulties.length > 0 && (
@@ -219,6 +227,9 @@ export function Library(props: {
                 <span className="block truncate text-sm text-(--text-muted)">
                   {[
                     puzzle.status === 'ready' ? 'Ready' : 'Draft',
+                    { 'in-progress': 'In progress', finished: 'Finished', none: '' }[
+                      progress.get(puzzle.id) ?? 'none'
+                    ],
                     puzzle.difficulty,
                     puzzle.id === props.openId && 'Open now',
                   ]

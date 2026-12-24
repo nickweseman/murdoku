@@ -11,6 +11,7 @@ import {
   planImport,
   type LibraryQuery,
 } from '../src/model/library.ts';
+import { createAttempt } from '../src/model/attempt.ts';
 import { usedAssets, type Assets } from '../src/model/assets.ts';
 import type { CustomObject } from '../src/model/customObjects.ts';
 import { addObject } from '../src/model/objects.ts';
@@ -94,12 +95,33 @@ describe('saved boards', () => {
   });
 });
 
+describe('saved attempts', () => {
+  it('come back whole, by puzzle, and go when the board is deleted', async () => {
+    globalThis.indexedDB = new IDBFactory();
+    const store = await freshStore();
+    const mine = createDraft();
+    const other = createDraft();
+    await store.saveBoards([mine, other]);
+    const attempt = createAttempt(mine.puzzle);
+    const old = { ...createAttempt(other.puzzle), status: 'abandoned' as const };
+    await store.saveAttempts([attempt, old]);
+    expect(await store.loadAttempts(mine.puzzle.id)).toEqual({ attempts: [attempt], damaged: 0 });
+    expect([...(await store.listProgress())]).toEqual([[mine.puzzle.id, 'in-progress']]);
+    await store.saveAttempts([{ ...attempt, status: 'nonsense' as never }]);
+    expect(await store.loadAttempts(mine.puzzle.id)).toEqual({ attempts: [], damaged: 1 });
+    await store.deleteBoard(mine.puzzle.id);
+    expect(await store.loadAttempts(mine.puzzle.id)).toEqual({ attempts: [], damaged: 0 });
+    expect((await store.loadAttempts(other.puzzle.id)).attempts).toHaveLength(1);
+  });
+});
+
 describe('saver', () => {
   it('doesn’t drop a waiting board when another is saved', async () => {
     const { createSaver } = await freshStore();
     const saved: string[] = [];
     const saver = createSaver(
-      async (d) => void saved.push(d.puzzle.id),
+      async (d: Draft) => void saved.push(d.puzzle.id),
+      (d) => d.puzzle.id,
       () => {},
     );
     const a = createDraft();
@@ -119,6 +141,7 @@ describe('saver', () => {
       async () => {
         if (full) throw new Error('full');
       },
+      (d: Draft) => d.puzzle.id,
       (state) => states.push(state),
     );
     await saver.save(createDraft());

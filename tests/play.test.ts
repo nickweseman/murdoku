@@ -1,0 +1,367 @@
+import { describe, expect, it } from 'vitest';
+import {
+  attemptSchema,
+  createAttempt,
+  emptyBoard,
+  type Attempt,
+  type BoardState,
+} from '../src/model/attempt.ts';
+import { addObject, toggleOccupiable } from '../src/model/objects.ts';
+import {
+  clearBoard,
+  fillSquares,
+  hiddenByEdit,
+  marginTexts,
+  marksAt,
+  markSquares,
+  namedInClue,
+  placePerson,
+  rowTarget,
+  setMargin,
+  shadedSquares,
+  squaresBetween,
+  startAction,
+  strikeElsewhere,
+  targetSquares,
+  type MarkTool,
+} from '../src/model/play.ts';
+import { createGrid, createPuzzle, type Grid, type Puzzle } from '../src/model/puzzle.ts';
+import { changeRoom, cutSquares, paintRoom, resizeBoard, roomAt } from '../src/model/rooms.ts';
+import { ruleFits, ruleSentence, toggleTarget } from '../src/model/rules.ts';
+import {
+  addTry,
+  annotate,
+  boardOfTry,
+  cleanCopy,
+  jumpTo,
+  labelPoint,
+  otherBranches,
+  play,
+  redoPlay,
+  removeTry,
+  renameLabel,
+  restart,
+  switchTry,
+  tryBothWays,
+  undoPlay,
+} from '../src/model/session.ts';
+import { typedInitial } from '../src/model/initials.ts';
+import { addPeople, parsePeople } from '../src/model/people.ts';
+
+let ids = 0;
+const context = () => ({ newId: () => `r${ids++}`, remembered: [] });
+
+/** A 6 by 6 board: a Bedroom top left with a chair and a table, a Bathroom top right. */
+function setup(): { puzzle: Puzzle; grid: Grid; andy: string; irene: string } {
+  let grid = paintRoom(createGrid(6, 6), ['0,0', '0,1', '1,0', '1,1'], context());
+  grid = changeRoom(grid, roomAt(grid, '0,0')!.id, { name: 'Bedroom' });
+  grid = paintRoom(grid, ['0,4', '0,5', '1,4', '1,5'], context());
+  grid = changeRoom(grid, roomAt(grid, '0,4')!.id, { name: 'Bathroom' });
+  grid = addObject(grid, 'chair', ['0,0'], 'chair');
+  grid = addObject(grid, 'table', ['1,1'], 'table');
+  const base = { ...createPuzzle(), grids: [grid] };
+  const puzzle = addPeople(
+    base,
+    parsePeople('Andy: He sat on a chair in the Bedroom.\nIrene: She'),
+  );
+  return { puzzle, grid, andy: puzzle.people[0]!.id, irene: puzzle.people[1]!.id };
+}
+
+const stroke = (
+  board: BoardState,
+  grid: Grid,
+  squares: string[],
+  tool: MarkTool,
+  options: Parameters<typeof startAction>[4] = {},
+) => {
+  const action = startAction(board, grid, squares[0]!, tool, options);
+  return action ? markSquares(board, grid, squares, action).board : board;
+};
+const row = (n: number) => Array.from({ length: 6 }, (_, c) => `${n},${c}`);
+
+describe('marking', () => {
+  it('adds ten marks in one drag, and one undo removes them all', () => {
+    const { puzzle, grid, andy } = setup();
+    const ten = [...row(3), ...row(4).slice(0, 4)];
+    const start = createAttempt(puzzle);
+    const marked = play(start, stroke(start.board, grid, ten, 'mark', { ownerId: andy }), 'x');
+    expect(Object.keys(marked.board.marks[grid.id]!)).toHaveLength(10);
+    expect(marked.board.placements).toEqual({});
+    expect(undoPlay(marked).board).toEqual(emptyBoard());
+    expect(attemptSchema.safeParse(marked).error).toBeUndefined();
+  });
+
+  it('strikes one person without touching the others, and restores them', () => {
+    const { grid, andy, irene } = setup();
+    let board = stroke(emptyBoard(), grid, row(3), 'mark', { ownerId: andy });
+    board = stroke(board, grid, row(3), 'mark', { ownerId: irene });
+    board = stroke(board, grid, ['3,0', '3,1'], 'strike', { ownerId: andy });
+    expect(marksAt(board, grid, '3,0')!.owners).toEqual({
+      [andy]: 'eliminated',
+      [irene]: 'possible',
+    });
+    expect(marksAt(board, grid, '3,2')!.owners[andy]).toBe('possible');
+    // A drag that adds doesn't bring struck initials back; starting on one does.
+    const added = stroke(board, grid, ['4,0', '3,0'], 'mark', { ownerId: andy });
+    expect(marksAt(added, grid, '3,0')!.owners[andy]).toBe('eliminated');
+    const restored = stroke(board, grid, ['3,0'], 'strike', { ownerId: andy });
+    expect(marksAt(restored, grid, '3,0')!.owners[andy]).toBe('possible');
+  });
+
+  it('keeps initials under an X and refuses marks on blocking objects', () => {
+    const { grid, andy } = setup();
+    let board = stroke(emptyBoard(), grid, row(1), 'mark', { ownerId: andy });
+    expect(marksAt(board, grid, '1,1')).toBeUndefined();
+    const before = board;
+    board = stroke(board, grid, row(1), 'x');
+    expect(marksAt(board, grid, '1,0')).toEqual({
+      owners: { [andy]: 'possible' },
+      x: true,
+      symbols: [],
+    });
+    expect(marksAt(board, grid, '1,1')).toBeUndefined();
+    expect(stroke(board, grid, row(1), 'x')).toEqual(before);
+  });
+
+  it('lets a chair hold a person, and a table only once it can be occupied', () => {
+    const { grid, andy } = setup();
+    expect(placePerson(emptyBoard(), grid, andy, '0,0').result).toBe('placed');
+    expect(placePerson(emptyBoard(), grid, andy, '1,1').result).toBe('blocked');
+    const changed = toggleOccupiable(grid, 'table');
+    expect(placePerson(emptyBoard(), changed, andy, '1,1').result).toBe('placed');
+  });
+
+  it('erases one owner, or everything including the person', () => {
+    const { grid, andy, irene } = setup();
+    let board = stroke(emptyBoard(), grid, ['3,3'], 'mark', { ownerId: andy });
+    board = stroke(board, grid, ['3,3'], 'mark', { ownerId: irene });
+    board = stroke(board, grid, ['3,3'], 'symbol', { symbol: 'star' });
+    board = placePerson(board, grid, irene, '3,3').board;
+    const one = stroke(board, grid, ['3,3'], 'erase', { ownerId: andy });
+    expect(marksAt(one, grid, '3,3')!.owners).toEqual({ [irene]: 'possible' });
+    expect(one.placements[irene]).toBeDefined();
+    expect(stroke(board, grid, ['3,3'], 'erase')).toEqual(emptyBoard());
+  });
+
+  it('joins squares passed over quickly', () => {
+    expect(squaresBetween('0,0', '0,3')).toEqual(['0,0', '0,1', '0,2', '0,3']);
+    expect(squaresBetween('2,2', '2,2')).toEqual(['2,2']);
+  });
+});
+
+describe('initials on the keyboard', () => {
+  const owners = ['A', 'Al', 'X', 'Bo'].map((mark) => ({ id: mark, mark }));
+  it('select a person, two keys included, and X is the tool', () => {
+    expect(typedInitial(owners, '', 'a', false).id).toBe('A');
+    expect(typedInitial(owners, 'a', 'l', false).id).toBe('Al');
+    expect(typedInitial(owners, 'b', 'o', false).id).toBe('Bo');
+    expect(typedInitial(owners, '', 'b', false)).toEqual({ text: 'b', id: undefined });
+    expect(typedInitial(owners, '', 'x', false).x).toBe(true);
+    expect(typedInitial(owners, '', 'X', true).id).toBe('X');
+  });
+});
+
+describe('placing', () => {
+  it('leaves the hidden marks under a person alone', () => {
+    const { grid, andy } = setup();
+    const { board } = placePerson(emptyBoard(), grid, andy, '3,3');
+    const crossed = stroke(board, grid, ['3,3', '3,4'], 'x');
+    expect(crossed).toBe(board);
+    expect(Object.keys(stroke(board, grid, row(3), 'x').marks[grid.id]!)).toHaveLength(5);
+  });
+
+  it('moves a person placed twice, allows two in a row, and never shares a square', () => {
+    const { grid, andy, irene } = setup();
+    let { board } = placePerson(emptyBoard(), grid, andy, '3,3');
+    board = placePerson(board, grid, andy, '4,4').board;
+    expect(board.placements).toEqual({ [andy]: { gridId: grid.id, square: '4,4' } });
+    expect(placePerson(board, grid, irene, '4,0').result).toBe('placed');
+    expect(placePerson(board, grid, irene, '4,4').result).toBe('taken');
+    expect(placePerson(board, grid, andy, '4,4')).toEqual({
+      board: emptyBoard(),
+      result: 'removed',
+    });
+  });
+
+  it('shades the row and column without adding a mark, and leaves X marks when removed', () => {
+    const { puzzle, grid, andy } = setup();
+    const crossed = stroke(emptyBoard(), grid, row(3), 'x');
+    const { board } = placePerson(crossed, grid, andy, '4,2');
+    expect(board.marks).toBe(crossed.marks);
+    const shaded = shadedSquares(puzzle, board).get(grid.id)!;
+    expect(shaded.size).toBe(10);
+    expect(shaded.has('4,2')).toBe(false);
+    const erased = stroke(board, grid, ['4,2'], 'erase');
+    expect(shadedSquares(puzzle, erased).get(grid.id)!.size).toBe(0);
+    expect(erased.marks).toEqual(crossed.marks);
+  });
+
+  it('shades one grid or all of them', () => {
+    const { puzzle, grid, andy } = setup();
+    const second = createGrid(5, 5);
+    const two: Puzzle = { ...puzzle, grids: [grid, second] };
+    const { board } = placePerson(emptyBoard(), grid, andy, '4,2');
+    expect(shadedSquares(two, board).get(second.id)!.size).toBe(0);
+    const joined = shadedSquares({ ...two, multiGridShading: 'continuous' }, board);
+    expect(joined.get(second.id)!.size).toBe(9);
+    expect(joined.get(second.id)!.has('4,2')).toBe(true);
+  });
+});
+
+describe('marks and board edits', () => {
+  it('stay on their squares when the board grows at the top and left', () => {
+    const { grid, andy } = setup();
+    let board = stroke(emptyBoard(), grid, ['3,3'], 'mark', { ownerId: andy });
+    board = setMargin(board, grid, 'rows', 3, 'A');
+    const taller = resizeBoard(resizeBoard(grid, 'top', 2, context()), 'left', 1, context());
+    expect(marksAt(board, taller, '5,4')!.owners).toEqual({ [andy]: 'possible' });
+    expect(marksAt(board, taller, '3,3')).toBeUndefined();
+    expect(marginTexts(board, taller).rows[5]).toBe('A');
+    const added = stroke(board, taller, ['0,0'], 'x');
+    expect(
+      attemptSchema.safeParse({ ...createAttempt(createPuzzle()), board: added }).success,
+    ).toBe(true);
+  });
+
+  it('are counted when an edit covers them, and kept', () => {
+    const { puzzle, grid, andy } = setup();
+    let board = stroke(emptyBoard(), grid, ['3,3', '3,4'], 'mark', { ownerId: andy });
+    board = placePerson(board, grid, andy, '5,5').board;
+    const edited = cutSquares(addObject(grid, 'box', ['3,3'], 'b'), ['5,5'], true, context());
+    expect(hiddenByEdit(puzzle, { ...puzzle, grids: [edited] }, board)[0]!.squares).toEqual([
+      '3,3',
+      '5,5',
+    ]);
+    expect(hiddenByEdit(puzzle, puzzle, board)).toEqual([]);
+    expect(
+      hiddenByEdit(puzzle, { ...puzzle, grids: [createGrid(4, 4)] }, board)[0]!.squares,
+    ).toHaveLength(3);
+  });
+});
+
+describe('several squares at once', () => {
+  it('fills a room only where nothing is, and strikes everywhere else', () => {
+    const { puzzle, grid, andy } = setup();
+    const places = targetSquares(puzzle, { kind: 'room', roomId: grid.rooms[0]!.id });
+    expect(places[0]!.squares).toEqual(['0,0', '0,1', '1,0']);
+    const filled = fillSquares(emptyBoard(), places, andy);
+    expect(filled.count).toBe(3);
+    const line = targetSquares(puzzle, rowTarget(grid, 3));
+    const both = fillSquares(filled.board, line, andy).board;
+    const struck = strikeElsewhere(both, puzzle, places, andy);
+    expect(struck.count).toBe(6);
+    expect(marksAt(struck.board, grid, '0,1')!.owners[andy]).toBe('possible');
+    expect(marksAt(struck.board, grid, '3,0')!.owners[andy]).toBe('eliminated');
+    expect(clearBoard(struck.board)).toEqual(emptyBoard());
+  });
+});
+
+describe('rules', () => {
+  it('read as sentences and change no marks', () => {
+    const { puzzle, grid, andy, irene } = setup();
+    const rooms = grid.rooms.map((room) => ({ kind: 'room' as const, roomId: room.id }));
+    const person = (personId: string) => ({ kind: 'person' as const, personId });
+    const say = (type: Parameters<typeof ruleFits>[0], targets: Parameters<typeof ruleFits>[1]) =>
+      ruleSentence(puzzle, { type, targets });
+    expect(say('in-one-of', [...rooms, person(irene)])).toBe(
+      'Irene is in the Bedroom or the Bathroom',
+    );
+    expect(say('not-in-any', [person(irene), rowTarget(grid, 2)])).toBe('Irene is not in row 3');
+    expect(say('together', [person(andy), person(irene)])).toBe('Andy and Irene are together');
+    expect(say('alone', [person(andy)])).toBe('Andy is alone');
+    expect(say('in-one-of', [person('gone'), { kind: 'room', roomId: 'gone' }])).toBe(
+      'someone removed is in a removed room',
+    );
+    expect(ruleFits('in-one-of', rooms)).toBe(false);
+    expect(ruleFits('together', [person(andy)])).toBe(false);
+    expect(toggleTarget(rooms, { ...rooms[0]! })).toEqual([rooms[1]]);
+  });
+
+  it('find rooms and objects named in a clue', () => {
+    const { puzzle, grid } = setup();
+    expect(namedInClue(puzzle, puzzle.people[0]!.clue)).toEqual({
+      rooms: [grid.rooms[0]!.id],
+      objects: ['chair'],
+    });
+    expect(namedInClue(puzzle, 'He was charitable')).toEqual({ rooms: [], objects: [] });
+  });
+});
+
+describe('history', () => {
+  const step = (attempt: Attempt, grid: Grid, square: string) =>
+    play(attempt, stroke(attempt.board, grid, [square], 'x'), `X on ${square}`);
+
+  it('returns to a labeled point, keeps notes, and keeps the path left behind', () => {
+    const { puzzle, grid } = setup();
+    let attempt = step(createAttempt(puzzle), grid, '3,0');
+    attempt = labelPoint(attempt, 'Guessed Irene');
+    const label = attempt.history.labels[0]!;
+    const there = attempt.board;
+    attempt = step(step(attempt, grid, '3,1'), grid, '3,2');
+    const left = attempt.board;
+    attempt = annotate(attempt, { notes: { ...attempt.notes, general: 'Wrong guess' } });
+    attempt = jumpTo(attempt, label.stepId);
+    expect(attempt.board).toEqual(there);
+    expect(attempt.notes.general).toBe('Wrong guess');
+    expect(redoPlay(attempt).board).not.toEqual(there);
+    attempt = step(attempt, grid, '4,4');
+    const [branch, ...more] = otherBranches(attempt.history);
+    expect(more).toEqual([]);
+    expect(branch!.steps).toHaveLength(2);
+    expect(jumpTo(attempt, branch!.tip).board).toEqual(left);
+    expect(renameLabel(attempt, label.id, 'New').history.labels[0]!.text).toBe('New');
+    expect(renameLabel(attempt, label.id, '').history.labels).toEqual([]);
+    expect(attemptSchema.safeParse(attempt).error).toBeUndefined();
+  });
+
+  it('keeps two tries apart, with their own undo and shared notes', () => {
+    const { puzzle, grid } = setup();
+    const start = step(createAttempt(puzzle), grid, '3,0');
+    let attempt = tryBothWays(start, 'Two ways');
+    const [a, b] = attempt.tries.map((t) => t.id) as [string, string];
+    expect(attempt.tries.map((t) => t.name)).toEqual(['Try A', 'Try B']);
+    attempt = undoPlay(step(step(attempt, grid, '4,0'), grid, '4,1'));
+    const inA = attempt.board;
+    attempt = switchTry(attempt, b);
+    expect(attempt.board).toEqual(start.board);
+    attempt = annotate(attempt, { notes: { ...attempt.notes, general: 'Shared' } });
+    attempt = step(attempt, grid, '5,5');
+    expect(boardOfTry(attempt, a)).toEqual(inA);
+    expect(attemptSchema.safeParse(attempt).error).toBeUndefined();
+    const back = switchTry(attempt, a);
+    expect(back.board).toEqual(inA);
+    expect(back.notes.general).toBe('Shared');
+    // The step undone in A before leaving can still be redone.
+    expect(marksAt(redoPlay(back).board, grid, '4,1')!.x).toBe(true);
+    expect(addTry(back).tries.map((t) => t.name)).toEqual(['Try A', 'Try B', 'Try C']);
+    expect(removeTry(back, a).board).toEqual(inA);
+    expect(attemptSchema.safeParse(removeTry(back, a)).error).toBeUndefined();
+  });
+
+  it('starts a clean copy with placed people and their margin labels only', () => {
+    const { puzzle, grid, andy } = setup();
+    let board = stroke(emptyBoard(), grid, row(3), 'x');
+    board = placePerson(board, grid, andy, '4,2').board;
+    board = setMargin(board, grid, 'rows', 4, 'A, I');
+    board = setMargin(board, grid, 'columns', 0, 'I');
+    const attempt = play(createAttempt(puzzle), board, 'Set up');
+    const clean = cleanCopy(attempt, puzzle);
+    expect(clean.board.marks).toEqual({});
+    expect(clean.board.placements).toEqual(board.placements);
+    expect(marginTexts(clean.board, grid).rows[4]).toBe('A');
+    expect(marginTexts(clean.board, grid).columns[0]).toBe('');
+    const before = clean.tries.find((t) => t.id !== clean.openTry)!;
+    expect(switchTry(clean, before.id).board).toEqual(board);
+    expect(attemptSchema.safeParse(clean).error).toBeUndefined();
+  });
+
+  it('restarts with a blank board and keeps the old attempt', () => {
+    const { puzzle, grid } = setup();
+    const attempt = step(createAttempt(puzzle), grid, '3,0');
+    const { old, fresh } = restart(attempt);
+    expect(old.status).toBe('abandoned');
+    expect(old.board).toEqual(attempt.board);
+    expect(fresh.board).toEqual(emptyBoard());
+    expect(fresh.puzzleId).toBe(puzzle.id);
+  });
+});

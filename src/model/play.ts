@@ -1,0 +1,411 @@
+import type { BoardState, RuleTarget, SquareMarks, Symbol } from './attempt.ts';
+import { parseSquare, squareKey } from './geometry.ts';
+import { isOccupiable, objectType } from './objects.ts';
+import type { Grid, Puzzle } from './puzzle.ts';
+import { boardSquares, roomAt } from './rooms.ts';
+
+/**
+ * What the player does on the board. Every function changes only the squares it is given: nothing here
+ * adds a mark by itself, checks a mark or draws a conclusion from one.
+ */
+
+const originOf = (grid: Grid) => grid.origin ?? { row: 0, column: 0 };
+
+/** A square on the grid as it is now, to the key its marks are kept under. */
+export function markKey(grid: Grid, square: string): string {
+  const { row, column } = parseSquare(square);
+  const origin = originOf(grid);
+  return `${row - origin.row},${column - origin.column}`;
+}
+
+/** The other way. The result can lie outside the grid when a row or column was removed. */
+export function gridSquare(grid: Grid, key: string): string {
+  const [row, column] = key.split(',').map(Number) as [number, number];
+  const origin = originOf(grid);
+  return `${row + origin.row},${column + origin.column}`;
+}
+
+/** Names of the things that keep people off their squares, by square. */
+export function blockedSquares(grid: Grid): Map<string, string> {
+  const blocked = new Map<string, string>();
+  for (const object of grid.objects) {
+    if (isOccupiable(object)) continue;
+    for (const square of object.squares) blocked.set(square, objectType(object.type).name);
+  }
+  return blocked;
+}
+
+/** Squares a person could stand on. */
+export function openSquares(grid: Grid): Set<string> {
+  const blocked = blockedSquares(grid);
+  return new Set(boardSquares(grid).filter((square) => !blocked.has(square)));
+}
+
+export const marksAt = (
+  board: Pick<BoardState, 'marks'>,
+  grid: Grid,
+  square: string,
+): SquareMarks | undefined => board.marks[grid.id]?.[markKey(grid, square)];
+
+export function placedAt(board: BoardState, grid: Grid, square: string): string | undefined {
+  const key = markKey(grid, square);
+  return Object.entries(board.placements).find(
+    ([, place]) => place.gridId === grid.id && place.square === key,
+  )?.[0];
+}
+
+// --- Strokes --------------------------------------------------------------------------------------
+
+export type MarkTool = 'mark' | 'strike' | 'x' | 'erase' | 'symbol';
+
+/** What one stroke does to every square it touches. */
+export type MarkAction =
+  | { tool: 'mark'; ownerId: string; on: boolean; /** Also undo strikes. */ restore: boolean }
+  | { tool: 'strike'; ownerId: string; on: boolean }
+  | { tool: 'x'; on: boolean }
+  | { tool: 'symbol'; symbol: Symbol; on: boolean }
+  /** Without an owner it clears everything the player put on the square. */
+  | { tool: 'erase'; ownerId?: string };
+
+/** Decided by the first square touched. Undefined while nothing there says what to do. */
+export function startAction(
+  board: BoardState,
+  grid: Grid,
+  square: string,
+  tool: MarkTool,
+  { ownerId, symbol }: { ownerId?: string; symbol?: Symbol },
+): MarkAction | undefined {
+  // Only squares that show their marks can decide or change.
+  if (tool !== 'erase' && (placedAt(board, grid, square) || !openSquares(grid).has(square))) {
+    return undefined;
+  }
+  const marks = marksAt(board, grid, square);
+  const mine = ownerId === undefined ? undefined : marks?.owners[ownerId];
+  switch (tool) {
+    case 'mark':
+      return ownerId === undefined
+        ? undefined
+        : { tool, ownerId, on: mine !== 'possible', restore: mine === 'eliminated' };
+    case 'strike':
+      return ownerId === undefined || !mine || marks?.x
+        ? undefined
+        : { tool, ownerId, on: mine === 'possible' };
+    case 'x':
+      return { tool, on: !marks?.x };
+    case 'symbol':
+      return symbol && { tool, symbol, on: !marks?.symbols.includes(symbol) };
+    case 'erase':
+      return { tool, ownerId };
+  }
+}
+
+const NO_MARKS: SquareMarks = { owners: {}, x: false, symbols: [] };
+
+function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
+  switch (action.tool) {
+    case 'mark': {
+      const mine = marks.owners[action.ownerId];
+      // Initials under an X are out of sight, so leave them as they are.
+      if (marks.x) return marks;
+      if (!action.on) {
+        if (mine !== 'possible') return marks;
+        const { [action.ownerId]: _, ...owners } = marks.owners;
+        return { ...marks, owners };
+      }
+      if (mine === 'possible' || (mine === 'eliminated' && !action.restore)) return marks;
+      return { ...marks, owners: { ...marks.owners, [action.ownerId]: 'possible' } };
+    }
+    case 'strike': {
+      const from = action.on ? 'possible' : 'eliminated';
+      if (marks.x || marks.owners[action.ownerId] !== from) return marks;
+      const to = action.on ? 'eliminated' : 'possible';
+      return { ...marks, owners: { ...marks.owners, [action.ownerId]: to } };
+    }
+    case 'x':
+      return marks.x === action.on ? marks : { ...marks, x: action.on };
+    case 'symbol': {
+      const { symbol, on } = action;
+      if (marks.symbols.includes(symbol) === on) return marks;
+      return {
+        ...marks,
+        symbols: on ? [...marks.symbols, symbol] : marks.symbols.filter((s) => s !== symbol),
+      };
+    }
+    case 'erase': {
+      if (action.ownerId === undefined) return NO_MARKS;
+      if (!(action.ownerId in marks.owners)) return marks;
+      const { [action.ownerId]: _, ...owners } = marks.owners;
+      return { ...marks, owners };
+    }
+  }
+}
+
+const isBlank = ({ owners, x, symbols }: SquareMarks) =>
+  !x && symbols.length === 0 && Object.keys(owners).length === 0;
+
+export interface MarkResult {
+  board: BoardState;
+  /** Squares that changed. */
+  count: number;
+}
+
+export function markSquares(
+  board: BoardState,
+  grid: Grid,
+  squares: Iterable<string>,
+  action: MarkAction,
+): MarkResult {
+  const open = openSquares(grid);
+  const onGrid = { ...board.marks[grid.id] };
+  let placements = board.placements;
+  let count = 0;
+  for (const square of new Set(squares)) {
+    // Erasing also clears marks that ended up under an object.
+    if (action.tool !== 'erase' && (!open.has(square) || placedAt(board, grid, square))) continue;
+    const key = markKey(grid, square);
+    const before = onGrid[key] ?? NO_MARKS;
+    const after = changeMarks(before, action);
+    const changed = after !== before && !(isBlank(after) && isBlank(before));
+    if (changed && isBlank(after)) delete onGrid[key];
+    else if (changed) onGrid[key] = after;
+    let removed = false;
+    if (action.tool === 'erase') {
+      const placed = placedAt({ ...board, placements }, grid, square);
+      if (placed && (action.ownerId === undefined || action.ownerId === placed)) {
+        const { [placed]: _, ...rest } = placements;
+        placements = rest;
+        removed = true;
+      }
+    }
+    if (changed || removed) count++;
+  }
+  if (count === 0) return { board, count };
+  const { [grid.id]: _, ...otherGrids } = board.marks;
+  const marks = Object.keys(onGrid).length ? { ...otherGrids, [grid.id]: onGrid } : otherGrids;
+  return { board: { ...board, marks, placements }, count };
+}
+
+/** Squares from one to another in a straight line, so a quick drag doesn't skip any. */
+export function squaresBetween(from: string, to: string): string[] {
+  const a = parseSquare(from);
+  const b = parseSquare(to);
+  const steps = Math.max(Math.abs(b.row - a.row), Math.abs(b.column - a.column));
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = steps === 0 ? 0 : i / steps;
+    return squareKey(
+      Math.round(a.row + (b.row - a.row) * t),
+      Math.round(a.column + (b.column - a.column) * t),
+    );
+  });
+}
+
+// --- Placing --------------------------------------------------------------------------------------
+
+/**
+ * Puts a person on a square, moving them if they were somewhere else, or takes them off if they were
+ * already there. No other square changes. A square holds one person, so a taken one stays as it is.
+ */
+export function placePerson(
+  board: BoardState,
+  grid: Grid,
+  personId: string,
+  square: string,
+): { board: BoardState; result: 'placed' | 'removed' | 'taken' | 'blocked' } {
+  const there = placedAt(board, grid, square);
+  if (there === personId) {
+    const { [personId]: _, ...placements } = board.placements;
+    return { board: { ...board, placements }, result: 'removed' };
+  }
+  if (there) return { board, result: 'taken' };
+  if (!openSquares(grid).has(square)) return { board, result: 'blocked' };
+  const place = { gridId: grid.id, square: markKey(grid, square) };
+  return {
+    board: { ...board, placements: { ...board.placements, [personId]: place } },
+    result: 'placed',
+  };
+}
+
+/** The rest of the row and column of everybody placed, by grid. For display only. */
+export function shadedSquares(puzzle: Puzzle, board: BoardState): Map<string, Set<string>> {
+  const shaded = new Map(puzzle.grids.map((grid) => [grid.id, new Set<string>()]));
+  for (const { gridId, square: key } of Object.values(board.placements)) {
+    const home = puzzle.grids.find((grid) => grid.id === gridId);
+    if (!home) continue;
+    const at = gridSquare(home, key);
+    // Somebody whose square was cut away doesn't show, so their lines don't either.
+    if (!openSquares(home).has(at)) continue;
+    const { row, column } = parseSquare(at);
+    for (const grid of puzzle.multiGridShading === 'continuous' ? puzzle.grids : [home]) {
+      for (const square of boardSquares(grid)) {
+        const here = parseSquare(square);
+        if (here.row !== row && here.column !== column) continue;
+        if (grid === home && square === at) continue;
+        shaded.get(grid.id)!.add(square);
+      }
+    }
+  }
+  return shaded;
+}
+
+// --- Several squares at once ----------------------------------------------------------------------
+
+export interface GridSquares {
+  grid: Grid;
+  squares: string[];
+}
+
+/** The open squares a rule's place covers. */
+export function targetSquares(puzzle: Puzzle, target: RuleTarget): GridSquares[] {
+  if (target.kind === 'person') return [];
+  return puzzle.grids.flatMap((grid) => {
+    if (target.kind !== 'room' && target.gridId !== grid.id) return [];
+    const origin = originOf(grid);
+    const squares = [...openSquares(grid)].filter((square) => {
+      const { row, column } = parseSquare(square);
+      switch (target.kind) {
+        case 'room':
+          return roomAt(grid, square)?.id === target.roomId;
+        case 'row':
+          return row === target.row + origin.row;
+        case 'column':
+          return column === target.column + origin.column;
+        case 'square':
+          return square === gridSquare(grid, target.square);
+      }
+    });
+    return squares.length ? [{ grid, squares }] : [];
+  });
+}
+
+/** Adds an initial wherever there is none yet. Struck ones and X squares stay as they are. */
+export function fillSquares(board: BoardState, places: GridSquares[], ownerId: string): MarkResult {
+  let next = board;
+  let count = 0;
+  for (const { grid, squares } of places) {
+    const done = markSquares(next, grid, squares, {
+      tool: 'mark',
+      ownerId,
+      on: true,
+      restore: false,
+    });
+    next = done.board;
+    count += done.count;
+  }
+  return { board: next, count };
+}
+
+/** Strikes out an owner's initials everywhere except in these places. */
+export function strikeElsewhere(
+  board: BoardState,
+  puzzle: Puzzle,
+  places: GridSquares[],
+  ownerId: string,
+): MarkResult {
+  let next = board;
+  let count = 0;
+  for (const grid of puzzle.grids) {
+    const keep = new Set(places.filter((p) => p.grid.id === grid.id).flatMap((p) => p.squares));
+    const rest = [...openSquares(grid)].filter((square) => !keep.has(square));
+    const done = markSquares(next, grid, rest, { tool: 'strike', ownerId, on: true });
+    next = done.board;
+    count += done.count;
+  }
+  return { board: next, count };
+}
+
+/** Clears marks and people. Rules, lists and margin labels stay. */
+export const clearBoard = (board: BoardState): BoardState =>
+  Object.keys(board.marks).length + Object.keys(board.placements).length === 0
+    ? board
+    : { ...board, marks: {}, placements: {} };
+
+export function setMargin(
+  board: BoardState,
+  grid: Grid,
+  side: 'rows' | 'columns',
+  line: number,
+  text: string,
+): BoardState {
+  const origin = originOf(grid);
+  const key = String(line - (side === 'rows' ? origin.row : origin.column));
+  const mine = board.margins[grid.id] ?? { rows: {}, columns: {} };
+  if ((mine[side][key] ?? '') === text) return board;
+  const { [key]: _, ...rest } = mine[side];
+  const next = { ...mine, [side]: text ? { ...rest, [key]: text } : rest };
+  return { ...board, margins: { ...board.margins, [grid.id]: next } };
+}
+
+/** Labels beside each row and column that is on the grid now. */
+export function marginTexts(board: BoardState, grid: Grid) {
+  const origin = originOf(grid);
+  const mine = board.margins[grid.id];
+  const read = (side: 'rows' | 'columns', length: number, start: number) =>
+    Array.from({ length }, (_, i) => mine?.[side][String(i - start)] ?? '');
+  return {
+    rows: read('rows', grid.rows, origin.row),
+    columns: read('columns', grid.columns, origin.column),
+  };
+}
+
+export const rowTarget = (grid: Grid, row: number): RuleTarget => ({
+  kind: 'row',
+  gridId: grid.id,
+  row: row - originOf(grid).row,
+});
+export const columnTarget = (grid: Grid, column: number): RuleTarget => ({
+  kind: 'column',
+  gridId: grid.id,
+  column: column - originOf(grid).column,
+});
+
+/**
+ * Marked squares that a board edit covers or removes, as they were before it. The marks themselves are kept, so undoing the
+ * edit shows them again.
+ */
+export function hiddenByEdit(before: Puzzle, after: Puzzle, board: BoardState): GridSquares[] {
+  const hidden: GridSquares[] = [];
+  for (const grid of before.grids) {
+    const now = after.grids.find((g) => g.id === grid.id);
+    if (now === grid) continue;
+    const wasOpen = openSquares(grid);
+    const isOpen = now ? openSquares(now) : new Set<string>();
+    const keys = new Set([
+      ...Object.keys(board.marks[grid.id] ?? {}),
+      ...Object.values(board.placements)
+        .filter((place) => place.gridId === grid.id)
+        .map((place) => place.square),
+    ]);
+    const squares = [...keys]
+      .filter((key) => !(now && isOpen.has(gridSquare(now, key))))
+      .map((key) => gridSquare(grid, key))
+      .filter((square) => wasOpen.has(square));
+    if (squares.length) hidden.push({ grid, squares });
+  }
+  return hidden;
+}
+
+// --- Clues ----------------------------------------------------------------------------------------
+
+/** Rooms and objects whose name appears in a clue. It compares words and understands nothing. */
+export function namedInClue(puzzle: Puzzle, clue: string) {
+  const text = ` ${clue
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .join(' ')} `;
+  const has = (name: string) => {
+    const words = name
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .join(' ');
+    return (
+      words.length > 1 && [words, `${words}s`, `${words}es`].some((w) => text.includes(` ${w} `))
+    );
+  };
+  return {
+    rooms: puzzle.grids.flatMap((g) => g.rooms.filter((room) => has(room.name)).map((r) => r.id)),
+    objects: puzzle.grids.flatMap((g) =>
+      g.objects.filter((object) => has(objectType(object.type).name)).map((object) => object.id),
+    ),
+  };
+}

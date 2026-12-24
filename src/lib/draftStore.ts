@@ -1,3 +1,4 @@
+import { attemptSchema, type Attempt } from '../model/attempt.ts';
 import { readAssets, type Assets } from '../model/assets.ts';
 import { readDraft, type Draft } from '../model/draft.ts';
 import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
@@ -13,7 +14,8 @@ import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
  *   the library has been copied.
  * - customObjects: the player's own palette objects, by id.
  * - pictures: portraits cropped from photos, as data URLs by id.
- * - attempts and attemptHistories: player marks, by attempt id. Kept for play mode.
+ * - attempts: attempt id to attempt without its history, so the library can read them all quickly.
+ * - attemptHistories: attempt id to history.
  * - drafts: the single board from before the library, under `current`, left as a backup. Records that
  *   couldn't be read are set aside here under `damaged-…`.
  */
@@ -192,35 +194,89 @@ export const saveAssets = ({ customObjects, pictures }: Assets): Promise<void> =
 
 export const listPuzzles = () => inTransaction('readonly', readPuzzles);
 
+/** Takes the board's attempts with it. */
 export function deleteBoard(id: string): Promise<void> {
   return inTransaction('readwrite', async (store) => {
     store('puzzles').delete(id);
     store('histories').delete(id);
+    const attempts: unknown[] = await done(store('attempts').getAll());
+    for (const { id: attemptId, puzzleId } of attempts as Attempt[]) {
+      if (puzzleId !== id) continue;
+      store('attempts').delete(attemptId);
+      store('attemptHistories').delete(attemptId);
+    }
+  });
+}
+
+// --- Attempts -------------------------------------------------------------------------------------
+
+export const saveAttempts = (attempts: Attempt[]): Promise<void> =>
+  inTransaction('readwrite', async (store) => {
+    for (const { history, ...rest } of attempts) {
+      store('attempts').put(rest, rest.id);
+      store('attemptHistories').put(history, rest.id);
+    }
+  });
+
+/** Attempts at one puzzle, the last one changed first. Unreadable ones are left alone and counted. */
+export function loadAttempts(puzzleId: string): Promise<{ attempts: Attempt[]; damaged: number }> {
+  return inTransaction('readonly', async (store) => {
+    const saved: unknown[] = await done(store('attempts').getAll());
+    const attempts: Attempt[] = [];
+    let damaged = 0;
+    for (const item of saved as Attempt[]) {
+      if (item.puzzleId !== puzzleId) continue;
+      const history: unknown = await done(store('attemptHistories').get(item.id));
+      const parsed = attemptSchema.safeParse({ ...item, history });
+      if (parsed.success) attempts.push(parsed.data);
+      else damaged++;
+    }
+    attempts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return { attempts, damaged };
+  });
+}
+
+export type Progress = 'in-progress' | 'finished';
+
+/** How far each puzzle got, by puzzle id. An attempt that was restarted doesn't count. */
+export function listProgress(): Promise<Map<string, Progress>> {
+  return inTransaction('readonly', async (store) => {
+    const saved = (await done(store('attempts').getAll())) as Partial<Attempt>[];
+    const progress = new Map<string, Progress>();
+    for (const { puzzleId, status } of saved.sort((a, b) =>
+      (a.updatedAt ?? '').localeCompare(b.updatedAt ?? ''),
+    )) {
+      if (puzzleId && (status === 'in-progress' || status === 'finished')) {
+        progress.set(puzzleId, status);
+      }
+    }
+    return progress;
   });
 }
 
 /**
  * Saves at once, one at a time. Changes made during a save are covered by a single later save, kept
- * per board so that opening another one can't push them out.
+ * per board or attempt so that opening another one can't push them out.
  */
-export function createSaver(
-  save: (draft: Draft) => Promise<void>,
+export function createSaver<T>(
+  save: (item: T) => Promise<void>,
+  idOf: (item: T) => string,
   onChange: (state: 'saving' | 'saved' | 'failed') => void,
 ) {
-  const waiting = new Map<string, Draft>();
-  const failed = new Map<string, Draft>();
+  const waiting = new Map<string, T>();
+  const failed = new Map<string, T>();
   let running: Promise<boolean> | undefined;
 
   const run = async () => {
     onChange('saving');
     for (let [next] = waiting; next; [next] = waiting) {
-      const [id, draft] = next;
+      const [id, item] = next;
       waiting.delete(id);
       try {
-        await save(draft);
+        await save(item);
         failed.delete(id);
       } catch {
-        failed.set(id, draft);
+        failed.set(id, item);
       }
     }
     running = undefined;
@@ -229,15 +285,15 @@ export function createSaver(
   };
 
   return {
-    save(draft: Draft): Promise<boolean> {
-      waiting.set(draft.puzzle.id, draft);
+    save(item: T): Promise<boolean> {
+      waiting.set(idOf(item), item);
       return (running ??= run());
     },
     /** Waits for every save, trying failed ones again. False if something still isn't saved. */
     async settled(): Promise<boolean> {
       if (running) await running;
       if (failed.size === 0) return true;
-      for (const [id, draft] of failed) if (!waiting.has(id)) waiting.set(id, draft);
+      for (const [id, item] of failed) if (!waiting.has(id)) waiting.set(id, item);
       return (running ??= run());
     },
   };

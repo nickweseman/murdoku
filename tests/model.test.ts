@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { attemptSchema, createAttempt, type BoardState, type Rule } from '../src/model/attempt.ts';
+import {
+  attemptSchema,
+  createAttempt,
+  emptyBoard,
+  type BoardState,
+  type Rule,
+} from '../src/model/attempt.ts';
 import { edgeKey, isEdgeInGrid } from '../src/model/geometry.ts';
 import { createHistory, diff, goTo, historySchema, record } from '../src/model/history.ts';
 import { createPuzzle, puzzleSchema, type Grid, type Puzzle } from '../src/model/puzzle.ts';
@@ -86,14 +92,14 @@ describe('puzzle', () => {
 describe('attempt', () => {
   it('starts with no people, X marks or placements', () => {
     const attempt = createAttempt(createPuzzle());
-    expect(attempt.board).toEqual({ marks: {}, placements: {}, rules: [] });
+    expect(attempt.board).toEqual(emptyBoard());
     expect(attemptSchema.safeParse(attempt).success).toBe(true);
   });
 
   it('keeps initials under an X, and survives being saved as JSON', () => {
     const attempt = createAttempt(createPuzzle());
     attempt.board.marks.grid = {
-      '2,2': { people: { andy: 'possible', beth: 'eliminated' }, x: true, symbols: [] },
+      '2,2': { owners: { andy: 'possible', beth: 'eliminated' }, x: true, symbols: [] },
     };
     attempt.history = record(
       attempt.history,
@@ -165,14 +171,14 @@ describe('attempt', () => {
     attempt.notes.general = 'That was wrong';
 
     jump(guess);
-    expect(attempt.board).toEqual({ marks: {}, placements: {}, rules: [irene] });
+    expect(attempt.board).toEqual({ ...emptyBoard(), rules: [irene] });
     expect(attempt.notes.general).toBe('That was wrong');
 
     play({ ...attempt.board, rules: [{ ...irene, tickedOff: true }] });
     jump(left);
-    expect(attempt.board).toEqual({ marks: {}, placements: placed, rules: [] });
+    expect(attempt.board).toEqual({ ...emptyBoard(), placements: placed });
     jump(null);
-    expect(attempt.board).toEqual({ marks: {}, placements: {}, rules: [] });
+    expect(attempt.board).toEqual(emptyBoard());
     expect(attempt.history.steps).toHaveLength(3);
     expect(attemptSchema.safeParse(attempt).error).toBeUndefined();
   });

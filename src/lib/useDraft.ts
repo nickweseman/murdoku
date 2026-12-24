@@ -14,18 +14,24 @@ import type { Grid, Puzzle } from '../model/puzzle.ts';
 import {
   createSaver,
   deleteBoard,
+  listProgress,
   listPuzzles,
   loadBoard,
   loadLastBoard,
   saveBoards,
   setOpenBoard,
+  type Progress,
 } from './draftStore.ts';
 
 export type SaveState = 'saving' | 'saved' | 'failed';
 
 /** What the library screen can do. Each one throws if the change couldn't be saved. */
 export interface LibraryActions {
-  list: () => Promise<{ puzzles: Puzzle[]; damaged: number }>;
+  list: () => Promise<{
+    puzzles: Puzzle[];
+    damaged: number;
+    progress: Map<string, Progress>;
+  }>;
   open: (id: string) => Promise<void>;
   /** A blank board is saved with its first change, so unused ones don't pile up. */
   create: (rows: number, columns: number) => Promise<void>;
@@ -45,8 +51,12 @@ export function useDraft() {
   const [canSave, setCanSave] = useState(false);
   const canSaveRef = useRef(false);
   const latest = useRef<Draft>(undefined);
-  const saverRef = useRef<ReturnType<typeof createSaver>>(undefined);
-  saverRef.current ??= createSaver((d) => saveBoards([d], d.puzzle.id), setSaveState);
+  const saverRef = useRef<ReturnType<typeof createSaver<Draft>>>(undefined);
+  saverRef.current ??= createSaver(
+    (d) => saveBoards([d], d.puzzle.id),
+    (d) => d.puzzle.id,
+    setSaveState,
+  );
   const saver = saverRef.current;
 
   const show = useCallback((next: Draft) => {
@@ -103,7 +113,7 @@ export function useDraft() {
     return {
       async list() {
         await saver.settled();
-        return listPuzzles();
+        return { ...(await listPuzzles()), progress: await listProgress() };
       },
       async open(id) {
         await settle();
