@@ -107,7 +107,10 @@ export function exportText(puzzles: Puzzle[], assets: Assets, now = new Date()):
 export function exportFileName(puzzles: Puzzle[], now = new Date()): string {
   const name = puzzles.length === 1 ? puzzleTitle(puzzles[0]!) : 'Murdoku boards';
   const safe = name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'Board';
-  return `${safe.slice(0, 80)} ${now.toISOString().slice(0, 10)}.json`;
+  // The date where the player is. An ISO string would give tomorrow's in the evening.
+  const two = (n: number) => String(n).padStart(2, '0');
+  const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
+  return `${safe.slice(0, 80)} ${day}.json`;
 }
 
 export interface ImportPlan {

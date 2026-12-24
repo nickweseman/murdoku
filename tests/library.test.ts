@@ -229,7 +229,7 @@ describe('library', () => {
     expect(puzzleSchema.safeParse(copy).success).toBe(true);
     expect(copy.id).not.toBe(boards[0]!.id);
     expect(copy.title).toBe('Copy of Case 10');
-    expect(exportFileName([puzzle({ title: 'a/b: "c"' })], new Date('2026-12-23'))).toBe(
+    expect(exportFileName([puzzle({ title: 'a/b: "c"' })], new Date(2026, 11, 23))).toBe(
       'ab c 2026-12-23.json',
     );
   });
@@ -240,5 +240,13 @@ describe('library', () => {
     expect(next.puzzle.title).toBe('Zoo');
     expect(undo(next).puzzle).toMatchObject({ title: '' });
     expect('difficulty' in undo(next).puzzle).toBe(false);
+  });
+});
+
+describe('export file name', () => {
+  it('uses the local date, late in the evening too', () => {
+    const puzzle = { ...createDraft().puzzle, title: 'Case' };
+    expect(exportFileName([puzzle], new Date(2026, 11, 23, 23, 30))).toBe('Case 2026-12-23.json');
+    expect(exportFileName([puzzle], new Date(2026, 0, 5, 0, 10))).toBe('Case 2026-01-05.json');
   });
 });

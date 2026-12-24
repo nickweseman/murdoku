@@ -23,7 +23,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   with notes, rules and labeled history; solving lists, custom rows, margin labels and tries. Live as `7460b6d`.
   The approval didn't say which devices were tried.
 - **Phase 4 (sync, offline use, export and restore): next, not started.**
-- `npm test` 134/134.
+- `npm test` 135/135.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
@@ -181,23 +181,80 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 
 ### Phases 2, 3 and 3b record (2026-12-23)
 
-**Commits:** `c32a7f8` library; `293de83` walls, floors and shape; `af42b7b` objects; `1442d9d` people, clues and
-several grids; `9e314a6` play mode, lists and tries; `7460b6d` shark and crocodile.
+Built as one run with one sign-off, at the owner's request.
+
+**Commits**
+
+| Commit | What it added |
+| --- | --- |
+| `c32a7f8` | 2A: library, export and import; the solving lists change merged into `SPEC.md` |
+| `293de83` | 2B: doors, windows, light lines, floors, cut-aways, resizing, room menu |
+| `af42b7b` | 2C: object themes, stretching, search, favorites, custom objects |
+| `1442d9d` | 2D and 2E: people, portraits, clues, checklist, several grids |
+| `9e314a6` | 3 and 3b: play mode, notes, rules, history, lists, tries |
+| `7460b6d` | Shark and crocodile |
+| `200d1cb` | Sign-off notes only |
+| next commit | Export file date fix and this record |
+
+**What was built: Phase 2**
+
+- *Library:* each board is saved separately, with search, filters, sorting, duplicate, archive and delete.
+  Export and import use files, and a different copy of the same board asks whether to keep both or replace.
+- *Walls and floors:* doors, windows and light lines; floor types; cut-away squares; resizing from the board's
+  edges; name boxes that can be moved; a room menu; selecting several things; joining and separating areas.
+- *Objects:* original drawings in themes. Some stretch as a box and some bend. Own objects can use an emoji or
+  a cropped picture.
+- *People:* pasted as a list or added one at a time, with initial, color, man or woman, victim, group and traits.
+  Portraits are drawn from parts or cropped from a photo. General clues, special rules and a quiet checklist.
+- *Several grids:* side by side on a computer, tabs on a phone. Shading stops at each grid or continues.
+
+**What was built: Phase 3**
+
+- *Marking:* Mark, Strike, X, Place, Erase, Squares (choose squares first, then people) and Symbols, plus Fill
+  room, row or column. The first usable square decides what a stroke does. One stroke is one undo step.
+- *Placing:* the Place tool, Enter, or holding still on a square for about half a second. Moving first cancels
+  the hold. Shading is worked out from placements each time.
+- *Notes, rules and history:* notes for the case, each person and each room; rules read as sentences, with
+  optional marking buttons; steps in plain words with labels, preview, Go back here and other paths.
+- *Other:* keyboard control, optional timer, Mark finished, Start over with earlier attempts kept, a resizable
+  left panel, and a notice naming marked squares that a board edit covers.
+
+**What was built: Phase 3b**
+
+- *Lists:* rooms per person with a short clue, counts per room, custom rows, and room codes. Entries are open,
+  crossed out or circled, and can be highlighted.
+- *On the board:* custom rows mark squares but can't be placed; labels beside rows and columns.
+- *Tries:* Try it both ways, more tries, names, side by side on a computer, and Clean copy.
 
 **Choices and reasons**
 
-- The three phases were built as one run with one sign-off, at the owner's request.
-- The full attempt shape, lists and tries included, was stored from the start, so 3b needed no conversion.
+- The full attempt shape, lists and tries included, was stored from the start, so 3b needed no conversion. The
+  spec asks for a migration; attempts are stored whole as JSON, so none was needed.
 - The phone panel was built as the pull-up panel straight away, not as a fixed area first.
 - Room names let taps through while somebody is chosen, because a name box covered the square under it. The
-  Fill room, row and column buttons were added for the same reason.
+  Fill buttons were added for the same reason.
+- Marking skips squares that hold a person, so nothing changes out of sight.
 - Phones show the tool help only when it matters, to leave the board more room.
+- An attempt's history is stored apart from the attempt, so the library can read progress quickly.
+- Deleting a board deletes its attempts.
 
-**Checks:** at 1280×800 with imitated mouse events and at an emulated 375×812 with imitated touch, in dark and
-light. The six example boards were rebuilt from the references with the model functions in a local browser and
-opened on screen, not drawn by hand. Nothing from them is in the repo.
+**Checks**
 
-**Not checked by Claude:** a real phone, Edge, a trackpad, and dragging the panel divider on a computer.
+- Vitest for `src/model/`, storage and the saver; typecheck, build and format check.
+- On screen at 1280×800 with imitated mouse events: marking, striking, X, undo, placing, keyboard selection,
+  Fill room, lists, rules, labels, preview and going back, tries, clean copy and margin labels.
+- After sign-off, on screen at 1280×800: Erase, Squares, Symbols, Fill row and column, clearing the board,
+  changing and deleting rules, clue marks, Shift-click, the Delete key, the panel divider and the export file.
+  That found one bug, now fixed: evening exports were named with the next day's date.
+- On screen at an emulated 375×812 with imitated touch: marking, holding to place, a pinch interrupting a stroke,
+  the panel, reload, timer, finish, start over and reopen, the covered-squares notice, wall drawing with the
+  magnifier, photo cropping and favorites.
+- The six example boards were rebuilt approximately from the references with the model functions in a local
+  browser and opened on screen, not drawn by hand. Nothing from them is in the repo.
+
+**Not checked by Claude**
+
+- A real phone, Edge and a trackpad. The owner's approval didn't say which devices were tried.
 
 ### Phase 1 record (2026-12-23)
 
