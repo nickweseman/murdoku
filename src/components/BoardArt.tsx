@@ -100,10 +100,14 @@ const TEXTURES: Record<string, ReactNode> = {
   lava: stroke('M0 .4Q.2 .2 .45 .4T1 .35M.3 1Q.35 .7 .65 .75T1 .8', '#fbd35a', 0.05, 0.8),
 };
 
-export function BoardDefs() {
+/**
+ * Textures and shadows for one board. Their names start with `id`, because the page can hold several
+ * boards, and a name that leads into a hidden one draws nothing.
+ */
+export function BoardDefs({ id: board }: { id: string }) {
   return (
     <defs>
-      <pattern id="planks" width="1" height="1" patternUnits="userSpaceOnUse">
+      <pattern id={`${board}-planks`} width="1" height="1" patternUnits="userSpaceOnUse">
         <path
           d="M0 .25H1M0 .5H1M0 .75H1M.3 0V.25M.75 .25V.5M.15 .5V.75M.6 .75V1"
           stroke="#5b3d1e"
@@ -112,14 +116,20 @@ export function BoardDefs() {
         />
       </pattern>
       {FLOORS.map(({ id }) => (
-        <pattern key={id} id={`floor-${id}`} width="1" height="1" patternUnits="userSpaceOnUse">
+        <pattern
+          key={id}
+          id={`${board}-floor-${id}`}
+          width="1"
+          height="1"
+          patternUnits="userSpaceOnUse"
+        >
           {TEXTURES[id]}
         </pattern>
       ))}
-      <filter id="resting" x="-20%" y="-20%" width="150%" height="150%">
+      <filter id={`${board}-resting`} x="-20%" y="-20%" width="150%" height="150%">
         <feDropShadow dx=".04" dy=".06" stdDeviation=".035" floodColor={INK} floodOpacity=".35" />
       </filter>
-      <filter id="lifted" x="-30%" y="-30%" width="170%" height="190%">
+      <filter id={`${board}-lifted`} x="-30%" y="-30%" width="170%" height="190%">
         <feDropShadow dx=".08" dy=".22" stdDeviation=".09" floodColor={INK} floodOpacity=".4" />
       </filter>
     </defs>
@@ -138,7 +148,8 @@ function floorAreas(grid: Grid) {
   }));
 }
 
-export function Floor({ grid }: { grid: Grid }) {
+/** `defs` is the id of the board's `BoardDefs`. */
+export function Floor({ grid, defs }: { grid: Grid; defs: string }) {
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
   const floors = useMemo(() => floorAreas(grid), [grid]);
   return (
@@ -152,7 +163,7 @@ export function Floor({ grid }: { grid: Grid }) {
           <g key={room.id} className="room-floor">
             {/* The thin outline hides hairline gaps between neighboring squares. */}
             <path d={area} fill={room.tint} stroke={room.tint} strokeWidth=".02" />
-            <path d={plain} fill="url(#planks)" />
+            <path d={plain} fill={`url(#${defs}-planks)`} />
           </g>
         );
       })}
@@ -165,7 +176,7 @@ export function Floor({ grid }: { grid: Grid }) {
             stroke={color}
             strokeWidth={tinted ? 0 : 0.02}
           />
-          <path d={path} fill={`url(#floor-${id})`} />
+          <path d={path} fill={`url(#${defs}-floor-${id})`} />
         </g>
       ))}
       <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".65" strokeWidth=".02" />
@@ -245,7 +256,7 @@ export function Walls({ grid }: { grid: Grid }) {
   );
 }
 
-export function NameBox({ label }: { label: RoomLabel }) {
+export function NameBox({ label, lit = false }: { label: RoomLabel; lit?: boolean }) {
   const { x, y, width, height } = label;
   return (
     <g opacity={label.named ? 1 : 0.75}>
@@ -255,9 +266,9 @@ export function NameBox({ label }: { label: RoomLabel }) {
         width={width}
         height={height}
         rx={height / 2.6}
-        fill="#fff"
-        stroke={INK}
-        strokeWidth=".02"
+        fill={lit ? '#ffeaa8' : '#fff'}
+        stroke={lit ? '#f0a500' : INK}
+        strokeWidth={lit ? 0.04 : 0.02}
         strokeDasharray={label.named ? undefined : '.06 .05'}
       />
       <text

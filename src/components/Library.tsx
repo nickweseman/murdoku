@@ -17,7 +17,7 @@ import {
   type SortBy,
 } from '../model/library.ts';
 import { usedAssets, type Assets } from '../model/assets.ts';
-import { loadEverything, loadPages, type Progress } from '../lib/draftStore.ts';
+import { loadAssets, loadEverything, loadPages, type Progress } from '../lib/draftStore.ts';
 import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { pagesOf } from '../model/tracing.ts';
@@ -42,9 +42,13 @@ export function Library(props: {
   const [puzzles, setPuzzles] = useState<Puzzle[]>();
   const [damaged, setDamaged] = useState(0);
   const [progress, setProgress] = useState(new Map<string, Progress>());
+  const [played, setPlayed] = useState(new Map<string, string>());
   const [message, setMessage] = useState<string>();
   const [deleting, setDeleting] = useState<Puzzle>();
-  const [importing, setImporting] = useState<ImportPlan>();
+  const [importing, setImporting] = useState<{
+    plan: ImportPlan;
+    questions: ReturnType<typeof importQuestions>;
+  }>();
   /** A finished file that the browser will only hand over after another tap. */
   const [ready, setReady] = useState<{ name: string; text: string; message: string }>();
   const [query, setQuery] = useState<LibraryQuery>({
@@ -60,6 +64,7 @@ export function Library(props: {
     setPuzzles(found.puzzles);
     setDamaged(found.damaged);
     setProgress(found.progress);
+    setPlayed(found.played);
   }, [actions]);
 
   useEffect(() => {
@@ -78,9 +83,11 @@ export function Library(props: {
   };
 
   const shown = useMemo(
-    () => findPuzzles(puzzles ?? [], query, progress),
-    [puzzles, query, progress],
+    () => findPuzzles(puzzles ?? [], query, progress, played),
+    [puzzles, query, progress, played],
   );
+  const kept = (puzzles ?? []).filter((puzzle) => !puzzle.archived);
+  const howFar = (state: Progress) => kept.filter(({ id }) => progress.get(id) === state).length;
   const difficulties = useMemo(
     () => [...new Set((puzzles ?? []).flatMap((p) => p.difficulty ?? []))].sort(),
     [puzzles],
@@ -99,7 +106,7 @@ export function Library(props: {
 
   const exportBoard = async (board: Puzzle) => {
     try {
-      const assets = usedAssets([board], props.assets.assets);
+      const assets = usedAssets([board], await loadAssets());
       await handOver({
         name: exportFileName([board]),
         text: exportText([board], await withPages(assets, pagesOf([board]))),
@@ -120,7 +127,7 @@ export function Library(props: {
     const { drafts, attempts, damaged: left } = await readEverything();
     await handOver({
       name: exportFileName([]),
-      text: backupText(drafts, attempts, await withPages(props.assets.assets)),
+      text: backupText(drafts, attempts, await withPages(await loadAssets())),
       message:
         `Exported ${count(drafts.length)} and ${count(attempts.length, 'set')} of marks.` +
         (left > 0 ? ` ${left} couldn’t be read and aren’t in the file.` : ''),
@@ -158,13 +165,11 @@ export function Library(props: {
   const readFile = async (file: File) => {
     // Read everything again, so changes made in the meantime are compared as they are now.
     const here = await readEverything();
-    const plan = planImport(
-      await file.text(),
-      here.drafts.map(({ puzzle }) => puzzle),
-      here.attempts,
-    );
+    const boards = here.drafts.map(({ puzzle }) => puzzle);
+    const plan = planImport(await file.text(), boards, here.attempts);
     if (!plan) return setMessage('That file isn’t a board export.');
-    if (importQuestions(plan, puzzles ?? []).length > 0) setImporting(plan);
+    const questions = importQuestions(plan, boards);
+    if (questions.length > 0) setImporting({ plan, questions });
     else finishImport(plan, 'keep-both');
   };
 
@@ -242,6 +247,8 @@ export function Library(props: {
           onChange={(event) => setQuery({ ...query, sortBy: event.target.value as SortBy })}
         >
           <option value="changed">Last changed</option>
+          <option value="played">Recently played</option>
+          <option value="status">Status</option>
           <option value="added">Date added</option>
           <option value="title">Title</option>
           <option value="difficulty">Difficulty</option>
@@ -270,6 +277,11 @@ export function Library(props: {
         )}
       </div>
 
+      {kept.length > 0 && (
+        <p className="text-sm text-(--text-muted)">
+          {count(kept.length)} · {howFar('in-progress')} in progress · {howFar('finished')} finished
+        </p>
+      )}
       {puzzles && shown.length === 0 && (
         <p className="py-6 text-center text-(--text-muted)">
           {puzzles.length === 0
@@ -367,7 +379,7 @@ export function Library(props: {
         <Sheet title="Some boards are already here" onClose={() => setImporting(undefined)}>
           <p>These are different in the file:</p>
           <ul className="list-disc pl-5">
-            {importQuestions(importing, puzzles ?? []).map(({ puzzle, board, marks }) => (
+            {importing.questions.map(({ puzzle, board, marks }) => (
               <li key={puzzle.id}>
                 {puzzleTitle(puzzle)} (
                 {[board && 'board', marks && 'marks'].filter(Boolean).join(' and ')})
@@ -380,12 +392,12 @@ export function Library(props: {
             attempts.
           </p>
           <div className="flex justify-end gap-2">
-            <button className="button px-4" onClick={() => finishImport(importing, 'replace')}>
+            <button className="button px-4" onClick={() => finishImport(importing.plan, 'replace')}>
               Use the file’s
             </button>
             <button
               className="button primary px-4"
-              onClick={() => finishImport(importing, 'keep-both')}
+              onClick={() => finishImport(importing.plan, 'keep-both')}
             >
               Keep both
             </button>

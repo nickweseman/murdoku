@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type { Grid } from '../model/puzzle.ts';
 
 export const gridTitle = (grid: Grid, index: number) => grid.name || `Grid ${index + 1}`;
@@ -9,18 +10,18 @@ export function GridTabs(props: {
   onChoose: (id: string) => void;
 }) {
   const { grids, activeId, onChoose } = props;
+  const startX = useRef(0);
   if (grids.length < 2) return null;
-  let startX = 0;
   return (
     <div
       className="grid-tabs no-print"
       role="group"
       aria-label="Grids"
       onPointerDown={(event) => {
-        startX = event.clientX;
+        startX.current = event.clientX;
       }}
       onPointerUp={(event) => {
-        const moved = event.clientX - startX;
+        const moved = event.clientX - startX.current;
         if (Math.abs(moved) < 40) return;
         const index = grids.findIndex((grid) => grid.id === activeId);
         const next = grids[index + (moved < 0 ? 1 : -1)];

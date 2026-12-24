@@ -147,7 +147,13 @@ export function Board(props: Props) {
   };
   /** Room ids stay the same through one stroke, so the preview and the result match. */
   const strokeRooms = useRef<{ ids: string[]; remembered: Room[] }>({ ids: [], remembered: [] });
-  const [drag, setDrag] = useState<Drag>();
+  const [drag, setDragState] = useState<Drag>();
+  /** The latest one, because a quick flick lets go before the screen has caught up. */
+  const dragRef = useRef<Drag>(undefined);
+  const setDrag = (next: Drag | undefined) => {
+    dragRef.current = next;
+    setDragState(next);
+  };
   const [stampAt, setStampAt] = useState<Point>();
   const [naming, setNaming] = useState<string>();
   const [byFinger, setByFinger] = useState(false);
@@ -398,6 +404,7 @@ export function Board(props: Props) {
     if (!current || !last) return;
     const at = toBoard(event.clientX, event.clientY);
     const context = () => roomContext(strokeRooms.current);
+    const dropped = dragRef.current;
     setDrag(undefined);
 
     switch (current.kind) {
@@ -420,8 +427,8 @@ export function Board(props: Props) {
         return;
       case 'label':
         if (!moved.current) tappedLabel.current = current.label;
-        else if (drag?.kind === 'label') {
-          const { roomId, at: place } = drag;
+        else if (dropped?.kind === 'label') {
+          const { roomId, at: place } = dropped;
           onEdit((g) => changeRoom(g, roomId, { label: place }));
         }
         return;
@@ -437,14 +444,14 @@ export function Board(props: Props) {
         return;
       }
       case 'stretch':
-        if (drag?.kind === 'stretch') {
-          const { id, squares } = drag;
+        if (dropped?.kind === 'stretch') {
+          const { id, squares } = dropped;
           onEdit((g) => setObjectSquares(g, id, squares));
         }
         return;
       case 'resize':
-        if (drag?.kind === 'resize') {
-          const { side, by } = drag;
+        if (dropped?.kind === 'resize') {
+          const { side, by } = dropped;
           onEdit((g) => resizeBoard(g, side, by, context()));
         }
         return;
@@ -502,10 +509,10 @@ export function Board(props: Props) {
         onClick={onClick}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <BoardDefs />
+        <BoardDefs id={artId} />
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
           <g id={artId} transform={`translate(${slide.x} ${slide.y})`}>
-            <Floor grid={shown} />
+            <Floor grid={shown} defs={artId} />
             {photo && props.photoStrength > 0 && (
               <TracedPhoto grid={shown} address={photo} strength={props.photoStrength} />
             )}
@@ -535,7 +542,7 @@ export function Board(props: Props) {
                     transform={
                       lifted ? `translate(${moving.dx} ${moving.dy - moving.lift})` : undefined
                     }
-                    filter={lifted ? 'url(#lifted)' : 'url(#resting)'}
+                    filter={`url(#${artId}-${lifted ? 'lifted' : 'resting'})`}
                   >
                     <g
                       className={

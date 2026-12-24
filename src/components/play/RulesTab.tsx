@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { Rule } from '../../model/attempt.ts';
 import { fillSquares, strikeElsewhere, targetSquares } from '../../model/play.ts';
 import {
@@ -15,16 +14,11 @@ import type { PlayContext } from './context.ts';
 export function RulesTab({ context }: { context: PlayContext }) {
   const { puzzle, attempt, step, picking, targets, setTargets, setPicking } = context;
   const { rules } = attempt.board;
-  const [text, setText] = useState('');
-  const [editing, setEditing] = useState<string>();
+  const { ruleDraft, setRuleDraft, stopPicking: stop } = context;
+  const { text, editing } = ruleDraft;
+  const setText = (next: string) => setRuleDraft({ ...ruleDraft, text: next });
   const capital = (sentence: string) => sentence.charAt(0).toUpperCase() + sentence.slice(1);
 
-  const stop = () => {
-    setPicking(false);
-    setTargets([]);
-    setText('');
-    setEditing(undefined);
-  };
   const save = (type: Rule['type']) => {
     const wording = text.trim();
     const old = rules.find((rule) => rule.id === editing);
@@ -150,9 +144,8 @@ export function RulesTab({ context }: { context: PlayContext }) {
                   <button
                     className="chip"
                     onClick={() => {
-                      setEditing(rule.id);
+                      setRuleDraft({ editing: rule.id, text: rule.text ?? '' });
                       setTargets(rule.targets);
-                      setText(rule.text ?? '');
                       setPicking(true);
                     }}
                   >

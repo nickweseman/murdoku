@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { pictureById } from '../model/assets.ts';
 import {
+  changeClue,
   changePerson,
   initialOwner,
   PERSON_COLORS,
@@ -54,7 +55,7 @@ export function PersonForm(props: {
         value={person.clue}
         max={2000}
         lines={3}
-        onSave={(clue) => set({ clue })}
+        onSave={(clue) => onEdit((p) => changeClue(p, id, clue))}
       />
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Man or woman">
         {(['man', 'woman'] as const).map((gender) => (

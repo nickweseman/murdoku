@@ -172,6 +172,25 @@ describe('library', () => {
     expect(titles({ sortBy: 'difficulty' })).toEqual(['Case 9', 'Case 10']);
   });
 
+  it('sorts by when a board was played and by how far it got', () => {
+    const made = ['Done', 'Draft', 'Never', 'Busy'].map((title) =>
+      puzzle({ title, status: title === 'Draft' ? 'draft' : 'ready' }),
+    );
+    const id = (title: string) => made.find((p) => p.title === title)!.id;
+    const progress = new Map([
+      [id('Done'), 'finished'],
+      [id('Busy'), 'in-progress'],
+    ]);
+    const played = new Map([
+      [id('Done'), '2026-12-24T10:00:00.000Z'],
+      [id('Busy'), '2026-12-23T10:00:00.000Z'],
+    ]);
+    const sorted = (sortBy: LibraryQuery['sortBy']) =>
+      findPuzzles(made, { ...all, sortBy }, progress, played).map((p) => p.title);
+    expect(sorted('played').slice(0, 2)).toEqual(['Done', 'Busy']);
+    expect(sorted('status')).toEqual(['Busy', 'Never', 'Draft', 'Done']);
+  });
+
   it('sorts a file into new, same, different and unreadable boards', () => {
     const [mine, other, fresh] = boards as [Puzzle, Puzzle, Puzzle];
     const text = exportText(

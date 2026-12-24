@@ -3,6 +3,7 @@ import { createDraft, commitPuzzle, undo } from '../src/model/draft.ts';
 import { addGrid, removeGrid, shiftGrid } from '../src/model/grids.ts';
 import {
   addPeople,
+  changeClue,
   changePerson,
   genderFromClue,
   initialFor,
@@ -21,6 +22,18 @@ next to: nobody at all in there.
 Bo
 Vera (victim): She was alone with the murderer.
 `;
+
+describe('changing a clue', () => {
+  it('suggests man or woman, and leaves the player’s own choice alone', () => {
+    const [person] = parsePeople('Andy: Hello.');
+    const puzzle = addPeople(createPuzzle(6, 6), [person!]);
+    const { id } = puzzle.people[0]!;
+    const suggested = changeClue(puzzle, id, 'She was in the Pigsty.');
+    expect(suggested.people[0]).toMatchObject({ gender: 'woman', clue: 'She was in the Pigsty.' });
+    const chosen = changePerson(puzzle, id, { gender: 'man' });
+    expect(changeClue(chosen, id, 'She was in the Pigsty.').people[0]!.gender).toBe('man');
+  });
+});
 
 describe('people', () => {
   it('reads a pasted list, with broken lines, bullets and the victim', () => {

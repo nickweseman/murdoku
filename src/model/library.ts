@@ -12,7 +12,7 @@ export const DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Expert'];
 export const puzzleTitle = (puzzle: Pick<Puzzle, 'title'>) => puzzle.title || 'Untitled board';
 
 export type Shelf = 'all' | 'draft' | 'ready' | 'in-progress' | 'finished' | 'archived';
-export type SortBy = 'changed' | 'added' | 'title' | 'difficulty';
+export type SortBy = 'changed' | 'played' | 'status' | 'added' | 'title' | 'difficulty';
 
 export interface LibraryQuery {
   search: string;
@@ -32,16 +32,31 @@ function difficultyRank({ difficulty }: Puzzle): number {
   return index < 0 ? DIFFICULTIES.length : index;
 }
 
+/** What the player is busy with comes first, and what is done comes last. */
+function statusRank({ status }: Puzzle, progress: string | undefined): number {
+  if (progress === 'in-progress') return 0;
+  if (progress === 'finished') return 3;
+  return status === 'ready' ? 1 : 2;
+}
+
 export function findPuzzles(
   puzzles: Puzzle[],
   query: LibraryQuery,
   /** From the player's attempts, by puzzle id. */
   progress: ReadonlyMap<string, string> = new Map(),
+  /** When each was last played, by puzzle id. */
+  played: ReadonlyMap<string, string> = new Map(),
 ): Puzzle[] {
   const words = query.search.toLowerCase().split(/\s+/).filter(Boolean);
   const byTitle = (a: Puzzle, b: Puzzle) => compareText(puzzleTitle(a), puzzleTitle(b));
+  const byChange = (a: Puzzle, b: Puzzle) => b.updatedAt.localeCompare(a.updatedAt);
   const order: Record<SortBy, (a: Puzzle, b: Puzzle) => number> = {
-    changed: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+    changed: byChange,
+    // Boards that were never played come last.
+    played: (a, b) =>
+      (played.get(b.id) ?? '').localeCompare(played.get(a.id) ?? '') || byChange(a, b),
+    status: (a, b) =>
+      statusRank(a, progress.get(a.id)) - statusRank(b, progress.get(b.id)) || byTitle(a, b),
     added: (a, b) => b.createdAt.localeCompare(a.createdAt),
     title: byTitle,
     difficulty: (a, b) =>

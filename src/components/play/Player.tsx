@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { Assets } from '../../model/assets.ts';
 import type { AttemptState } from '../../lib/useAttempt.ts';
 import { readPref, writePref } from '../../lib/prefs.ts';
 import { SYMBOLS, type BoardState, type RuleTarget, type Symbol } from '../../model/attempt.ts';
@@ -6,6 +7,7 @@ import { parseSquare } from '../../model/geometry.ts';
 import { typedInitial } from '../../model/initials.ts';
 import { roomCodes } from '../../model/lists.ts';
 import {
+  changePresent,
   clearBoard,
   columnTarget,
   fillSquares,
@@ -22,19 +24,20 @@ import {
   shadedSquares,
   startAction,
   targetSquares,
+  withoutAbsent,
   type MarkAction,
   type MarkTool,
 } from '../../model/play.ts';
-import type { Grid, Puzzle } from '../../model/puzzle.ts';
+import type { Grid, Person, Puzzle } from '../../model/puzzle.ts';
 import { roomAt } from '../../model/rooms.ts';
 import { targetName, toggleTarget } from '../../model/rules.ts';
 import { annotate, boardAt, boardOfTry, jumpTo, play } from '../../model/session.ts';
 import { GridTabs, gridTitle } from '../GridTabs.tsx';
 import { Icon, type IconName } from '../Icon.tsx';
-import { Sheet } from '../Sheet.tsx';
+import { Sheet, sheetOpen } from '../Sheet.tsx';
 import { CluesTab } from './CluesTab.tsx';
-import { roomsOf, type PlayContext, type PlayTab } from './context.ts';
-import { HistoryTab, type Point } from './HistoryTab.tsx';
+import { NO_DRAFT, roomsOf, type PlayContext, type PlayTab } from './context.ts';
+import { HistoryTab } from './HistoryTab.tsx';
 import { ListsTab } from './ListsTab.tsx';
 import { NotesTab } from './NotesTab.tsx';
 import { PlayBoard, SymbolShape, type Lit, type Owner } from './PlayBoard.tsx';
@@ -102,20 +105,40 @@ const NO_SQUARES = new Set<string>();
 /** Phone panel heights, as a share of the screen. */
 const LEVELS = [0.08, 0.3, 0.7] as const;
 
+/** How long to hold the eraser to be asked about clearing the board. */
+const HOLD_ERASER_MS = 600;
+
 type Dialog =
   | { kind: 'room'; roomId: string }
   | { kind: 'margin'; gridId: string; side: 'rows' | 'columns'; line: number }
   | { kind: 'clear' | 'restart' };
 
+/** Everybody a mark can belong to: the people, and the custom rows of the board that is shown. */
+function useOwners(people: Person[], custom: BoardState['lists']['custom']): Map<string, Owner> {
+  return useMemo(() => {
+    const all = new Map<string, Owner>();
+    for (const person of people) {
+      const { id, initial, name, color } = person;
+      all.set(id, { id, mark: initial || '?', name: name || 'No name', color, person });
+    }
+    for (const { id, symbol: mark, name, color } of custom) {
+      all.set(id, { id, mark, name: name || 'Unnamed row', color });
+    }
+    return all;
+  }, [people, custom]);
+}
+
 /** Play mode: the player marks the board by hand. Nothing here adds a mark they didn't ask for. */
 export function Player(props: {
   puzzle: Puzzle;
+  /** Custom objects decide which squares are open, and can finish loading after the board. */
+  assets: Assets;
   state: AttemptState;
   /** False while a dialog is open. */
   shortcuts: boolean;
   onLabel: (stepId: string | null) => void;
 }) {
-  const { puzzle, state } = props;
+  const { puzzle, assets, state } = props;
   const attempt = state.attempt!;
   const [tool, setTool] = useState<Tool>('mark');
   const [symbol, setSymbol] = useState<Symbol>('triangle');
@@ -128,11 +151,13 @@ export function Player(props: {
   const [noteFocus, setNoteFocus] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [targets, setTargets] = useState<RuleTarget[]>([]);
+  const [ruleDraft, setRuleDraft] = useState(NO_DRAFT);
   const [shownRule, showRule] = useState<string>();
   /** Chosen squares, by grid. */
   const [chosen, setChosen] = useState(new Map<string, Set<string>>());
-  const [cursor, setCursor] = useState<string>();
-  const [preview, setPreview] = useState<Point>();
+  const [cursorAt, setCursor] = useState<string>();
+  /** The point being looked at, and where the board was when it was opened. */
+  const [previewed, setPreviewed] = useState<{ point: string | null; from: string | null }>();
   const [compare, setCompare] = useState<string>();
   const [dialog, setDialog] = useState<Dialog>();
   const [message, setMessage] = useState<string>();
@@ -143,42 +168,53 @@ export function Player(props: {
   const [timer, setTimer] = useState(() => readPref('timer', false));
   const typed = useRef({ text: '', at: 0 });
 
-  const owners = useMemo(() => {
-    const all = new Map<string, Owner>();
-    for (const person of puzzle.people) {
-      const { id, initial, name, color } = person;
-      all.set(id, { id, mark: initial || '?', name: name || 'No name', color, person });
-    }
-    for (const { id, symbol: mark, name, color } of attempt.board.lists.custom) {
-      all.set(id, { id, mark, name: name || 'Unnamed row', color });
-    }
-    return all;
-  }, [puzzle.people, attempt.board.lists.custom]);
+  const owners = useOwners(puzzle.people, attempt.board.lists.custom);
   const codes = useMemo(() => roomCodes(puzzle, attempt.roomCodes), [puzzle, attempt.roomCodes]);
 
   const grid = puzzle.grids.find((g) => g.id === activeId) ?? puzzle.grids[0]!;
+  // The other grid can be smaller than the one the cursor was on.
+  const cursor = useMemo(() => {
+    if (!cursorAt) return undefined;
+    const { row, column } = parseSquare(cursorAt);
+    return `${Math.min(row, grid.rows - 1)},${Math.min(column, grid.columns - 1)}`;
+  }, [cursorAt, grid.rows, grid.columns]);
   const owner = chosenOwner ? owners.get(chosenOwner) : undefined;
   const ownerId = owner?.id;
+  // Undo, redo or a jump leaves the point that was being looked at.
+  if (previewed && previewed.from !== attempt.history.current) setPreviewed(undefined);
+  const preview = previewed?.point;
+  const setPreview = (point: string | null | undefined) =>
+    setPreviewed(point === undefined ? undefined : { point, from: attempt.history.current });
   // A point can disappear when another attempt is opened.
   const looking =
     preview !== undefined &&
     (preview === null || attempt.history.steps.some((step) => step.id === preview));
+  /** The board now, without people who were deleted from the case. */
+  const live = useMemo(() => withoutAbsent(puzzle, attempt.board), [puzzle, attempt.board]);
   const board = useMemo(
-    () => (looking ? boardAt(attempt, preview!) : attempt.board),
-    [attempt, looking, preview],
+    () => (looking ? withoutAbsent(puzzle, boardAt(attempt, preview!)) : live),
+    [puzzle, attempt, live, looking, preview],
   );
-  const shaded = useMemo(() => shadedSquares(puzzle, board), [puzzle, board]);
+  const shownOwners = useOwners(puzzle.people, board.lists.custom);
+  const shaded = useMemo(() => shadedSquares(puzzle, board), [puzzle, board, assets]);
   const compared = attempt.tries.find((t) => t.id === compare && t.id !== attempt.openTry);
   const other = useMemo(
-    () => (compared ? boardOfTry(attempt, compared.id) : undefined),
-    [attempt, compared],
+    () => (compared ? withoutAbsent(puzzle, boardOfTry(attempt, compared.id)) : undefined),
+    [puzzle, attempt, compared],
   );
-  const otherShaded = useMemo(() => other && shadedSquares(puzzle, other), [puzzle, other]);
+  const otherOwners = useOwners(puzzle.people, (other ?? board).lists.custom);
+  const otherShaded = useMemo(() => other && shadedSquares(puzzle, other), [puzzle, other, assets]);
 
   const rule = attempt.board.rules.find((r) => r.id === shownRule);
   const litTargets = picking ? targets : rule?.targets;
   const clue = owner?.person?.clue;
+  /** The room whose box is open. */
+  const openRoom = dialog?.kind === 'room' ? dialog.roomId : undefined;
   const lit = useMemo((): Map<string, Lit> => {
+    if (openRoom) {
+      const room = { ...NOTHING_LIT, rooms: new Set([openRoom]) };
+      return new Map(puzzle.grids.map((g) => [g.id, room]));
+    }
     if (!litTargets) {
       if (!clue) return new Map();
       const named = namedInClue(puzzle, clue);
@@ -197,7 +233,7 @@ export function Player(props: {
         },
       ]),
     );
-  }, [litTargets, clue, puzzle]);
+  }, [openRoom, litTargets, clue, puzzle, assets]);
   const noted = useMemo(
     () =>
       new Set(
@@ -221,11 +257,16 @@ export function Player(props: {
 
   const step = (change: (board: BoardState) => BoardState, text: string) => {
     setPreview(undefined);
-    state.change((a) => play(a, change(a.board), text));
+    state.change((a) => play(a, changePresent(puzzle, a.board, change), text));
+  };
+  /** Also takes off the people who were deleted from the case. */
+  const clear = () => {
+    setPreview(undefined);
+    state.change((a) => play(a, clearBoard(a.board), 'Cleared the board'));
   };
 
   const mark = (on: Grid, squares: string[], action: MarkAction) => {
-    const { board: next, count } = markSquares(attempt.board, on, squares, action);
+    const { board: next, count } = markSquares(live, on, squares, action);
     const name = 'ownerId' in action ? (owners.get(action.ownerId ?? '')?.name ?? '') : '';
     if (count) step(() => next, describe(action, count, name));
   };
@@ -233,9 +274,9 @@ export function Player(props: {
   const place = (on: Grid, square: string) => {
     if (!owner) return setMessage('Choose a person first.');
     if (!owner.person) return setMessage('Your own rows can be marked, but not placed.');
-    const { board: next, result } = placePerson(attempt.board, on, owner.id, square);
+    const { board: next, result } = placePerson(live, on, owner.id, square);
     if (result === 'taken') {
-      const there = owners.get(placedAt(attempt.board, on, square)!)?.name ?? 'Someone';
+      const there = owners.get(placedAt(live, on, square)!)?.name ?? 'Someone';
       return setMessage(`${there} is on that square.`);
     }
     if (result === 'blocked') return setMessage('Nobody can be on that square.');
@@ -246,6 +287,8 @@ export function Player(props: {
         ? `Took ${owner.name} off the board`
         : `Placed ${owner.name} in row ${row + 1}, column ${column + 1}`,
     );
+    // They're done, so the next tap shouldn't mark them somewhere else.
+    if (result === 'placed') setOwnerId(undefined);
   };
 
   const fill = (on: Grid, square: string) => {
@@ -267,7 +310,7 @@ export function Player(props: {
   };
 
   const apply = (on: Grid, square: string, markTool: MarkTool) => {
-    const action = startAction(attempt.board, on, square, markTool, {
+    const action = startAction(live, on, square, markTool, {
       ownerId: markTool === 'erase' && !eraseOwner ? undefined : ownerId,
       symbol,
     });
@@ -286,9 +329,15 @@ export function Player(props: {
   const startPicking = (on: boolean) => {
     setPicking(on);
     if (on) {
+      setFilling(undefined);
       showRule(undefined);
       openTab('rules');
     }
+  };
+  const stopPicking = () => {
+    setPicking(false);
+    setTargets([]);
+    setRuleDraft(NO_DRAFT);
   };
   const pick = (target: RuleTarget) => {
     if (!picking) startPicking(true);
@@ -304,7 +353,7 @@ export function Player(props: {
 
   /** Does the same thing to every chosen square, as one step. */
   const markChosen = (action: MarkAction, name = '') => {
-    let next = attempt.board;
+    let next = live;
     let count = 0;
     for (const g of puzzle.grids) {
       const done = markSquares(next, g, chosen.get(g.id) ?? [], action);
@@ -313,6 +362,10 @@ export function Player(props: {
     }
     if (count) step(() => next, describe(action, count, name));
   };
+
+  /** These tools don't use the chosen person, so choosing one goes back to marking. */
+  const goesBack = (tapped: Owner) =>
+    tool === 'x' || tool === 'symbol' || (tool === 'place' && !tapped.person);
 
   const tapOwner = (id: string, shift = false) => {
     const tapped = owners.get(id)!;
@@ -325,8 +378,8 @@ export function Player(props: {
       const usable = puzzle.grids.flatMap((g) => {
         const open = openSquares(g);
         return [...(chosen.get(g.id) ?? [])]
-          .filter((s) => open.has(s) && !placedAt(attempt.board, g, s))
-          .map((s) => marksAt(attempt.board, g, s))
+          .filter((s) => open.has(s) && !placedAt(live, g, s))
+          .map((s) => marksAt(live, g, s))
           .filter((marks) => !marks?.x);
       });
       const on = usable.some((marks) => marks?.owners[id] !== 'possible');
@@ -335,8 +388,8 @@ export function Player(props: {
     }
     setMessage(undefined);
     showRule(undefined);
-    setOwnerId(id === ownerId ? undefined : id);
-    if (tool === 'x' || tool === 'symbol' || (tool === 'place' && !tapped.person)) setTool('mark');
+    setOwnerId(id === ownerId && !goesBack(tapped) ? undefined : id);
+    if (goesBack(tapped)) setTool('mark');
   };
 
   const openNote = (id: string) => {
@@ -347,7 +400,8 @@ export function Player(props: {
   // --- Keyboard ---------------------------------------------------------------------------------
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!props.shortcuts || dialog || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!props.shortcuts || dialog || sheetOpen() || event.ctrlKey || event.metaKey || event.altKey)
+      return;
     const target = event.target as HTMLElement;
     if (target.matches('input:not([type=checkbox]), textarea, select')) return;
     const { key } = event;
@@ -377,6 +431,11 @@ export function Player(props: {
     if (key === ' ' || key === 'Enter' || key === 'Delete' || key === 'Backspace') {
       if (!cursor || target.matches('button, input, summary') || looking) return;
       event.preventDefault();
+      if (picking || filling) {
+        if (key !== ' ' && key !== 'Enter') return;
+        if (!picking) return fill(grid, cursor);
+        return pick({ kind: 'square', gridId: grid.id, square: markKey(grid, cursor) });
+      }
       if (key === 'Enter' || (key === ' ' && tool === 'place')) return place(grid, cursor);
       if (key !== ' ') return mark(grid, [cursor], { tool: 'erase' });
       if (tool === 'squares') return choose(grid, [cursor], !chosen.get(grid.id)?.has(cursor));
@@ -388,7 +447,11 @@ export function Player(props: {
     const found = typedInitial([...owners.values()], before, key, event.shiftKey);
     typed.current = { text: found.text, at: now };
     if (found.x) chooseTool('x');
-    else if (found.id && found.id !== ownerId) tapOwner(found.id);
+    else if (found.id) {
+      // Typing an initial chooses that person. It never lets go of them.
+      const again = found.id === ownerId && !goesBack(owner!);
+      if (!again || picking || (tool === 'squares' && chosenCount > 0)) tapOwner(found.id);
+    }
   };
   const keyHandler = useRef(onKeyDown);
   useEffect(() => {
@@ -408,6 +471,25 @@ export function Player(props: {
       if (!add) next.delete(square);
     }
     setChosen(new Map(chosen).set(on.id, next));
+  };
+
+  const erasing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stopErasing = () => clearTimeout(erasing.current);
+  useEffect(() => stopErasing, []);
+  /** Holding the eraser asks about clearing everything. */
+  const holdEraser = {
+    onPointerDown: () => {
+      stopErasing();
+      erasing.current = setTimeout(() => {
+        stopPicking();
+        chooseTool('erase');
+        setDialog({ kind: 'clear' });
+      }, HOLD_ERASER_MS);
+    },
+    onPointerUp: stopErasing,
+    onPointerLeave: stopErasing,
+    onPointerCancel: stopErasing,
+    onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
   };
 
   // --- Panel size -------------------------------------------------------------------------------
@@ -455,11 +537,20 @@ export function Player(props: {
     setPicking: startPicking,
     targets,
     setTargets,
+    litTargets: litTargets ?? [],
+    ruleDraft,
+    setRuleDraft,
+    stopPicking,
     shownRule,
     showRule,
     openNote,
   };
-  const boards = (shown: BoardState, tint: Map<string, Set<string>>, still: boolean) =>
+  const boards = (
+    shown: BoardState,
+    whose: Map<string, Owner>,
+    tint: Map<string, Set<string>>,
+    still: boolean,
+  ) =>
     puzzle.grids.map((g, i) => (
       <section
         key={g.id}
@@ -469,10 +560,12 @@ export function Player(props: {
       >
         <PlayBoard
           grid={g}
+          assets={assets}
           board={shown}
-          owners={owners}
+          owners={whose}
           ownerId={ownerId}
           tool={picking || filling || tool === 'place' ? 'tap' : tool}
+          busy={picking || filling !== undefined}
           namesOpen={picking || (!ownerId && (tool === 'mark' || tool === 'strike'))}
           ghost={picking ? undefined : tool}
           symbol={symbol}
@@ -496,7 +589,7 @@ export function Player(props: {
             }
             if (filling) return fill(g, square);
             if (tool === 'place') return place(g, square);
-            const there = placedAt(attempt.board, g, square);
+            const there = placedAt(live, g, square);
             if (there && owners.has(there)) {
               setOwnerId(there);
               return openNote(there);
@@ -546,7 +639,7 @@ export function Player(props: {
               aria-label={name}
               title={name}
               aria-pressed={id === ownerId}
-              data-picked={targets.some((t) => t.kind === 'person' && t.personId === id)}
+              data-picked={context.litTargets.some((t) => t.kind === 'person' && t.personId === id)}
               data-struck={attempt.struckPeople.includes(id)}
               data-placed={attempt.board.placements[id] !== undefined}
               onClick={(event) => tapOwner(id, event.shiftKey)}
@@ -582,15 +675,15 @@ export function Player(props: {
             <>
               <div className="try-side">
                 <p className="try-name">{openTryName ?? 'This board'}</p>
-                <div className="boards">{boards(board, shaded, looking)}</div>
+                <div className="boards">{boards(board, shownOwners, shaded, looking)}</div>
               </div>
               <div className="try-side wide-only">
                 <p className="try-name">{compared.name} (to look at)</p>
-                <div className="boards">{boards(other, otherShaded!, true)}</div>
+                <div className="boards">{boards(other, otherOwners, otherShaded!, true)}</div>
               </div>
             </>
           ) : (
-            boards(board, shaded, looking)
+            boards(board, shownOwners, shaded, looking)
           )}
         </div>
         {timer && (
@@ -598,12 +691,7 @@ export function Player(props: {
             key={attempt.id}
             seconds={attempt.elapsedSeconds}
             stopped={attempt.status === 'finished'}
-            onTime={(seconds) =>
-              state.change((a) =>
-                // Another device may have added time.
-                annotate(a, { elapsedSeconds: Math.max(a.elapsedSeconds, seconds) }),
-              )
-            }
+            onTime={(seconds) => state.keepTime(attempt.id, seconds)}
           />
         )}
         {celebrating && (
@@ -668,6 +756,7 @@ export function Player(props: {
               onReopen={(id) => {
                 setPreview(undefined);
                 setCompare(undefined);
+                stopPicking();
                 state.reopen(id);
               }}
               onStartOver={() => setDialog({ kind: 'restart' })}
@@ -762,12 +851,10 @@ export function Player(props: {
               className="tool"
               aria-pressed={tool === id && !picking}
               onClick={() => {
-                if (picking) {
-                  setPicking(false);
-                  setTargets([]);
-                }
+                if (picking) stopPicking();
                 chooseTool(id);
               }}
+              {...(id === 'erase' && holdEraser)}
             >
               <Icon name={icon} />
               <span>{label}</span>
@@ -811,10 +898,11 @@ export function Player(props: {
             <button
               className="button danger px-4"
               onClick={() => {
-                if (dialog.kind === 'clear') step(clearBoard, 'Cleared the board');
+                if (dialog.kind === 'clear') clear();
                 else {
                   setPreview(undefined);
                   setCompare(undefined);
+                  stopPicking();
                   state.startOver();
                 }
                 setDialog(undefined);

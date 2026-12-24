@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { addObject } from '../src/model/objects.ts';
+import {
+  addObject,
+  dropSquares,
+  flipObject,
+  rotateObject,
+  stretchedSquares,
+} from '../src/model/objects.ts';
 import { createPuzzle, gridSchema, type Grid } from '../src/model/puzzle.ts';
 import {
   addOpenings,
@@ -201,5 +207,40 @@ describe('moving a room', () => {
     expect(moved.floors).toEqual({ '4,0': 'tile' });
     expect(moved.edges['v:4:2']).toBe('door');
     expect(moved.edges['h:2:0']).toBeUndefined();
+  });
+});
+
+describe('objects that don’t fit', () => {
+  it('can’t be dropped on a board smaller than they are', () => {
+    const grid = blank(1, 6);
+    expect(dropSquares('rug', { x: 1, y: 0.5 }, grid)).toBeUndefined();
+    expect(dropSquares('rug', { x: 1, y: 1 }, blank())).toHaveLength(4);
+  });
+
+  it('don’t turn off the board or onto a cut-away square', () => {
+    const narrow = addObject(blank(1, 6), 'sofa', ['0,0', '0,1'], 's');
+    expect(rotateObject(narrow, 's')).toBe(narrow);
+    const cut = cutSquares(blank(), ['1,0', '1,1'], true, context());
+    const grid = addObject(cut, 'sofa', ['0,0', '0,1'], 's');
+    expect(grid.objects).toHaveLength(1);
+    expect(rotateObject(grid, 's')).toBe(grid);
+    valid(rotateObject(addObject(blank(), 'sofa', ['5,4', '5,5'], 's'), 's'));
+  });
+
+  it('don’t flip onto a cut-away square', () => {
+    const cut = cutSquares(blank(), ['1,1'], true, context());
+    const grid = addObject(cut, 'table', ['0,0', '0,1', '1,0'], 't');
+    expect(flipObject(grid, 't')).toBe(grid);
+  });
+
+  it('stop at a gap when they are drawn as a box', () => {
+    const cut = cutSquares(blank(), ['0,3'], true, context());
+    const grid = addObject(cut, 'sofa', ['0,0', '0,1'], 's');
+    const side = { kind: 'side', side: 'right' } as const;
+    expect(stretchedSquares(grid.objects[0]!, side, 4, 0, grid).sort()).toEqual([
+      '0,0',
+      '0,1',
+      '0,2',
+    ]);
   });
 });

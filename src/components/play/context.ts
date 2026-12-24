@@ -4,6 +4,14 @@ import type { Owner } from './PlayBoard.tsx';
 
 export type PlayTab = 'clues' | 'lists' | 'notes' | 'rules' | 'history';
 
+export interface RuleDraft {
+  /** The saved rule being changed. */
+  editing?: string;
+  /** The player's own words. */
+  text: string;
+}
+export const NO_DRAFT: RuleDraft = { text: '' };
+
 /** What the tabs share. */
 export interface PlayContext {
   puzzle: Puzzle;
@@ -21,6 +29,13 @@ export interface PlayContext {
   setPicking: (on: boolean) => void;
   targets: RuleTarget[];
   setTargets: (targets: RuleTarget[]) => void;
+  /** What is lit up now: the places being chosen, or those of the open rule. */
+  litTargets: RuleTarget[];
+  /** The rule being written. Kept here, because looking at another tab mustn't lose it. */
+  ruleDraft: RuleDraft;
+  setRuleDraft: (draft: RuleDraft) => void;
+  /** Ends choosing and forgets the rule being written. */
+  stopPicking: () => void;
   /** The rule whose people and places are lit up. */
   shownRule?: string;
   showRule: (id: string | undefined) => void;

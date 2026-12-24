@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import type { Assets } from '../../model/assets.ts';
 import type { BoardState, SquareMarks, Symbol } from '../../model/attempt.ts';
 import { parseSquare } from '../../model/geometry.ts';
 import { labelAt, roomLabels, type RoomLabel } from '../../model/labels.ts';
@@ -41,11 +42,15 @@ export interface Lit {
 
 interface Props {
   grid: Grid;
+  /** Custom objects can finish loading after the board, and decide which squares are open. */
+  assets: Assets;
   board: BoardState;
   owners: Map<string, Owner>;
   ownerId?: string;
   /** `tap` reports a tapped square and marks nothing. `squares` chooses squares. */
   tool: MarkTool | 'tap' | 'squares';
+  /** Choosing for a rule or a fill, when the right button does nothing. */
+  busy: boolean;
   /** The tool to show on the square under the mouse. */
   ghost?: MarkTool | 'place' | 'squares';
   symbol: Symbol;
@@ -85,7 +90,7 @@ type Gesture =
   | { kind: 'done' };
 
 export function PlayBoard(props: Props) {
-  const { grid, board, owners, ownerId, tool, still } = props;
+  const { grid, assets, board, owners, ownerId, tool, still } = props;
   const viewport = useViewport(grid, MARGIN);
   const { frame, view, toFrame, toBoard, pointers } = viewport;
   const [stroke, setStrokeState] = useState<{ squares: string[]; action?: MarkAction }>();
@@ -95,6 +100,12 @@ export function PlayBoard(props: Props) {
     setStrokeState(next);
   };
   const [hover, setHover] = useState<string>();
+  /** The room whose name is under the mouse. */
+  const [pointedRoom, setPointedRoom] = useState<string>();
+  const stopHovering = () => {
+    setHover(undefined);
+    setPointedRoom(undefined);
+  };
   const gesture = useRef<Gesture>(undefined);
   const pressed = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
@@ -105,14 +116,15 @@ export function PlayBoard(props: Props) {
   });
   useEffect(() => () => clearTimeout(holding.current), []);
 
-  const labels = useMemo(() => roomLabels(grid), [grid]);
-  const open = useMemo(() => openSquares(grid), [grid]);
-  const blocked = useMemo(() => blockedSquares(grid), [grid]);
+  // Only names that show. The others would take taps without being seen.
+  const labels = useMemo(() => roomLabels(grid).filter((label) => label.named), [grid]);
+  const open = useMemo(() => openSquares(grid), [grid, assets]);
+  const blocked = useMemo(() => blockedSquares(grid), [grid, assets]);
 
   // During a stroke this is the board as it would be on release.
   const shown = useMemo(
     () => (stroke?.action ? markSquares(board, grid, stroke.squares, stroke.action).board : board),
-    [board, grid, stroke],
+    [board, grid, stroke, assets],
   );
 
   const squareOf = (x: number, y: number) => {
@@ -138,7 +150,7 @@ export function PlayBoard(props: Props) {
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     props.onPress?.();
-    setHover(undefined);
+    stopHovering();
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, toFrame(event.clientX, event.clientY));
     if (pointers.current.size === 2) {
@@ -153,6 +165,10 @@ export function PlayBoard(props: Props) {
     const square = squareOf(at.x, at.y);
     if (still || event.button === 1) {
       gesture.current = { kind: 'pan', view };
+      return;
+    }
+    if (props.busy && event.button === 2) {
+      gesture.current = { kind: 'done' };
       return;
     }
     if (!square) {
@@ -196,6 +212,7 @@ export function PlayBoard(props: Props) {
       if (event.pointerType === 'mouse' && !still) {
         const at = toBoard(event.clientX, event.clientY);
         setHover(squareOf(at.x, at.y));
+        setPointedRoom(labelAt(labels, at)?.roomId);
       }
       return;
     }
@@ -301,10 +318,12 @@ export function PlayBoard(props: Props) {
     (s) => !choosing || choosing.on || !choosing.squares.includes(s),
   );
   if (choosing?.on) chosen.push(...choosing.squares);
-  const litRooms = grid.rooms.filter((room) => props.lit.rooms.has(room.id));
+  const isLit = (id: string) => id === pointedRoom || props.lit.rooms.has(id);
+  const litRooms = grid.rooms.filter((room) => isLit(room.id));
   const litSquares = [...props.lit.squares];
   const margins = marginTexts(board, grid);
-  const clip = useId();
+  const defs = useId();
+  const clip = `${defs}-clip`;
 
   return (
     <div ref={frame} className="board-frame relative h-full w-full overflow-hidden">
@@ -316,15 +335,15 @@ export function PlayBoard(props: Props) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        onPointerLeave={() => setHover(undefined)}
+        onPointerLeave={stopHovering}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <BoardDefs />
+        <BoardDefs id={defs} />
         <clipPath id={clip}>
           <rect width="100" height="100" rx="16" />
         </clipPath>
         <g transform={`translate(${view.x} ${view.y}) scale(${view.scale})`}>
-          <Scenery grid={grid} lit={props.lit.objects} />
+          <Scenery grid={grid} assets={assets} defs={defs} lit={props.lit.objects} />
           {props.shaded.size > 0 && (
             <path d={squaresPath([...props.shaded])} fill="#33507a" fillOpacity=".2" />
           )}
@@ -344,23 +363,21 @@ export function PlayBoard(props: Props) {
           {mine && possible.length > 0 && (
             <path d={squaresPath(possible)} fill={mine.color} fillOpacity=".2" />
           )}
-          {labels.map((label) =>
-            label.named ? (
-              <g key={label.roomId ?? label.squares[0]} opacity=".85">
-                <NameBox label={label} />
-                {label.roomId && props.noted.has(label.roomId) && (
-                  <circle
-                    cx={label.x + label.width / 2}
-                    cy={label.y - label.height / 2}
-                    r=".08"
-                    fill="#d2553f"
-                    stroke="#fff"
-                    strokeWidth=".02"
-                  />
-                )}
-              </g>
-            ) : null,
-          )}
+          {labels.map((label) => (
+            <g key={label.roomId} opacity={isLit(label.roomId!) ? 1 : 0.85}>
+              <NameBox label={label} lit={isLit(label.roomId!)} />
+              {props.noted.has(label.roomId!) && (
+                <circle
+                  cx={label.x + label.width / 2}
+                  cy={label.y - label.height / 2}
+                  r=".08"
+                  fill="#d2553f"
+                  stroke="#fff"
+                  strokeWidth=".02"
+                />
+              )}
+            </g>
+          ))}
           {marked.map(({ square, marks }) =>
             // A person covers what is on their square. It shows again when they leave.
             placedSquares.has(square) ? null : (
@@ -430,10 +447,17 @@ export function PlayBoard(props: Props) {
 }
 
 /** Everything that stays the same while marking, so a stroke doesn't draw it again. */
-const Scenery = memo(function Scenery({ grid, lit }: { grid: Grid; lit: Set<string> }) {
+const Scenery = memo(function Scenery(props: {
+  grid: Grid;
+  /** Drawing looks custom objects up by id, so this is only here to draw again when they change. */
+  assets: Assets;
+  defs: string;
+  lit: Set<string>;
+}) {
+  const { grid, defs, lit } = props;
   return (
     <>
-      <Floor grid={grid} />
+      <Floor grid={grid} defs={defs} />
       {stackedObjects(grid).map((object) => {
         const { top, left, width, height } = objectBounds(object);
         return (
@@ -451,7 +475,7 @@ const Scenery = memo(function Scenery({ grid, lit }: { grid: Grid; lit: Set<stri
                 strokeWidth=".06"
               />
             )}
-            <g filter="url(#resting)">
+            <g filter={`url(#${defs}-resting)`}>
               <PlacedArt object={object} />
             </g>
           </g>

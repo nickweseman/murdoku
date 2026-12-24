@@ -28,6 +28,8 @@ export interface Cursor {
   epoch: string;
   /** The build that read them. A newer one looks again, in case it can read more. */
   build: string;
+  /** Records that this build couldn't read, by key. */
+  unread?: string[];
 }
 
 export const readCursor = () =>
@@ -127,6 +129,8 @@ export const readRecord = (kind: SyncedKind, id: string) =>
     exists: await exists(store, kind, id),
     entry: await readEntry(store, keyOf(kind, id)),
   }));
+
+export const entryOf = (key: string) => inTransaction('readonly', (store) => readEntry(store, key));
 
 export const readPicture = (id: string) =>
   inTransaction('readonly', async (store) => (await done(store('pictures').get(id))) as unknown);

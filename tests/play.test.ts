@@ -8,6 +8,7 @@ import {
 } from '../src/model/attempt.ts';
 import { addObject, toggleOccupiable } from '../src/model/objects.ts';
 import {
+  changePresent,
   clearBoard,
   fillSquares,
   hiddenByEdit,
@@ -23,6 +24,7 @@ import {
   startAction,
   strikeElsewhere,
   targetSquares,
+  withoutAbsent,
   type MarkTool,
 } from '../src/model/play.ts';
 import { createGrid, createPuzzle, type Grid, type Puzzle } from '../src/model/puzzle.ts';
@@ -363,5 +365,46 @@ describe('history', () => {
     expect(old.board).toEqual(attempt.board);
     expect(fresh.board).toEqual(emptyBoard());
     expect(fresh.puzzleId).toBe(puzzle.id);
+  });
+});
+
+describe('people who were deleted from the case', () => {
+  const deleted = () => {
+    const { puzzle, grid, andy, irene } = setup();
+    const { board } = placePerson(emptyBoard(), grid, andy, '3,3');
+    const without = { ...puzzle, people: puzzle.people.filter((p) => p.id !== andy) };
+    return { puzzle, without, grid, andy, irene, board };
+  };
+
+  it('hold no square and shade no line', () => {
+    const { puzzle, without, grid, irene, board } = deleted();
+    expect(shadedSquares(puzzle, board).get(grid.id)!.size).toBeGreaterThan(0);
+    expect(shadedSquares(without, board).get(grid.id)!.size).toBe(0);
+    expect(placePerson(board, grid, irene, '3,3').result).toBe('taken');
+    expect(placePerson(withoutAbsent(without, board), grid, irene, '3,3').result).toBe('placed');
+    expect(withoutAbsent(puzzle, board)).toBe(board);
+  });
+
+  it('keep their place while the board changes, for when undo brings them back', () => {
+    const { without, grid, andy, irene, board } = deleted();
+    const next = changePresent(without, board, (b) => placePerson(b, grid, irene, '4,4').board);
+    expect(Object.keys(next.placements).sort()).toEqual([andy, irene].sort());
+    expect(changePresent(without, board, (b) => b)).toBe(board);
+  });
+});
+
+describe('initials under an X', () => {
+  it('don’t decide what a stroke does', () => {
+    const { grid, andy } = setup();
+    const marked = markSquares(emptyBoard(), grid, ['3,3'], {
+      tool: 'mark',
+      ownerId: andy,
+      on: true,
+      restore: false,
+    }).board;
+    const crossed = markSquares(marked, grid, ['3,3'], { tool: 'x', on: true }).board;
+    const options = { ownerId: andy, symbol: 'star' as const };
+    expect(startAction(crossed, grid, '3,3', 'mark', options)).toBeUndefined();
+    expect(startAction(crossed, grid, '3,4', 'mark', options)).toMatchObject({ on: true });
   });
 });

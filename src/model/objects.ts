@@ -37,8 +37,12 @@ export function isOccupiable(object: BoardObject): boolean {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-/** Squares for a box, pushed back inside the board if part of it would hang off. */
+/**
+ * Squares for a box, pushed back inside the board if part of it would hang off. Nothing when the box
+ * is larger than the board.
+ */
 function boxSquares(top: number, left: number, width: number, height: number, grid: Grid) {
+  if (height > grid.rows || width > grid.columns) return undefined;
   const r0 = clamp(top, 0, grid.rows - height);
   const c0 = clamp(left, 0, grid.columns - width);
   const squares: string[] = [];
@@ -48,7 +52,7 @@ function boxSquares(top: number, left: number, width: number, height: number, gr
   return squares;
 }
 
-/** Where a new object lands when its middle is at `center`. Nothing when that is off the board. */
+/** Where a new object lands when its middle is at `center`. Nothing when that is off the board, or it can't fit. */
 export function dropSquares(typeId: string, center: Point, grid: Grid): string[] | undefined {
   const { x, y } = center;
   if (x < 0 || y < 0 || x > grid.columns || y > grid.rows) return undefined;
@@ -59,9 +63,13 @@ export function dropSquares(typeId: string, center: Point, grid: Grid): string[]
 const covers = (object: BoardObject, squares: string[]) =>
   object.squares.length === squares.length && squares.every((s) => object.squares.includes(s));
 
-/** Objects can't stand on cut-away squares. */
+/** Objects can't stand on cut-away squares or off the board. A square off the board can't be read back. */
 const fits = (grid: Grid, squares: string[]) =>
-  squares.every((square) => !grid.missing.includes(square));
+  squares.every((square) => {
+    const { row, column } = parseSquare(square);
+    const inside = row >= 0 && column >= 0 && row < grid.rows && column < grid.columns;
+    return inside && !grid.missing.includes(square);
+  });
 
 export function addObject(grid: Grid, typeId: string, squares: string[], id: string): Grid {
   if (!fits(grid, squares)) return grid;
@@ -118,21 +126,20 @@ export function moveObject(grid: Grid, id: string, top: number, left: number): G
   });
 }
 
-/** A quarter turn clockwise. */
+/** A quarter turn clockwise. The same grid when there is no room for it. */
 export function rotateObject(grid: Grid, id: string): Grid {
   return change(grid, id, (object) => {
     const { top, left, width, height } = objectBounds(object);
     // Turn each square inside the box, so shapes that aren't rectangles turn correctly too.
     const r0 = clamp(top, 0, grid.rows - width);
     const c0 = clamp(left, 0, grid.columns - height);
-    return {
-      ...object,
-      rotation: ((object.rotation + 90) % 360) as BoardObject['rotation'],
-      squares: object.squares.map((key) => {
-        const { row, column } = parseSquare(key);
-        return squareKey(r0 + (column - left), c0 + (height - 1 - (row - top)));
-      }),
-    };
+    const squares = object.squares.map((key) => {
+      const { row, column } = parseSquare(key);
+      return squareKey(r0 + (column - left), c0 + (height - 1 - (row - top)));
+    });
+    if (!fits(grid, squares)) return object;
+    const rotation = ((object.rotation + 90) % 360) as BoardObject['rotation'];
+    return { ...object, rotation, squares };
   });
 }
 
@@ -140,15 +147,13 @@ export function rotateObject(grid: Grid, id: string): Grid {
 export function flipObject(grid: Grid, id: string): Grid {
   return change(grid, id, (object) => {
     const { left, width } = objectBounds(object);
-    return {
-      ...object,
-      flipped: !object.flipped,
-      rotation: ((360 - object.rotation) % 360) as BoardObject['rotation'],
-      squares: object.squares.map((key) => {
-        const { row, column } = parseSquare(key);
-        return squareKey(row, left + (width - 1 - (column - left)));
-      }),
-    };
+    const squares = object.squares.map((key) => {
+      const { row, column } = parseSquare(key);
+      return squareKey(row, left + (width - 1 - (column - left)));
+    });
+    if (!fits(grid, squares)) return object;
+    const rotation = ((360 - object.rotation) % 360) as BoardObject['rotation'];
+    return { ...object, flipped: !object.flipped, rotation, squares };
   });
 }
 
@@ -202,6 +207,8 @@ export function stretchedSquares(
 ): string[] {
   const { top, left, width, height } = objectBounds(object);
   const own = object.squares.map(parseSquare);
+  const missing = new Set(grid.missing);
+  const isBox = objectType(object.type).stretch === 'box';
   const bottom = top + height - 1;
   const right = left + width - 1;
   let squares = own;
@@ -217,11 +224,12 @@ export function stretchedSquares(
     } else {
       const rim = own.filter(({ row, column }) => (vertical ? row : column) === end);
       for (let i = 1; i <= by; i++) {
-        squares = squares.concat(
-          rim.map(({ row, column }) =>
-            vertical ? { row: row + sign * i, column } : { row, column: column + sign * i },
-          ),
+        const added = rim.map(({ row, column }) =>
+          vertical ? { row: row + sign * i, column } : { row, column: column + sign * i },
         );
+        // A box is drawn as one rectangle, so it stops at a gap instead of covering it.
+        if (isBox && added.some((s) => missing.has(squareKey(s.row, s.column)))) break;
+        squares = squares.concat(added);
       }
     }
   } else {
@@ -240,7 +248,6 @@ export function stretchedSquares(
       );
     }
   }
-  const missing = new Set(grid.missing);
   const result = squares
     .filter(
       ({ row, column }) => row >= 0 && column >= 0 && row < grid.rows && column < grid.columns,

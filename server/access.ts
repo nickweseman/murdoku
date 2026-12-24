@@ -35,7 +35,9 @@ function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> {
 }
 
 function decodeJson(value: string): Record<string, unknown> {
-  return JSON.parse(new TextDecoder().decode(decodeBase64Url(value))) as Record<string, unknown>;
+  const found: unknown = JSON.parse(new TextDecoder().decode(decodeBase64Url(value)));
+  if (typeof found !== 'object' || found === null) throw new Error('Not an object');
+  return found as Record<string, unknown>;
 }
 
 /** True only for an unexpired token signed by this team for one of these applications. */

@@ -54,6 +54,33 @@ export function placedAt(board: BoardState, grid: Grid, square: string): string 
   )?.[0];
 }
 
+/**
+ * The board without people who were deleted from the case. They don't show, so they mustn't shade a
+ * line or hold a square either.
+ */
+export function withoutAbsent(puzzle: Puzzle, board: BoardState): BoardState {
+  const here = new Set(puzzle.people.map((person) => person.id));
+  const entries = Object.entries(board.placements);
+  const present = entries.filter(([id]) => here.has(id));
+  return present.length === entries.length
+    ? board
+    : { ...board, placements: Object.fromEntries(present) };
+}
+
+/** Makes a change on the board without them, and keeps their places, because undo can bring them back. */
+export function changePresent(
+  puzzle: Puzzle,
+  board: BoardState,
+  change: (board: BoardState) => BoardState,
+): BoardState {
+  const shown = withoutAbsent(puzzle, board);
+  const next = change(shown);
+  if (shown === board) return next;
+  if (next === shown) return board;
+  const absent = Object.entries(board.placements).filter(([id]) => !(id in shown.placements));
+  return { ...next, placements: { ...Object.fromEntries(absent), ...next.placements } };
+}
+
 // --- Strokes --------------------------------------------------------------------------------------
 
 export type MarkTool = 'mark' | 'strike' | 'x' | 'erase' | 'symbol';
@@ -83,7 +110,8 @@ export function startAction(
   const mine = ownerId === undefined ? undefined : marks?.owners[ownerId];
   switch (tool) {
     case 'mark':
-      return ownerId === undefined
+      // Initials under an X are out of sight, so they can't decide what the stroke does.
+      return ownerId === undefined || marks?.x
         ? undefined
         : { tool, ownerId, on: mine !== 'possible', restore: mine === 'eliminated' };
     case 'strike':
@@ -228,7 +256,7 @@ export function placePerson(
 /** The rest of the row and column of everybody placed, by grid. For display only. */
 export function shadedSquares(puzzle: Puzzle, board: BoardState): Map<string, Set<string>> {
   const shaded = new Map(puzzle.grids.map((grid) => [grid.id, new Set<string>()]));
-  for (const { gridId, square: key } of Object.values(board.placements)) {
+  for (const { gridId, square: key } of Object.values(withoutAbsent(puzzle, board).placements)) {
     const home = puzzle.grids.find((grid) => grid.id === gridId);
     if (!home) continue;
     const at = gridSquare(home, key);

@@ -3,6 +3,7 @@ import { deleteRecord, listChanges, pullRecord, pushRecord } from '../server/rec
 import {
   decodeRecord,
   encodeRecord,
+  readDeletion,
   readPush,
   type Kind,
   type PushInfo,
@@ -217,5 +218,19 @@ describe('the lines a record travels as', () => {
     expect(readPush(info, [part(1, 'a')])).toBeUndefined();
     expect(readPush({ ...info, stepCount: 5 }, [part(0, 'a')])).toBeUndefined();
     expect(readPush({ ...info, pushId: 'a b' }, [part(0, 'a')])).toBeUndefined();
+  });
+});
+
+describe('the address for deleting', () => {
+  const read = (query: string) => readDeletion(new URLSearchParams(query));
+
+  it('needs the revision that is being deleted', () => {
+    for (const base of ['', '&base=', '&base=-1', '&base=1.5', '&base=x']) {
+      expect(read(`push=p1${base}`)).toBeUndefined();
+    }
+    expect(read('base=1')).toBeUndefined();
+    // An upload whose answer got lost leaves the device at 0.
+    expect(read('push=p1&base=0')).toEqual({ pushId: 'p1', base: 0 });
+    expect(read('push=p1&base=12')).toEqual({ pushId: 'p1', base: 12 });
   });
 });

@@ -729,6 +729,10 @@ button {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* Readable again while that person is chosen. */
+.clue-card[data-placed='true']:not([data-selected='true']) .clue-main {
+  opacity: 0.6;
+}
 .clue-card[data-struck='true'] .clue-main {
   opacity: 0.45;
 }

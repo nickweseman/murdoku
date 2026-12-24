@@ -74,7 +74,7 @@ export function Palette(props: Props) {
     setFavorites(next);
     writePref('favorites', next);
   };
-  const editable = custom.find((o) => o.id === stampType);
+  const editable = custom.find((o) => o.id === stampType && !o.hidden);
 
   const position = (event: PointerEvent) => ({
     x: event.clientX,
@@ -236,6 +236,8 @@ export function Palette(props: Props) {
               ? undefined
               : () => {
                   props.onSaveCustom({ ...editing, hidden: true });
+                  // It was the one being stamped. Choosing it again puts it down.
+                  if (stampType === editing.id) props.onStamp(editing.id);
                   setEditing(undefined);
                 }
           }

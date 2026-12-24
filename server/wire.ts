@@ -115,3 +115,14 @@ export function readPush(info: Record<string, unknown>, parts: StepPart[]): Push
   if (next !== stepCount) return undefined;
   return { pushId, base, stepCount, reset: reset === true, revive: revive === true };
 }
+
+/** What a deletion's address says. Undefined when it makes no sense. */
+export function readDeletion(
+  query: Pick<URLSearchParams, 'get'>,
+): { pushId: string; base: number } | undefined {
+  const pushId = query.get('push');
+  const base = query.get('base') ?? '';
+  // An empty or missing one would count as 0.
+  if (!isId(pushId) || !/^\d{1,15}$/.test(base)) return undefined;
+  return { pushId, base: Number(base) };
+}

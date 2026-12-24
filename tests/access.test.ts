@@ -68,7 +68,16 @@ describe('Access token', () => {
       aud: 'site-aud',
       exp: 9999999999,
     });
-    for (const token of [`${head}.${forged}.${signature}`, null, '', 'abc', '%.%.%']) {
+    const nothing = Buffer.from('null').toString('base64url');
+    for (const token of [
+      `${head}.${forged}.${signature}`,
+      `${nothing}.${forged}.${signature}`,
+      `${head}.${nothing}.${signature}`,
+      null,
+      '',
+      'abc',
+      '%.%.%',
+    ]) {
       expect(await isValidAccessToken(token, config, getKeys)).toBe(false);
     }
   });

@@ -48,10 +48,13 @@
           var use = function () {
             if (found.waiting) found.waiting.postMessage('use-now');
           };
+          var watch = function () {
+            if (found.installing) found.installing.addEventListener('statechange', use);
+          };
           use();
-          found.addEventListener('updatefound', function () {
-            found.installing.addEventListener('statechange', use);
-          });
+          // One may be on its way already, and then 'updatefound' has been and gone.
+          watch();
+          found.addEventListener('updatefound', watch);
           found.update().catch(function () {});
         });
       }, 8000);

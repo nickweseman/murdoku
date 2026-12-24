@@ -3,6 +3,7 @@ import type { Grid } from '../model/puzzle.ts';
 import { areasOfRoom, changeRoom, paintFloor, ROOM_TINTS, separateAreas } from '../model/rooms.ts';
 import { FloorSwatch } from './BoardArt.tsx';
 import { Sheet } from './Sheet.tsx';
+import { TextField } from './TextField.tsx';
 
 /** Everything about one room besides its name: color, floor, type and joined areas. */
 export function RoomMenu(props: {
@@ -19,37 +20,27 @@ export function RoomMenu(props: {
   const types = [...new Set(grid.rooms.flatMap((r) => r.type ?? []))];
   const floors = new Set(room.squares.map((square) => grid.floors[square] ?? ''));
   const areas = areasOfRoom(grid, roomId).length;
-  const setText = (field: 'name' | 'type', value: string) =>
-    onEdit((g) => changeRoom(g, roomId, { [field]: value.trim() }));
 
   return (
     <Sheet title={room.name || 'Room'} onClose={props.onClose}>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm text-(--text-muted)">Name</span>
-        <input
-          className="field"
-          defaultValue={room.name}
-          maxLength={80}
-          autoComplete="off"
-          onBlur={(event) => setText('name', event.currentTarget.value)}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm text-(--text-muted)">Kind of room, such as Habitat</span>
-        <input
-          className="field"
-          defaultValue={room.type ?? ''}
-          maxLength={80}
-          autoComplete="off"
-          list="room-types"
-          onBlur={(event) => setText('type', event.currentTarget.value)}
-        />
-        <datalist id="room-types">
-          {types.map((type) => (
-            <option key={type} value={type} />
-          ))}
-        </datalist>
-      </label>
+      <TextField
+        label="Name"
+        value={room.name}
+        max={80}
+        onSave={(name) => onEdit((g) => changeRoom(g, roomId, { name }))}
+      />
+      <TextField
+        label="Kind of room, such as Habitat"
+        value={room.type ?? ''}
+        max={80}
+        list="room-types"
+        onSave={(type) => onEdit((g) => changeRoom(g, roomId, { type }))}
+      />
+      <datalist id="room-types">
+        {types.map((type) => (
+          <option key={type} value={type} />
+        ))}
+      </datalist>
       <fieldset>
         <legend className="mb-1 text-sm text-(--text-muted)">Color</legend>
         <div className="grid grid-cols-6 gap-2">

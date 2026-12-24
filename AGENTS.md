@@ -29,7 +29,8 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 - **Phase 5: CLOSED / approved (owner, 2026-12-24).** Page photos: capture, lining up, tracing, page viewer and crops from a
   page (`aabeca2`, `27b5512`, `0170926`). Asked whether a real page lined up on the phone and the computer, the owner said yes.
   They didn't mention the size guess, HEIC files or a photo syncing between devices.
-- `npm test` 208/208.
+- **Bug fixes after a full review (2026-12-24):** done; waiting for the owner to try them. See "Bug fix record".
+- `npm test` 227/227.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
@@ -58,7 +59,10 @@ Still open from Phase 4: once real marks have synced, look at the live processin
 - The open try is wherever the history is now; the others hold their own `at` and `tip`. `switchTry` saves
   the open one's place first.
 - Undo covers everything in `board`. Notes, ticked clues, struck people, room codes and time are outside it.
-- An attempt that was never touched isn't saved. The one shown is the latest that isn't abandoned.
+- An attempt that was never touched isn't saved, not even its time. The one shown is the latest that isn't abandoned.
+  Start over on a finished case shows a blank one until the page is reloaded; if nothing was marked, the finished one is back then.
+- Placements of people who were deleted from the case stay stored, because undo can bring them back. Play mode works on
+  `withoutAbsent` and saves through `changePresent`, so they hold no square and shade nothing.
 - Marking skips squares that hold a person, because their marks are out of sight.
 - A room's name takes a tap only while nobody is chosen or a rule is being written; otherwise the tap goes
   to the square under it.
@@ -161,6 +165,11 @@ making and deleting a temporary database for the restore rehearsal.
   or attempt on screen is saved with the `View` it was loaded with; a `StaleError` means storage has a newer one, so
   load that. Never save around this, or a synced change can be overwritten.
 - Sync never overwrites something that is waiting here. What changed on both sides becomes a question.
+- Every tab has its own list of questions. An answer checks the stored entry first (`isStale`), because another tab may have
+  answered. What a question depends on must be stored before the cursor moves on (`contested`), or a restart loses it.
+- Time played goes through `keepTime` with the attempt's id. The timer reports late, when another attempt may be open.
+- Two boards can be on one page, so ids inside an SVG carry the board's own prefix. Memos that use objects also depend on
+  the assets, which load after the board.
 - The service worker must never answer `/api/` or `/cdn-cgi/` (signing in happens there), never keep a redirected
   answer, and never take over without the player's tap.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
@@ -224,6 +233,39 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 
 ## History
+
+### Bug fix record (2026-12-24)
+
+The owner pasted a review of the whole app and asked for its bugs to be fixed. All of them were read against the code first.
+
+**What changed for the player**
+
+- *Building:* an object larger than the board can't be dropped; turning or flipping onto a cut-away square does nothing, and
+  turning says so; a stretched box stops at a gap; the room box keeps what was typed when it closes; changing a clue no longer
+  overrides the chosen man or woman; shortcuts do nothing while a box is open.
+- *Playing:* placing lets go of the person; their clue fades; an X hides initials from Mark; choosing the same person with X or
+  Symbols goes back to Mark; Space and Enter choose or fill; holding Erase asks about clearing; a rule being written survives
+  other tabs; Undo and Redo close a preview; unnamed rooms no longer take taps; the room under a pointed name lights up.
+- *Boards:* sorting by recently played and by status, and a count of boards, in progress and finished.
+- *Syncing:* an unread record stays in the notice until it can be read, and is tried again when the app opens; an archived
+  board against one that isn't is a question; an own object isn't taken in without its picture.
+
+**What was behind the worst ones**
+
+- Marks still being saved could bring a deleted board's attempt back: now a `GoneError`, which drops them quietly.
+- New marks for a board waiting to be deleted were forgotten after a restart: `contested` on the board's entry.
+- A question answered in one tab could be answered again in another: see the rules.
+- The last seconds of the timer went to the attempt opened by Start over.
+- Assets that finished loading late replaced newer ones, and an export could miss them: exports read storage.
+- Server: a token whose parts are `null` is refused instead of failing, and a deletion needs a real revision.
+
+**Checks:** Vitest, typecheck, build and format check. In the built-in Chromium at 1280×800 and an emulated 375×812, with two
+grids: placing, going back to Mark, rule writing across tabs and by keyboard, holding Erase, a preview with Undo, the timer
+with Start over and a reload from another tab, a placed person deleted, the room box closed with Escape, library counts.
+
+**Not checked:** a real phone, Edge, the live site, two real tabs with a question, the recovery script in `index.html`, and on
+screen: turning, flipping and stretching, right-click, tries side by side, the new sorts and own objects.
+
 
 ### Phase 5 record (2026-12-24)
 

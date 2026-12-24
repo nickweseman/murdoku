@@ -52,7 +52,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
   const { attempt, change } = context;
   const { id } = person;
   const selected = context.ownerId === id;
-  const picked = context.targets.some((t) => t.kind === 'person' && t.personId === id);
+  const picked = context.litTargets.some((t) => t.kind === 'person' && t.personId === id);
   const marks = attempt.clueMarks[id] ?? { used: false, highlighted: false };
   const struck = attempt.struckPeople.includes(id);
   const setMarks = (fields: Partial<typeof marks>) =>
@@ -63,6 +63,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
       data-selected={selected}
       data-picked={picked}
       data-struck={struck}
+      data-placed={attempt.board.placements[id] !== undefined}
       data-highlighted={marks.highlighted}
     >
       <button

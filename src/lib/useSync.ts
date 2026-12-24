@@ -28,7 +28,10 @@ export function useSync(
   enabled: boolean,
   /** Records that are different in storage now, because of a sync or another tab. */
   onChanged: (keys: string[]) => void,
-): SyncState & { answer: (question: Question, choice: Choice) => Promise<void> } {
+): SyncState & {
+  /** False if the question was already answered in another tab. */
+  answer: (question: Question, choice: Choice) => Promise<boolean>;
+} {
   const [state, setState] = useState<SyncState>({
     state: 'starting',
     waiting: 0,
@@ -90,7 +93,16 @@ export function useSync(
     tabs.current =
       typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('murdoku');
     if (tabs.current) {
-      tabs.current.onmessage = ({ data }: MessageEvent<string[]>) => changed.current(data);
+      tabs.current.onmessage = ({ data }: MessageEvent<string[]>) => {
+        changed.current(data);
+        const before = sync.questions().length;
+        if (before === 0) return;
+        const update = () => {
+          const questions = sync.questions();
+          if (questions.length !== before) setState((old) => ({ ...old, questions }));
+        };
+        void sync.tidy().then(update, () => {});
+      };
     }
     const stop = onSaved((keys) => {
       tabs.current?.postMessage(keys);
@@ -117,14 +129,15 @@ export function useSync(
       tabs.current?.close();
       tabs.current = undefined;
     };
-  }, [enabled, run]);
+  }, [enabled, run, sync]);
 
   const answer = useCallback(
     async (question: Question, choice: Choice) => {
       const keys = await alone(() => sync.answer(question, choice));
       setState((old) => ({ ...old, questions: sync.questions() }));
-      announce(keys);
+      if (keys) announce(keys);
       void run();
+      return keys !== undefined;
     },
     [sync, announce, run],
   );

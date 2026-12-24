@@ -118,6 +118,8 @@ export interface SyncEntry {
   waiting: false | 'clock' | 'content';
   /** Deleted here. For an attempt, together with this board. */
   deleted?: true | string;
+  /** Changed elsewhere since it was deleted here. The player has to say which counts. */
+  contested?: true;
   /** The player already said to delete it, whatever changed elsewhere. */
   sure?: true;
   /** Bring it back on the server, where it was deleted. */
@@ -150,6 +152,8 @@ export const readEntry = (store: Stores, key: string) =>
 /** The stored version that a copy on screen came from. Saving the copy moves it along. */
 export interface View {
   mark: string;
+  /** It has been in storage. If it isn't there now, it was deleted. */
+  stored?: true;
 }
 const views = new WeakMap<object, View>();
 /** For a board or attempt just read from storage, or a new one. */
@@ -157,6 +161,8 @@ export const viewOf = (loaded: object): View => views.get(loaded) ?? { mark: '' 
 
 /** The record was changed by a sync or another tab, so saving the older copy would undo that. */
 export class StaleError extends Error {}
+/** It was deleted, so there is nothing left to save it for. */
+export class GoneError extends StaleError {}
 
 const listeners = new Set<(keys: string[]) => void>();
 /** Reports changes made here, after they are saved. */
@@ -175,7 +181,7 @@ async function writing(work: (store: Stores, touch: Touch) => Promise<void>): Pr
     work(store, async (key, change = 'content', view) => {
       const entry = await readEntry(store, key);
       if (view && (entry?.mark ?? '') !== view.mark) throw new StaleError(key);
-      const { deleted: _, sure: __, ...rest } = entry ?? NEW_ENTRY;
+      const { deleted: _, sure: __, contested: ___, ...rest } = entry ?? NEW_ENTRY;
       const mark = crypto.randomUUID();
       const waiting =
         change === 'clock' && entry && entry.waiting !== 'content' ? 'clock' : 'content';
@@ -184,7 +190,7 @@ async function writing(work: (store: Stores, touch: Touch) => Promise<void>): Pr
       keys.push(key);
     }),
   );
-  for (const [view, mark] of moved) view.mark = mark;
+  for (const [view, mark] of moved) Object.assign(view, { mark, stored: true } satisfies View);
   for (const listener of listeners) listener(keys);
 }
 
@@ -198,7 +204,7 @@ export async function readBoard(
   if (puzzle === undefined) return { damaged: false };
   const draft = readDraft({ puzzle, history: await done(store('histories').get(id)) });
   const entry = await readEntry(store, keyOf('puzzle', id));
-  if (draft) views.set(draft, { mark: entry?.mark ?? '' });
+  if (draft) views.set(draft, { mark: entry?.mark ?? '', stored: true });
   return { draft, damaged: !draft };
 }
 
@@ -399,7 +405,13 @@ export async function deleteBoard(id: string): Promise<void> {
       const known = await readEntry(store, attemptKey);
       if (known) {
         store('sync').put(
-          { ...known, waiting: false, deleted: id } satisfies SyncEntry,
+          // A new mark, so marks still being saved in another tab can't bring it back.
+          {
+            ...known,
+            mark: crypto.randomUUID(),
+            waiting: false,
+            deleted: id,
+          } satisfies SyncEntry,
           attemptKey,
         );
       }
@@ -426,10 +438,18 @@ async function onlyClock(store: Stores, attempt: Attempt): Promise<boolean> {
   );
 }
 
-/** With a `view`, for one attempt, it throws a StaleError like `saveBoards`. */
+/**
+ * With a `view`, for one attempt, it throws a StaleError like `saveBoards`, or a GoneError if the
+ * attempt or its board was deleted.
+ */
 export const saveAttempts = (attempts: Attempt[], view?: View): Promise<void> =>
   writing(async (store, touch) => {
     for (const attempt of attempts) {
+      if (view) {
+        const here = await done(store('attempts').getKey(attempt.id));
+        const board = await readEntry(store, keyOf('puzzle', attempt.puzzleId));
+        if ((view.stored && here === undefined) || board?.deleted) throw new GoneError(attempt.id);
+      }
       const change = (await onlyClock(store, attempt)) ? 'clock' : 'content';
       await touch(keyOf('attempt', attempt.id), change, view);
     }
@@ -474,12 +494,26 @@ export function loadAttempts(puzzleId: string): Promise<{ attempts: Attempt[]; d
       const parsed = attemptSchema.safeParse({ ...item, history });
       if (parsed.success) {
         const entry = await readEntry(store, keyOf('attempt', item.id));
-        views.set(parsed.data, { mark: entry?.mark ?? '' });
+        views.set(parsed.data, { mark: entry?.mark ?? '', stored: true });
         attempts.push(parsed.data);
       } else damaged++;
     }
     attempts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return { attempts, damaged };
+  });
+}
+
+/** When each board was last played, by puzzle id. */
+export function listPlayed(): Promise<Map<string, string>> {
+  return inTransaction('readonly', async (store) => {
+    const saved = (await done(store('attempts').getAll())) as Partial<Attempt>[];
+    const played = new Map<string, string>();
+    for (const { puzzleId, updatedAt } of saved) {
+      if (puzzleId && updatedAt && updatedAt > (played.get(puzzleId) ?? '')) {
+        played.set(puzzleId, updatedAt);
+      }
+    }
+    return played;
   });
 }
 
@@ -527,7 +561,7 @@ export function createSaver<T>(
       } catch (error) {
         if (error instanceof StaleError) {
           failed.delete(id);
-          onStale(item);
+          if (!(error instanceof GoneError)) onStale(item);
         } else failed.set(id, item);
       }
     }

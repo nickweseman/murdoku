@@ -14,6 +14,7 @@ import type { Grid, Puzzle } from '../model/puzzle.ts';
 import {
   createSaver,
   deleteBoard,
+  listPlayed,
   listProgress,
   listPuzzles,
   loadBoard,
@@ -34,6 +35,8 @@ export interface LibraryActions {
     puzzles: Puzzle[];
     damaged: number;
     progress: Map<string, Progress>;
+    /** When each board was last played, by puzzle id. */
+    played: Map<string, string>;
   }>;
   open: (id: string) => Promise<void>;
   /** A blank board is saved with its first change, so unused ones don't pile up. */
@@ -173,7 +176,11 @@ export function useDraft(onProblem: (text: string) => void) {
       settle,
       async list() {
         await saver.settled();
-        return { ...(await listPuzzles()), progress: await listProgress() };
+        return {
+          ...(await listPuzzles()),
+          progress: await listProgress(),
+          played: await listPlayed(),
+        };
       },
       async open(id) {
         await settle();

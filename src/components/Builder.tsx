@@ -33,6 +33,7 @@ import { GridTabs } from './GridTabs.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Palette } from './Palette.tsx';
 import { RoomMenu } from './RoomMenu.tsx';
+import { sheetOpen } from './Sheet.tsx';
 
 const TOOLS: {
   tool: Exclude<Tool, 'stamp' | 'join'>;
@@ -168,6 +169,9 @@ export function Builder(props: {
     if (isEmpty(selection)) return;
     switch (action) {
       case 'rotate':
+        if (selected && rotateObject(grid, selected.id) === grid) {
+          return props.onProblem('There is no room to turn this here.');
+        }
         return selected && edit((g) => rotateObject(g, selected.id));
       case 'occupy':
         return selected && edit((g) => toggleOccupiable(g, selected.id));
@@ -195,7 +199,7 @@ export function Builder(props: {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!props.shortcuts || roomMenu || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!props.shortcuts || sheetOpen() || event.altKey || event.ctrlKey || event.metaKey) return;
     if ((event.target as HTMLElement).matches('input:not([type=checkbox]), textarea, select'))
       return;
     const key = event.key.toLowerCase();

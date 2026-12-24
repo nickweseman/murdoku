@@ -14,6 +14,7 @@ import {
   confirmDeleted,
   confirmSaved,
   deleteQuietly,
+  entryOf,
   forgetServer,
   listWaiting,
   missingPictures,
@@ -36,9 +37,17 @@ import {
  * left alone while taking in, and sending it is what finds out that the server has a newer one.
  */
 
+/** `asked` is what was known about the server's side when the question came up. */
 export type Question =
-  | { type: 'changed'; key: string; mine: LocalRecord; theirs: LocalRecord; server: ServerState }
-  | { type: 'deleted-there'; key: string; board: Puzzle }
+  | {
+      type: 'changed';
+      key: string;
+      asked: string;
+      mine: LocalRecord;
+      theirs: LocalRecord;
+      server: ServerState;
+    }
+  | { type: 'deleted-there'; key: string; asked: string; board: Puzzle }
   | { type: 'deleted-here'; key: string; board: Puzzle; revision: number };
 
 /** `mine` is this device's side: its copy, or its deletion. */
@@ -96,6 +105,16 @@ async function documentOf(record: LocalRecord): Promise<object> {
   return picture ? { ...object, pictureId: await pictureName(picture) } : object;
 }
 
+const knownOf = ({ revision, generation }: SyncEntry) => `${revision} ${generation}`;
+
+/** Another tab can answer a question too, and this one must not act on it after that. */
+function isStale(question: Question, entry: SyncEntry | undefined): boolean {
+  if (!entry) return true;
+  if (question.type === 'deleted-here') return !entry.deleted || entry.sure === true;
+  if (knownOf(entry) !== question.asked) return true;
+  return question.type === 'changed' ? !entry.waiting : entry.revive === true;
+}
+
 const boardOf = (record: LocalRecord) =>
   record.kind === 'puzzle' ? record.value.puzzle : undefined;
 
@@ -104,6 +123,16 @@ export function createSync(api: SyncApi, build: string) {
   /** Pictures the server doesn't have either. Asked for again after a restart. */
   const lostPictures = new Set<string>();
   let result: SyncResult = { changed: [], failed: [] };
+  /** Whether what couldn't be read before was tried again since the app was opened. */
+  let triedAgain = false;
+
+  /** Drops the questions that were answered in another tab. */
+  async function tidy(): Promise<void> {
+    for (const question of [...questions.values()]) {
+      const stale = isStale(question, await entryOf(question.key));
+      if (stale && questions.get(question.key) === question) questions.delete(question.key);
+    }
+  }
 
   /** Reads a record from the server. Undefined when it's gone, `unreadable` when it makes no sense here. */
   async function fetchRecord(
@@ -144,7 +173,12 @@ export function createSync(api: SyncApi, build: string) {
     }
     if (kind === 'object') {
       const { pictureId, ...object } = value;
-      if (typeof pictureId === 'string') object.picture = await api.getPicture(pictureId);
+      if (typeof pictureId === 'string') {
+        const picture = await api.getPicture(pictureId);
+        // Without it the object here would lose its picture, and then send that on.
+        if (picture === undefined) return undefined;
+        object.picture = picture;
+      }
       const parsed = customObjectSchema.safeParse(object);
       return parsed.success ? { kind, value: parsed.data } : undefined;
     }
@@ -170,8 +204,18 @@ export function createSync(api: SyncApi, build: string) {
       cursor = undefined;
       changes = await api.changes(0);
     }
-    for (const { kind, id, revision } of changes.records) {
+    const unread = new Set(cursor?.build === build ? cursor.unread : []);
+    const records: { kind: SyncedKind; id: string; revision?: number }[] = [...changes.records];
+    if (!triedAgain) {
+      const listed = new Set(records.map(({ kind, id }) => keyOf(kind, id)));
+      for (const key of unread) {
+        const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+        if (!listed.has(key)) records.push({ kind: kind as SyncedKind, id });
+      }
+    }
+    for (const { kind, id, revision } of records) {
       const key = keyOf(kind, id);
+      unread.delete(key);
       const { exists, entry, record: mine } = await readRecord(kind, id);
       if (entry?.revision === revision) continue;
       // Asked again below, about what the server has now.
@@ -183,7 +227,7 @@ export function createSync(api: SyncApi, build: string) {
         id,
         steps && entry && !entry.deleted ? { steps, generation: entry.generation } : undefined,
       );
-      if (found === 'unreadable') result.failed.push(key);
+      if (found === 'unreadable') unread.add(key);
       if (!found || found === 'unreadable') continue;
       if (found.record.kind === 'attempt' && (await askAboutMarks(found.record.value))) continue;
       if (await takeRecord(found.record, found.server, entry?.mark)) result.changed.push(key);
@@ -191,22 +235,36 @@ export function createSync(api: SyncApi, build: string) {
     for (const { kind, id } of changes.deleted) {
       const key = keyOf(kind, id);
       questions.delete(key);
+      unread.delete(key);
       if (kind === 'puzzle' && (await deleteQuietly(id))) result.changed.push(key);
     }
-    await saveCursor({ since: changes.change, epoch: changes.epoch, build });
+    triedAgain = true;
+    // Mentioned until they can be read, not only the first time.
+    result.failed.push(...unread);
+    await saveCursor({
+      since: changes.change,
+      epoch: changes.epoch,
+      build,
+      ...(unread.size > 0 && { unread: [...unread] }),
+    });
   }
 
   /** New marks arrived for a board that is about to be deleted. */
   async function askAboutMarks({ puzzleId }: Attempt): Promise<boolean> {
     const { entry } = await readRecord('puzzle', puzzleId);
     if (!entry?.deleted) return false;
-    if (!entry.sure) await askAboutDeletion(puzzleId);
+    if (!entry.sure) {
+      // The server won't mention these marks again, so remember them until the player has chosen.
+      await updateEntry(keyOf('puzzle', puzzleId), (now) => ({ ...now, contested: true }));
+      await askAboutDeletion(puzzleId);
+    }
     return true;
   }
 
   async function askAboutDeletion(id: string): Promise<void> {
     const found = await fetchRecord('puzzle', id);
-    if (!found) return;
+    // Deleted there as well, so there is nothing left to decide.
+    if (!found) return confirmDeleted(id);
     if (found === 'unreadable') {
       result.failed.push(keyOf('puzzle', id));
       return;
@@ -248,6 +306,7 @@ export function createSync(api: SyncApi, build: string) {
   }
 
   async function sendDeletion({ id, key, entry }: Waiting): Promise<void> {
+    if (entry.contested && !entry.sure) return askAboutDeletion(id);
     let base = entry.revision;
     for (let tries = 0; tries < 3; tries++) {
       const answer = await api.remove('puzzle', id, crypto.randomUUID(), base);
@@ -327,7 +386,7 @@ export function createSync(api: SyncApi, build: string) {
         case 'deleted': {
           const puzzle = boardOf(record);
           if (!puzzle) throw new SyncError('trouble');
-          questions.set(key, { type: 'deleted-there', key, board: puzzle });
+          questions.set(key, { type: 'deleted-there', key, asked: knownOf(entry), board: puzzle });
           return;
         }
         case 'changed': {
@@ -354,7 +413,7 @@ export function createSync(api: SyncApi, build: string) {
     const board = record && boardOf(record);
     if (!board || !entry || entry.waiting) return;
     const key = keyOf('puzzle', id);
-    questions.set(key, { type: 'deleted-there', key, board });
+    questions.set(key, { type: 'deleted-there', key, asked: knownOf(entry), board });
   }
 
   /** Both sides changed. True when there is nothing more to send now. */
@@ -380,7 +439,8 @@ export function createSync(api: SyncApi, build: string) {
       return false;
     }
     if (mine.kind === 'puzzle' && theirs.kind === 'puzzle') {
-      if (sameBoard(mine.value.puzzle, theirs.value.puzzle)) {
+      const [here, there] = [mine.value.puzzle, theirs.value.puzzle];
+      if (sameBoard(here, there) && here.archived === there.archived) {
         // The same board, perhaps moved here in a file. Keep the longer undo history.
         if (mine.value.history.steps.length <= theirs.value.history.steps.length)
           return take(theirs);
@@ -397,9 +457,10 @@ export function createSync(api: SyncApi, build: string) {
         return take({ kind: 'attempt', value }, longer && 'clock');
       }
     }
-    questions.set(key, { type: 'changed', key, mine, theirs, server });
+    questions.set(key, { type: 'changed', key, asked: knownOf(entry), mine, theirs, server });
     return true;
   }
+
   async function fetchPictures(): Promise<void> {
     for (const id of await missingPictures()) {
       if (lostPictures.has(id)) continue;
@@ -418,6 +479,7 @@ export function createSync(api: SyncApi, build: string) {
       (await listWaiting()).filter(({ entry }) => entry.waiting === 'content').length,
     /** Throws a SyncError if it can't be finished now. What was done until then stays done. */
     async run(): Promise<SyncResult> {
+      await tidy();
       await takeIn();
       await sendAll();
       await fetchPictures();
@@ -429,9 +491,17 @@ export function createSync(api: SyncApi, build: string) {
       result = { changed: [], failed: [] };
       return now;
     },
-    /** Carries out the player's choice. Returns the records that are different here now. */
-    async answer(question: Question, choice: Choice): Promise<string[]> {
+    tidy,
+    /**
+     * Carries out the player's choice. Returns the records that are different here now, or undefined
+     * if the question was already answered in another tab.
+     */
+    async answer(question: Question, choice: Choice): Promise<string[] | undefined> {
       const { key } = question;
+      if (isStale(question, await entryOf(key))) {
+        await tidy();
+        return undefined;
+      }
       const id = key.slice(key.indexOf(':') + 1);
       if (question.type === 'changed') {
         await chooseCopy(question.theirs, question.server, choice);

@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 
+/** Shortcuts for the board must do nothing while any box covers it. */
+export const sheetOpen = () => document.querySelector('dialog.sheet[open]') !== null;
+
 /** A box over the page. Escape, the close button and a click outside all close it. */
 export function Sheet(props: {
   title: string;

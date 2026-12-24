@@ -115,6 +115,13 @@ export function changePerson(puzzle: Puzzle, id: string, fields: Partial<Person>
   };
 }
 
+/** Also suggests man or woman from the clue, unless the player has already chosen. */
+export function changeClue(puzzle: Puzzle, id: string, clue: string): Puzzle {
+  const person = puzzle.people.find((p) => p.id === id);
+  const gender = person?.gender ?? genderFromClue(clue);
+  return changePerson(puzzle, id, { clue, gender });
+}
+
 export const removePerson = (puzzle: Puzzle, id: string): Puzzle => ({
   ...puzzle,
   people: puzzle.people.filter((person) => person.id !== id),

@@ -496,6 +496,98 @@ describe('deleting', () => {
   });
 });
 
+describe('a question that outlives the tab', () => {
+  it('asks again about newer marks after the app was closed', async () => {
+    const { attempt, id } = await shared();
+    // Deleted without a connection, and the marks arrive before the deletion is sent.
+    await b.mark(cross(attempt, '4,4'));
+    await b.run();
+    await a.remove(id);
+    server.fail('pull', 'after');
+    await a.run().catch(() => {});
+    await a.run();
+    expect(a.questions()).toMatchObject([{ type: 'deleted-here' }]);
+    const reopened = await testDevice('one', a.storage);
+    await reopened.run();
+    expect(reopened.questions()).toMatchObject([{ type: 'deleted-here' }]);
+    await b.run();
+    expect(await b.attempts(id)).toHaveLength(1);
+    await reopened.answer(reopened.questions()[0]!, 'theirs');
+    await reopened.run();
+    expect((await reopened.attempts(id))[0]!.history.steps).toHaveLength(2);
+  });
+
+  it.each(['mine', 'theirs'] as const)(
+    'drops it when another tab chose %s, and does nothing with a late answer',
+    async (choice) => {
+      const { attempt, id } = await shared();
+      await a.mark(cross(attempt, '4,4'));
+      await b.mark(cross(attempt, '5,5'));
+      await a.run();
+      await b.run();
+      const tab = await testDevice('one', b.storage);
+      await tab.run();
+      const late = tab.questions()[0]!;
+      await b.answer(b.questions()[0]!, choice);
+      const before = await b.everything();
+      expect(await tab.answer(late, choice === 'mine' ? 'theirs' : 'mine')).toBeUndefined();
+      expect(await b.everything()).toEqual(before);
+      expect(tab.questions()).toEqual([]);
+      await b.run();
+      await a.run();
+      await sameEverywhere();
+      expect(await a.attempts(id)).toHaveLength(2);
+    },
+  );
+
+  it('drops one about a deleted board that another tab kept', async () => {
+    const { attempt, id } = await shared();
+    await b.mark(cross(attempt, '4,4'));
+    await a.remove(id);
+    await a.run();
+    await b.run();
+    const tab = await testDevice('one', b.storage);
+    await tab.run();
+    const late = tab.questions()[0]!;
+    await b.answer(b.questions()[0]!, 'mine');
+    await b.run();
+    expect(await tab.answer(late, 'theirs')).toBeUndefined();
+    expect(await b.attempts(id)).toHaveLength(1);
+  });
+
+  it('asks when only one side put the board in the archive', async () => {
+    const { draft, id } = await shared();
+    const archived = (value: boolean, title: string) => ({
+      ...draft,
+      puzzle: { ...draft.puzzle, archived: value, title },
+    });
+    await a.save(archived(true, 'Same'));
+    await b.save(archived(false, 'Same'));
+    await a.run();
+    await b.run();
+    expect(b.questions()).toMatchObject([{ type: 'changed', key: `puzzle:${id}` }]);
+    expect((await b.board(id))!.puzzle.archived).toBe(false);
+  });
+});
+
+describe('marks on a board that was deleted', () => {
+  it.each([true, false])('don’t bring it back (synced before: %s)', async (synced) => {
+    const draft = createDraft();
+    const attempt = cross(createAttempt(draft.puzzle), '1,1');
+    const { id } = draft.puzzle;
+    await a.save(draft);
+    await a.mark(attempt);
+    if (synced) await a.run();
+    const onScreen = (await a.attempts(id))[0]!;
+    const view = a.store.viewOf(onScreen);
+    await a.remove(id);
+    await expect(
+      a.here(() => a.store.saveAttempts([cross(onScreen, '2,2')], view)),
+    ).rejects.toThrow(a.store.GoneError);
+    expect(await a.everything()).toEqual({ drafts: [], attempts: [], damaged: 0 });
+  });
+});
+
 describe('copies that are out of date', () => {
   it('can’t be saved over a newer version', async () => {
     const { draft, id } = await shared();
@@ -558,11 +650,51 @@ describe('unusual moments', () => {
     change(`json_set(doc, '$.solution', 'x')`);
     expect((await b.run()).failed).toEqual([`puzzle:${id}`]);
     expect((await b.board(id))!.puzzle.title).toBe('Zoo');
-    expect((await b.run()).failed).toEqual([]);
+    // Still mentioned, because it still can't be read.
+    expect((await b.run()).failed).toEqual([`puzzle:${id}`]);
     server.db.raw.exec(`UPDATE puzzles SET doc = json_remove(doc, '$.solution')`);
     expect((await b.run()).changed).toEqual([]);
     const updated = await testDevice('two', b.storage);
     expect((await updated.run()).changed).toEqual([`puzzle:${id}`]);
+  });
+
+  it('tries a record it couldn’t read again when the app is opened', async () => {
+    const { id } = await shared();
+    const change = (sql: string) => server.db.raw.exec(`UPDATE puzzles SET doc = ${sql}`);
+    change(`json_set(doc, '$.solution', 'x')`);
+    server.db.raw.exec(`UPDATE sync_state SET change = change + 1; UPDATE puzzles SET
+      revision = revision + 1, change = (SELECT change FROM sync_state)`);
+    await b.run();
+    const reopened = await testDevice('one', b.storage);
+    expect((await reopened.run()).failed).toEqual([`puzzle:${id}`]);
+    change(`json_remove(doc, '$.solution')`);
+    const later = await testDevice('one', b.storage);
+    expect(await later.run()).toEqual({ changed: [`puzzle:${id}`], failed: [] });
+    expect((await later.run()).failed).toEqual([]);
+  });
+
+  it('keeps an own object as it is when its picture is missing on the server', async () => {
+    const picture = 'data:image/png;base64,AAAA';
+    const robot: CustomObject = {
+      id: 'robot',
+      name: 'Robot',
+      picture,
+      width: 1,
+      height: 1,
+      canBeOccupied: false,
+      hidden: false,
+      createdAt: '2026-12-23T00:00:00.000Z',
+    };
+    const save = (object: CustomObject) =>
+      a.here(() => a.store.saveAssets({ customObjects: [object], pictures: {} }));
+    await save(robot);
+    await a.run();
+    await b.run();
+    await save({ ...robot, name: 'Renamed' });
+    await a.run();
+    server.api.getPicture = async () => undefined;
+    expect((await b.run()).failed).toEqual(['object:robot']);
+    expect((await b.here(() => b.store.loadAssets())).customObjects).toEqual([robot]);
   });
 
   it('goes on with other boards when one is refused', async () => {

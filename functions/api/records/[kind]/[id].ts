@@ -8,6 +8,7 @@ import {
   KINDS,
   MAX_BODY,
   MAX_LINE,
+  readDeletion,
   readPush,
   type Kind,
   type PushResult,
@@ -58,9 +59,7 @@ export const onRequestDelete = (context: Context) =>
   guarded(async () => {
     const at = target(context);
     if (!at) return refuse(404, 'Not found');
-    const query = new URL(context.request.url).searchParams;
-    const pushId = query.get('push');
-    const base = Number(query.get('base'));
-    if (!isId(pushId) || !Number.isSafeInteger(base)) return refuse(400, 'Not a deletion');
-    return respond(await deleteRecord(context.env.DB!, at.kind, at.id, { pushId, base }));
+    const deletion = readDeletion(new URL(context.request.url).searchParams);
+    if (!deletion) return refuse(400, 'Not a deletion');
+    return respond(await deleteRecord(context.env.DB!, at.kind, at.id, deletion));
   });

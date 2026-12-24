@@ -6,7 +6,7 @@ import { Library } from './components/Library.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { PagesProvider } from './components/PagePanel.tsx';
 import { Player } from './components/play/Player.tsx';
-import { Sheet } from './components/Sheet.tsx';
+import { Sheet, sheetOpen } from './components/Sheet.tsx';
 import { WhichCopy } from './components/WhichCopy.tsx';
 import { loadBoard } from './lib/draftStore.ts';
 import { checkHealth } from './lib/health.ts';
@@ -132,7 +132,8 @@ export function App() {
   }, [puzzle, marked]);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (dialog || labeling || asking || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+    if (dialog || labeling || asking || sheetOpen()) return;
+    if (event.altKey || !(event.ctrlKey || event.metaKey)) return;
     if ((event.target as HTMLElement).matches('input:not([type=checkbox]), textarea')) return;
     const key = event.key.toLowerCase();
     const run = (action: () => void) => {
@@ -311,6 +312,7 @@ export function App() {
           <Player
             key={`${draft.puzzle.id} ${marks.replaced}`}
             puzzle={draft.puzzle}
+            assets={assets.assets}
             state={marks}
             shortcuts={!dialog && !labeling && !asking}
             onLabel={(stepId) => setLabeling({ stepId })}
@@ -343,7 +345,9 @@ export function App() {
                 // Strokes still being saved belong to the copy that is being chosen or set aside.
                 await library.settle();
                 await marks.settle();
-                await sync.answer(asking.question, choice);
+                if (!(await sync.answer(asking.question, choice))) {
+                  setProblem('That was already decided in another tab, so nothing was changed.');
+                }
               } catch {
                 setProblem('That choice couldn’t be saved. Both copies are still there.');
               }

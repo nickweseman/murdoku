@@ -17,7 +17,7 @@ function describe(record: LocalRecord): string[] {
     const rooms = puzzle.grids.reduce((n, grid) => n + grid.rooms.length, 0);
     const objects = puzzle.grids.reduce((n, grid) => n + grid.objects.length, 0);
     return [
-      `Changed ${when(puzzle.updatedAt)}`,
+      `Changed ${when(puzzle.updatedAt)}` + (puzzle.archived ? '. Archived' : ''),
       [count(rooms, 'room'), count(objects, 'object')].join(', '),
       [
         puzzle.people.length === 1 ? '1 person' : `${puzzle.people.length} people`,
