@@ -3,6 +3,7 @@ import { readAssets, type Assets } from '../model/assets.ts';
 import { readDraft, type Draft } from '../model/draft.ts';
 import { sameData } from '../model/library.ts';
 import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
+import { isPageId } from '../model/tracing.ts';
 
 /**
  * Saves boards on this device. IndexedDB rather than localStorage, because it has room for long undo
@@ -14,7 +15,7 @@ import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
  * - state: `open` is the id of the board on screen; `carriedOver` is set once the board from before
  *   the library has been copied.
  * - customObjects: the player's own palette objects, by id.
- * - pictures: portraits cropped from photos, as data URLs by id.
+ * - pictures: portraits cropped from photos, and page photos (`page-…`), as data URLs by id.
  * - attempts: attempt id to attempt without its history, so the library can read them all quickly.
  * - attemptHistories: attempt id to history.
  * - sync: what each record needs for syncing, by `kind:id`. A record without an entry was never synced.
@@ -314,15 +315,38 @@ export const saveImported = (drafts: Draft[], attempts: Attempt[]): Promise<void
     putAttempts(store, attempts);
   });
 
-/** Unreadable ones are left where they are and skipped. */
+/** Unreadable ones are left where they are and skipped. Page photos stay out, because they are large. */
 export function loadAssets(): Promise<Assets> {
   return inTransaction('readonly', async (store) => {
     const objects: unknown[] = await done(store('customObjects').getAll());
-    const ids = await done(store('pictures').getAllKeys());
-    const pictures: unknown[] = await done(store('pictures').getAll());
-    return readAssets(objects, Object.fromEntries(ids.map((id, i) => [String(id), pictures[i]])));
+    const pictures: Record<string, unknown> = {};
+    for (const id of (await done(store('pictures').getAllKeys())).map(String)) {
+      if (!isPageId(id)) pictures[id] = await done(store('pictures').get(id));
+    }
+    return readAssets(objects, pictures);
   });
 }
+
+/** These page photos, or all of them. Ones that aren't here are left out. */
+export const loadPages = (ids?: string[]): Promise<Record<string, string>> =>
+  inTransaction('readonly', async (store) => {
+    const here = (await done(store('pictures').getAllKeys())).map(String);
+    const pages: Record<string, unknown> = {};
+    for (const id of here.filter((key) => (ids ? ids.includes(key) : isPageId(key)))) {
+      pages[id] = await done(store('pictures').get(id));
+    }
+    return readAssets([], pages).pictures;
+  });
+
+/** Skips the ones that are here, because a picture never changes under its id. */
+export const savePages = (pages: Record<string, string>): Promise<void> =>
+  writing(async (store, touch) => {
+    for (const [id, data] of Object.entries(pages)) {
+      if ((await done(store('pictures').getKey(id))) !== undefined) continue;
+      await touch(keyOf('picture', id));
+      store('pictures').put(data, id);
+    }
+  });
 
 export const saveAssets = ({ customObjects, pictures }: Assets): Promise<void> =>
   writing(async (store, touch) => {

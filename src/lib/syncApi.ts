@@ -24,6 +24,8 @@ export class SyncError extends Error {
   }
 }
 
+export type PictureKind = 'page' | 'object' | 'portrait';
+
 /** The server as syncing sees it. Every call throws a SyncError when it doesn't work out. */
 export interface SyncApi {
   changes(since: number): Promise<Changes>;
@@ -35,7 +37,7 @@ export interface SyncApi {
   ): Promise<{ info: PullInfo; body: RecordBody } | undefined>;
   push(kind: Kind, id: string, info: PushInfo, body: RecordBody): Promise<PushResult>;
   remove(kind: Kind, id: string, pushId: string, base: number): Promise<PushResult>;
-  putPicture(id: string, data: string, kind: 'portrait' | 'object'): Promise<void>;
+  putPicture(id: string, data: string, kind: PictureKind): Promise<void>;
   /** As a data URL. Undefined when it doesn't exist. */
   getPicture(id: string): Promise<string | undefined>;
 }

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setAssets, type Assets } from '../model/assets.ts';
 import type { CustomObject } from '../model/customObjects.ts';
-import { loadAssets, saveAssets } from './draftStore.ts';
+import { isPageId } from '../model/tracing.ts';
+import { loadAssets, saveAssets, savePages } from './draftStore.ts';
 
 export interface AssetActions {
   assets: Assets;
@@ -73,12 +74,14 @@ export function useAssets(onProblem: (text: string) => void): AssetActions {
       },
       addMissing: async (found) => {
         const here = latest.current;
+        const pictures = Object.entries(found.pictures);
+        await savePages(Object.fromEntries(pictures.filter(([id]) => isPageId(id))));
         const missing: Assets = {
           customObjects: found.customObjects.filter(
             (object) => !here.customObjects.some((mine) => mine.id === object.id),
           ),
           pictures: Object.fromEntries(
-            Object.entries(found.pictures).filter(([id]) => !(id in here.pictures)),
+            pictures.filter(([id]) => !isPageId(id) && !(id in here.pictures)),
           ),
         };
         await saveAssets(missing);

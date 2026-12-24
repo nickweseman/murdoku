@@ -16,6 +16,7 @@ import {
   type Draft,
 } from '../src/model/draft.ts';
 import { addObject } from '../src/model/objects.ts';
+import { addPages, newPageId } from '../src/model/tracing.ts';
 import { annotate, play, undoPlay } from '../src/model/session.ts';
 import { testDatabase } from './database.ts';
 
@@ -248,6 +249,25 @@ describe('moving work between devices', () => {
     await a.run();
     expect(b.questions()).toEqual([]);
     expect((await a.here(() => a.store.loadAssets())).customObjects[0]!.name).toBe('From B');
+  });
+});
+
+describe('page photos', () => {
+  const page = 'data:image/jpeg;base64,AAAA';
+
+  it('arrive with their board and stay out of the assets in memory', async () => {
+    const draft = createDraft();
+    const id = newPageId();
+    await a.here(() => a.store.savePages({ [id]: page }));
+    await a.save(commitPuzzle(draft, addPages(draft.puzzle, [id])));
+    await a.run();
+    await b.run();
+    expect(await b.here(() => b.store.loadPages([id]))).toEqual({ [id]: page });
+    expect((await b.here(() => b.store.loadAssets())).pictures).toEqual({});
+    expect((await b.board(draft.puzzle.id))?.puzzle.photos).toEqual([id]);
+    // One that is here already isn't sent again.
+    await b.here(() => b.store.savePages({ [id]: page }));
+    expect(await b.waiting()).toBe(0);
   });
 });
 

@@ -4,6 +4,7 @@ import { isId } from '../../../server/wire.ts';
 
 /** Pictures are kept as they are. One never changes under its id, so it's never overwritten. */
 const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+const KINDS = ['page', 'object', 'portrait'];
 const MAX_BYTES = 2_000_000;
 const keyOf = (id: string) => `pictures/${id}`;
 
@@ -38,7 +39,8 @@ export const onRequestPut = ({ request, params, env }: Context) =>
     if (!(await env.PHOTOS!.head(keyOf(id)))) {
       await env.PHOTOS!.put(keyOf(id), bytes, { httpMetadata: { contentType } });
     }
-    const kind = new URL(request.url).searchParams.get('kind') === 'object' ? 'object' : 'portrait';
+    const asked = new URL(request.url).searchParams.get('kind') ?? '';
+    const kind = KINDS.includes(asked) ? asked : 'portrait';
     await env
       .DB!.prepare(
         `INSERT INTO pictures (id, kind, content_type, bytes, created_at)

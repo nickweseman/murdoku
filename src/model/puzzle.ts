@@ -41,6 +41,18 @@ export const boardObjectSchema = z.strictObject({
   canBeOccupied: z.boolean().optional(),
 });
 
+/** Where the grid is printed on a photo of its page. */
+const gridPhotoSchema = z.strictObject({
+  pictureId: idSchema,
+  /** The printed grid's corners, clockwise from its top left, as parts of the photo's size. */
+  corners: z.array(z.strictObject({ x: z.number(), y: z.number() })).length(4),
+  /** How many squares are printed between the corners. The board itself may be resized later. */
+  rows: z.number().int().min(4).max(24),
+  columns: z.number().int().min(4).max(24),
+  /** The square at the top left corner, counted like player marks, from `Grid.origin`. */
+  at: z.strictObject({ row: z.number().int(), column: z.number().int() }),
+});
+
 export const gridSchema = z
   .strictObject({
     id: idSchema,
@@ -58,6 +70,8 @@ export const gridSchema = z
     edges: z.record(edgeKeySchema, edgeTypeSchema),
     rooms: z.array(roomSchema),
     objects: z.array(boardObjectSchema),
+    /** Shown behind the board while building. */
+    photo: gridPhotoSchema.optional(),
   })
   .superRefine((grid, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: 'custom', message });
@@ -120,6 +134,8 @@ export const puzzleSchema = z
     /** Whether row and column shading stops at each grid or continues across them. */
     multiGridShading: z.enum(['separate', 'continuous']),
     people: z.array(personSchema),
+    /** Photos of the book's pages, as picture ids. */
+    photos: z.array(idSchema).max(4).optional(),
     generalClues: z.array(text(2000)),
     specialRules: z.array(text(2000)),
     /** Goes up by one on every saved change. */
@@ -147,6 +163,7 @@ function hasDuplicateIds(items: { id: string }[]): boolean {
 export type EdgeType = z.infer<typeof edgeTypeSchema>;
 export type Room = z.infer<typeof roomSchema>;
 export type BoardObject = z.infer<typeof boardObjectSchema>;
+export type GridPhoto = z.infer<typeof gridPhotoSchema>;
 export type Grid = z.infer<typeof gridSchema>;
 export type Person = z.infer<typeof personSchema>;
 export type Puzzle = z.infer<typeof puzzleSchema>;

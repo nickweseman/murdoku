@@ -9,7 +9,7 @@ address and names because the repo is public. One phase at a time; stop at each 
 the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
-## Status (as of 2026-12-23)
+## Status (as of 2026-12-24)
 
 - **Phase 0: CLOSED / PASS (owner, 2026-12-23).** Project setup, data model, D1 schema, sign-in checks
   on every `/api` route, and the live site behind Access. Commits `7912577`, `53e9997`, `ac534c9`.
@@ -26,13 +26,27 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   sync with migration `0002` (`4f8c2e8`), sync in the app (`de1ad68`), offline opening, updates and home-screen icon
   (`b08ad13`). The approval didn't say which devices or steps were tried. At sign-off the live database held 3 boards,
   each uploaded once, and no marks: a change or marks going between real devices had not been seen there.
-- `npm test` 193/193.
+- **Phase 5: IN PROGRESS.** Plan approved by the owner on 2026-12-24 with both extras. 5A (photo storage, sync, export) is built.
+- `npm test` 195/195.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 5: photo capture, straightening and tracing. It needs a plan the owner approves first. Pictures already have a
-table, a route and an R2 bucket (see "Phase 4B record"); `photoImport.ts` has the data model.
+Phase 5: the next unfinished step of the plan below, then the owner's sign-off.
+
+### Phase 5 plan (approved by the owner, 2026-12-24)
+
+One sign-off, after 5C. Approval covers pushing each step, the HEIC library, and both extras (page viewer, crops from a page).
+
+- **5A, built:** page photos are pictures with ids starting `page-`, in the same store and R2 bucket, so there is no migration
+  and no new storage version. They are never loaded with the other assets, because they are large. `Puzzle.photos` lists up
+  to four; `Grid.photo` holds the page, corners (parts of the photo's size), printed size and place from `Grid.origin`.
+  An older build can't read a board with a photo and leaves it alone until it is updated.
+- **5B:** choosing photos (JPEG, about 2,400 pixels, no metadata, HEIC where the browser can't open it), corners, and rows
+  and columns with a guess.
+- **5C:** the straightened photo behind the board while building, with a strength slider; the page beside people and clues;
+  portraits and objects cropped from a page. Each device straightens for itself; only the corners are saved.
+- `photoImport.ts` and the `photo_imports` table wait for Phase 6.
 
 Still open from Phase 4: once real marks have synced, look at the live processing time (10 ms limit) and errors.
 
@@ -109,7 +123,7 @@ making and deleting a temporary database for the restore rehearsal.
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
 - `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and

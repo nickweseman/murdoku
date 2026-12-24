@@ -11,6 +11,7 @@ import {
   type OnDifferent,
 } from '../src/model/library.ts';
 import { addObject } from '../src/model/objects.ts';
+import { addPages, newPageId } from '../src/model/tracing.ts';
 import { annotate, labelPoint, play, tryBothWays } from '../src/model/session.ts';
 
 const noAssets = { customObjects: [], pictures: {} };
@@ -50,6 +51,21 @@ const planFor = (file: { draft: Draft; attempts: Attempt[] }, here?: typeof file
     here ? [here.draft.puzzle] : [],
     here?.attempts,
   )!;
+
+describe('page photos', () => {
+  it('are in the file and come back', async () => {
+    const id = newPageId();
+    const store = await freshStore();
+    await store.savePages({ [id]: 'data:image/jpeg;base64,AAAA' });
+    const draft = createDraft();
+    const puzzle = addPages(draft.puzzle, [id]);
+    const pictures = await store.loadPages();
+    const plan = planImport(backupText([{ ...draft, puzzle }], [], { ...noAssets, pictures }), [])!;
+    expect(plan.unreadable).toBe(0);
+    expect(plan.added[0]!.photos).toEqual([id]);
+    expect(plan.assets.pictures).toEqual(pictures);
+  });
+});
 
 describe('full export', () => {
   it('restores everything onto an empty device', async () => {

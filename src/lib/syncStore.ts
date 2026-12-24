@@ -1,3 +1,4 @@
+import { pagesOf } from '../model/tracing.ts';
 import { attemptSchema, type Attempt } from '../model/attempt.ts';
 import { customObjectSchema, type CustomObject } from '../model/customObjects.ts';
 import type { Draft } from '../model/draft.ts';
@@ -135,12 +136,12 @@ export const missingPictures = () =>
   inTransaction('readonly', async (store) => {
     const here = new Set((await done(store('pictures').getAllKeys())).map(String));
     const boards = (await done(store('puzzles').getAll())) as Partial<Draft['puzzle']>[];
-    const needed = boards.flatMap((board) =>
+    const portraits = boards.flatMap((board) =>
       (board.people ?? []).flatMap(({ portrait }) =>
         portrait?.kind === 'picture' ? portrait.pictureId : [],
       ),
     );
-    return [...new Set(needed)].filter((id) => !here.has(id));
+    return [...new Set([...portraits, ...pagesOf(boards)])].filter((id) => !here.has(id));
   });
 
 export const putPicture = (id: string, data: string) =>

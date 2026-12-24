@@ -16,10 +16,11 @@ import {
   type Shelf,
   type SortBy,
 } from '../model/library.ts';
-import { usedAssets } from '../model/assets.ts';
-import { loadEverything, type Progress } from '../lib/draftStore.ts';
+import { usedAssets, type Assets } from '../model/assets.ts';
+import { loadEverything, loadPages, type Progress } from '../lib/draftStore.ts';
 import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
+import { pagesOf } from '../model/tracing.ts';
 import { Thumbnail } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Sheet } from './Sheet.tsx';
@@ -91,12 +92,23 @@ export function Library(props: {
     setMessage(result === 'done' ? file.message : undefined);
   };
 
-  const exportBoard = (board: Puzzle) =>
-    handOver({
-      name: exportFileName([board]),
-      text: exportText([board], usedAssets([board], props.assets.assets)),
-      message: `Exported “${puzzleTitle(board)}” without marks.`,
-    }).catch(() => setMessage('The file couldn’t be made.'));
+  const withPages = async (assets: Assets, ids?: string[]): Promise<Assets> => ({
+    ...assets,
+    pictures: { ...assets.pictures, ...(await loadPages(ids)) },
+  });
+
+  const exportBoard = async (board: Puzzle) => {
+    try {
+      const assets = usedAssets([board], props.assets.assets);
+      await handOver({
+        name: exportFileName([board]),
+        text: exportText([board], await withPages(assets, pagesOf([board]))),
+        message: `Exported “${puzzleTitle(board)}” without marks.`,
+      });
+    } catch {
+      setMessage('The file couldn’t be made.');
+    }
+  };
 
   const readEverything = async () => {
     await actions.settle();
@@ -108,7 +120,7 @@ export function Library(props: {
     const { drafts, attempts, damaged: left } = await readEverything();
     await handOver({
       name: exportFileName([]),
-      text: backupText(drafts, attempts, props.assets.assets),
+      text: backupText(drafts, attempts, await withPages(props.assets.assets)),
       message:
         `Exported ${count(drafts.length)} and ${count(attempts.length, 'set')} of marks.` +
         (left > 0 ? ` ${left} couldn’t be read and aren’t in the file.` : ''),

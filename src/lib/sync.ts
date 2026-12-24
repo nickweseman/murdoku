@@ -4,6 +4,7 @@ import { customObjectSchema, pictureDataSchema } from '../model/customObjects.ts
 import { historySchema, type History, type Step } from '../model/history.ts';
 import { sameAttempt, sameBoard, sameData } from '../model/library.ts';
 import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
+import { isPageId } from '../model/tracing.ts';
 import { keyOf, NEW_ENTRY, type SyncEntry } from './draftStore.ts';
 import { SyncError, type SyncApi } from './syncApi.ts';
 import {
@@ -237,7 +238,7 @@ export function createSync(api: SyncApi, build: string) {
   async function sendPicture({ id, key, entry }: Waiting): Promise<void> {
     const data = pictureDataSchema.safeParse(await readPicture(id));
     if (!data.success) throw new SyncError('refused');
-    await api.putPicture(id, data.data, 'portrait');
+    await api.putPicture(id, data.data, isPageId(id) ? 'page' : 'portrait');
     await confirmSaved(key, entry.mark, {
       revision: 1,
       steps: 0,
