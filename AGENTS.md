@@ -31,16 +31,15 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   They didn't mention the size guess, HEIC files or a photo syncing between devices.
 - **Bug fixes after a full review (2026-12-24):** done; waiting for the owner to try them. See "Bug fix record".
 - **Phase 6A: CLOSED / approved (owner, 2026-12-24).** The Gemini route, the questions, measuring walls.
-- **Phases 6B, 6C and 7: in progress as one run with one sign-off (plan approved by the owner, 2026-12-24).** 6B and 6C are
-  built; see "Phase 6 plan and record".
-- `npm test` 272/272.
+- **Phases 6B, 6C and 7: built, waiting for the owner's one sign-off (plan approved by the owner, 2026-12-24).** See "Phase 6
+  plan and record" and "Phase 7 record".
+- `npm test` 281/281.
 - Details and reasons for the closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-Phase 7: 7A settings, highlights and clue word help; 7B print and help; 7C thumbnails with marks, envelopes, sound and
-animations. Then check every included row of both parity tables in `SPEC.md`. The two larger Gemini models still have to be
-compared: their free requests ran out on 2026-12-24. Two or three requests each are enough.
+The owner tries 6B, 6C and 7 together; nothing is left to build. The two larger Gemini models still have to be compared: their
+free requests ran out on 2026-12-24. Two or three requests each are enough.
 
 Still open from Phase 5: if lines ever drift in the middle of a curved page, add more points along the edges. Watch the size
 of the full export as pages add up.
@@ -150,6 +149,25 @@ also approved cropping portraits from the page automatically.
 **Checks:** Vitest, typecheck, build, format. On the local runtime: 3 MB through the route, a real answer, a refusal, a missing header.
 **Not checked:** the route on the live site, photos taken by hand (all pages were clean pictures), black and white pages.
 
+### Phase 7 record (2026-12-24)
+
+- **7A, settings:** one record on the device, `murdoku settings` (`settings.ts`); nonsense in it is ignored. Sizes and strengths run
+  from 0 to 100, and 50 draws things as before (`factor`). The theme and the animation switch are attributes on `<html>`
+  (`theme.ts`); the dark colors are in `index.css` twice, so change both.
+- **Clue words** (`clueWords.ts`): plain name matching, longest name first; people only with a capital letter. A word lights up
+  rooms, objects, people, numbered lines, corners, doors, windows and water. Names of rooms keep their compass words.
+- **Holding** (`useHold.ts`): a person to strike them off, a clue on a touch screen for large text.
+- **7B:** `PrintSheet.tsx` puts the page in `document.body`, visible only to the printer. `HelpSheet.tsx` is original text.
+- **7C:** pictures in the library show the marks of the attempt a board opens with (`listMarks`). Sounds are made in the browser
+  (`feedback.ts`). Envelopes and the opening animation remember on each device which cases were opened (`envelopes.ts`).
+- **Choices:** the Symbols tool is off by default, as the spec says. "Accept board" also marks a board as finished building. An
+  envelope is only for a finished board that was never played. An X that is on an object stays stored, but shows only
+  while X on objects is allowed.
+- **Checks:** Vitest, typecheck, build, format. In the built-in Chromium at 1280×800 and an emulated 375×812: clue words by mouse and
+  touch, both holds, sizes, theme, letters, list, numbers, X on objects, timer, envelope, both openings, thumbnails, finishing, help,
+  and the print page shown on screen in color and black and white. Both parity tables were gone through row by row.
+- **Not checked:** a real phone, Edge, sound by ear, real vibration, and a page from a real printer.
+
 ### Phase 4 plan (approved by the owner, 2026-12-23)
 
 One sign-off, after 4D. Approval covers pushing each step, applying migration `0002` to the live database, and
@@ -179,8 +197,6 @@ making and deleting a temporary database for the restore rehearsal.
 ### Notes for later phases
 
 - **Phase 3b storage:** the spec asks for a migration, but attempts are stored whole as JSON, so none was needed.
-- **Phase 7:** the display settings, separate highlight switches, larger clue text, clue word help, marks on
-  library thumbnails, sound and opening animations are not built. The timer choice is in the History tab.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
   inside `doc`; steps are only ever added, so they can go in rows of their own. Attempts have the same limit and the
   same history. (Done in 4B and 4C.)
@@ -193,18 +209,18 @@ making and deleting a temporary database for the restore rehearsal.
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts`; `floors.ts`; `draft.ts` (the
   saved board and its history).
-- `src/lib/`: `settings.ts` (choices kept on this device), `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
+- `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
   `RoomMenu.tsx`, `GridTabs.tsx`, `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
-  `ReadPage.tsx` (asking), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
+  `SettingsSheet.tsx`, `HelpSheet.tsx`, `PrintSheet.tsx`, `ReadPage.tsx` (asking), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
   corners on), `PagePanel.tsx` (the page beside the clues), `Portrait.tsx`, `TextField.tsx` (saves when left),
-  `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; one file
-  per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
+  `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; `ClueText.tsx` clues with words to point at;
+  `BoardMarks.tsx` marks on a still board; one file per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
 - `functions/api/`: Pages Functions. `_middleware.ts` checks sign-in before every route,
   `health.ts` is the status check, `[[path]].ts` is the 404 for unknown addresses. For sync: `changes.ts`,
   `records/[kind]/[id].ts`, `pictures/[id].ts`, and `sign-in.ts` (only sends the browser back to the app). `read.ts` passes questions to Gemini.

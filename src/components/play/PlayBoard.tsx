@@ -18,7 +18,18 @@ import {
 } from '../../model/play.ts';
 import type { Grid, Person } from '../../model/puzzle.ts';
 import { outlineEdges } from '../../model/selection.ts';
-import { BoardDefs, edgesPath, Floor, INK, NameBox, squaresPath, Walls } from '../BoardArt.tsx';
+import {
+  BoardDefs,
+  delay,
+  edgesPath,
+  Floor,
+  INK,
+  NameBox,
+  squaresPath,
+  Walls,
+  LineNumbers,
+} from '../BoardArt.tsx';
+import { factor, useSettings } from '../../lib/settings.ts';
 import { PlacedArt } from '../ObjectArt.tsx';
 import { PortraitArt } from '../Portrait.tsx';
 import { useViewport, ZoomButtons, type Pinch, type View } from '../useViewport.tsx';
@@ -75,6 +86,21 @@ interface Props {
   namesOpen: boolean;
   onRoom?: (roomId: string, shift: boolean) => void;
   onMargin?: (side: 'rows' | 'columns', line: number, shift: boolean) => void;
+  /** How the board puts itself together, the first time it is played. */
+  opening?: 'pop' | 'falling';
+}
+
+/** Everybody a mark can belong to: the people, and the custom rows of the board that is shown. */
+export function ownersOf(people: Person[], custom: BoardState['lists']['custom']) {
+  const all = new Map<string, Owner>();
+  for (const person of people) {
+    const { id, initial, name, color } = person;
+    all.set(id, { id, mark: initial || '?', name: name || 'No name', color, person });
+  }
+  for (const { id, symbol: mark, name, color } of custom) {
+    all.set(id, { id, mark, name: name || 'Unnamed row', color });
+  }
+  return all;
 }
 
 const MARGIN = 30;
@@ -91,6 +117,7 @@ type Gesture =
 
 export function PlayBoard(props: Props) {
   const { grid, assets, board, owners, ownerId, tool, still } = props;
+  const look = useSettings();
   const viewport = useViewport(grid, MARGIN);
   const { frame, view, toFrame, toBoard, pointers } = viewport;
   const [stroke, setStrokeState] = useState<{ squares: string[]; action?: MarkAction }>();
@@ -123,8 +150,11 @@ export function PlayBoard(props: Props) {
 
   // During a stroke this is the board as it would be on release.
   const shown = useMemo(
-    () => (stroke?.action ? markSquares(board, grid, stroke.squares, stroke.action).board : board),
-    [board, grid, stroke, assets],
+    () =>
+      stroke?.action
+        ? markSquares(board, grid, stroke.squares, stroke.action, look.xOnObjects).board
+        : board,
+    [board, grid, stroke, assets, look.xOnObjects],
   );
 
   const squareOf = (x: number, y: number) => {
@@ -144,6 +174,7 @@ export function PlayBoard(props: Props) {
     const options = {
       ownerId: markTool === 'erase' && !props.eraseOwner ? undefined : ownerId,
       symbol: props.symbol,
+      xOnObjects: look.xOnObjects,
     };
     return startAction(board, grid, square, markTool, options);
   };
@@ -277,7 +308,8 @@ export function PlayBoard(props: Props) {
         if (!done) return;
         const [first] = done.squares;
         const name = blocked.get(first!);
-        if (name && done.squares.length === 1 && current.tool !== 'erase') {
+        const takesX = current.tool === 'x' && look.xOnObjects;
+        if (name && done.squares.length === 1 && current.tool !== 'erase' && !takesX) {
           return props.onBlocked?.(name);
         }
         if (done.action) props.onMark?.(done.squares, done.action);
@@ -300,9 +332,12 @@ export function PlayBoard(props: Props) {
     return place.gridId === grid.id && open.has(square) && owner ? [{ square, owner }] : [];
   });
   const placedSquares = new Set(placed.map(({ square }) => square));
-  const marked = [...open].flatMap((square) => {
+  const marked = [...open, ...(look.xOnObjects ? blocked.keys() : [])].flatMap((square) => {
     const marks = marksAt(shown, grid, square);
-    return marks ? [{ square, marks }] : [];
+    if (!marks) return [];
+    if (open.has(square)) return [{ square, marks }];
+    // Only an X can be on an object. Anything else was there before it.
+    return marks.x ? [{ square, marks: { ...marks, symbols: [] } }] : [];
   });
   const mine = ownerId ? owners.get(ownerId) : undefined;
   const possible = mine
@@ -330,7 +365,7 @@ export function PlayBoard(props: Props) {
       <svg
         role="img"
         aria-label={`Board${grid.name ? ` ${grid.name}` : ''}, ${marked.length} marked squares, ${placed.length} people placed`}
-        className="board play absolute inset-0 h-full w-full"
+        className={`board play absolute inset-0 h-full w-full ${props.opening ? `opening-${props.opening}` : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -364,7 +399,12 @@ export function PlayBoard(props: Props) {
             <path d={squaresPath(possible)} fill={mine.color} fillOpacity=".2" />
           )}
           {labels.map((label) => (
-            <g key={label.roomId} opacity={isLit(label.roomId!) ? 1 : 0.85}>
+            <g
+              key={label.roomId}
+              className="piece"
+              style={delay(1)}
+              opacity={isLit(label.roomId!) ? 1 : 0.85}
+            >
               <NameBox label={label} lit={isLit(label.roomId!)} />
               {props.noted.has(label.roomId!) && (
                 <circle
@@ -386,6 +426,9 @@ export function PlayBoard(props: Props) {
           )}
           {placed.map(({ square, owner }) => {
             const { row, column } = parseSquare(square);
+            if (look.placedAs === 'letter') {
+              return <Letter key={owner.id} square={square} owner={owner} chosen={ownerId} />;
+            }
             return (
               <g key={owner.id} transform={`translate(${column} ${row})`}>
                 <g transform="translate(.09 .09) scale(.0082)">
@@ -437,6 +480,7 @@ export function PlayBoard(props: Props) {
             <Ghost square={hover} tool={props.ghost} owner={mine} symbol={props.symbol} />
           )}
           {props.cursor && <Cursor square={props.cursor} />}
+          <LineNumbers grid={grid} scale={view.scale} />
           <MarginLabels texts={margins.rows} side="rows" scale={view.scale} />
           <MarginLabels texts={margins.columns} side="columns" scale={view.scale} />
         </g>
@@ -461,7 +505,11 @@ const Scenery = memo(function Scenery(props: {
       {stackedObjects(grid).map((object) => {
         const { top, left, width, height } = objectBounds(object);
         return (
-          <g key={object.id}>
+          <g
+            key={object.id}
+            className="piece"
+            style={delay(0.35 + (0.6 * (top + left)) / (grid.rows + grid.columns))}
+          >
             {lit.has(object.id) && (
               <rect
                 x={left + 0.03}
@@ -486,7 +534,7 @@ const Scenery = memo(function Scenery(props: {
   );
 });
 
-function Marks(props: {
+export function Marks(props: {
   square: string;
   marks: SquareMarks;
   owners: Map<string, Owner>;
@@ -495,7 +543,11 @@ function Marks(props: {
   const { marks, owners, ownerId } = props;
   const { row, column } = parseSquare(props.square);
   // In the order of the list, so everybody keeps their place from square to square.
-  const shown = marks.x ? [] : [...owners.values()].filter(({ id }) => marks.owners[id]);
+  const { struckAs, xSize } = useSettings();
+  const crossSize = factor(xSize, 0.55, 1.45);
+  const shows = (id: string) =>
+    marks.owners[id] && (struckAs === 'struck' || marks.owners[id] === 'possible');
+  const shown = marks.x ? [] : [...owners.values()].filter(({ id }) => shows(id));
   const across = shown.length < 2 ? 1 : shown.length < 5 ? 2 : shown.length < 10 ? 3 : 4;
   const down = Math.max(1, Math.ceil(shown.length / across));
   const size = [0, 0.56, 0.4, 0.3, 0.23][across]!;
@@ -503,7 +555,7 @@ function Marks(props: {
   return (
     <g transform={`translate(${column} ${row})`}>
       {marks.x && (
-        <>
+        <g transform={`translate(.5 .5) scale(${crossSize}) translate(-.5 -.5)`}>
           <path
             d="M.22 .22L.78 .78M.78 .22L.22 .78"
             stroke="#fff"
@@ -516,7 +568,7 @@ function Marks(props: {
             strokeWidth=".1"
             strokeLinecap="round"
           />
-        </>
+        </g>
       )}
       {shown.map((owner, i) => {
         const x = 0.04 + (0.92 / across) * ((i % across) + 0.5);
@@ -556,6 +608,41 @@ function Marks(props: {
           <SymbolShape symbol={symbol} />
         </g>
       ))}
+    </g>
+  );
+}
+
+/** A placed person as a large initial. */
+export function Letter(props: {
+  square: string;
+  owner: Pick<Owner, 'mark' | 'color' | 'id'>;
+  chosen?: string;
+}) {
+  const { owner } = props;
+  const { row, column } = parseSquare(props.square);
+  return (
+    <g transform={`translate(${column} ${row})`}>
+      <rect
+        x=".1"
+        y=".1"
+        width=".8"
+        height=".8"
+        rx=".18"
+        fill={owner.color}
+        stroke={owner.id === props.chosen ? '#f0a500' : '#fff'}
+        strokeWidth=".05"
+      />
+      <text
+        x=".5"
+        y=".5"
+        dy=".35em"
+        textAnchor="middle"
+        fontSize={owner.mark.length > 1 ? 0.42 : 0.58}
+        fontWeight="800"
+        fill="#fff"
+      >
+        {owner.mark}
+      </text>
     </g>
   );
 }

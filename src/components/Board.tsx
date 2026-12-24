@@ -48,7 +48,16 @@ import {
 } from '../model/strokes.ts';
 import { PHOTO_MARGIN, useStraightened } from '../lib/pages.ts';
 import { photoPlace } from '../model/tracing.ts';
-import { BoardDefs, edgesPath, Floor, NameBox, squaresPath, Walls } from './BoardArt.tsx';
+import {
+  BoardDefs,
+  edgesPath,
+  Floor,
+  NameBox,
+  squaresPath,
+  Walls,
+  LineNumbers,
+} from './BoardArt.tsx';
+import { useSettings } from '../lib/settings.ts';
 import { Icon, type IconName } from './Icon.tsx';
 import { PlacedArt } from './ObjectArt.tsx';
 import { useViewport, ZoomButtons, type Pinch, type View } from './useViewport.tsx';
@@ -488,6 +497,7 @@ export function Board(props: Props) {
 
   // --- Drawing ----------------------------------------------------------------------------------
 
+  const { guides } = useSettings();
   const namingLabel = naming ? labels.find((label) => label.roomId === naming) : undefined;
   const namingRoom = shown.rooms.find((room) => room.id === naming);
   const erasing = stroke?.tool === 'erase' ? stroke.edges : [];
@@ -563,6 +573,7 @@ export function Board(props: Props) {
               );
             })}
             <Walls grid={shown} />
+            <LineNumbers grid={shown} scale={view.scale} />
             {erasing.length > 0 && (
               <path
                 d={edgesPath(erasing)}
@@ -653,7 +664,7 @@ export function Board(props: Props) {
           onRight={view.x + stroke.at.x * view.scale < size.width / 2}
         />
       )}
-      {drag?.kind === 'resize' && (
+      {drag?.kind === 'resize' && guides && (
         <p className="size-note">
           {shown.columns} × {shown.rows}
         </p>

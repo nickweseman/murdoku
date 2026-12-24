@@ -1,5 +1,6 @@
 import type { Attempt, BoardState, RuleTarget } from '../../model/attempt.ts';
 import type { Puzzle } from '../../model/puzzle.ts';
+import type { PointedWord } from './ClueText.tsx';
 import type { Owner } from './PlayBoard.tsx';
 
 export type PlayTab = 'clues' | 'lists' | 'notes' | 'rules' | 'history';
@@ -40,6 +41,14 @@ export interface PlayContext {
   shownRule?: string;
   showRule: (id: string | undefined) => void;
   openNote: (key: string) => void;
+  /** Strikes a person off the list, or brings them back. */
+  toggleStruck: (id: string) => void;
+  /** Explains a word of a clue and lights up what it names. */
+  pointAt: (word: PointedWord | undefined) => void;
+  /** People the word that is pointed at names. */
+  pointedPeople: string[];
+  /** Shows a clue in large letters. */
+  enlarge: (personId: string) => void;
 }
 
 export const roomsOf = (puzzle: Puzzle) => puzzle.grids.flatMap((grid) => grid.rooms);

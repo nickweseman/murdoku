@@ -13,6 +13,7 @@ const DEFAULTS = {
   peopleAs: 'cards',
   lineNumbers: false,
   symbols: false,
+  holdToStrike: true,
   timer: false,
   guides: true,
 
@@ -113,8 +114,13 @@ if (typeof window !== 'undefined') {
   });
 }
 
-const subscribe = (listener: () => void) => {
+/** Calls back after every change. Returns how to stop that. */
+export const onSettings = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-export const useSettings = (): Settings => useSyncExternalStore(subscribe, settings);
+export const useSettings = (): Settings => useSyncExternalStore(onSettings, settings);
+
+/** A strength from 0 to 100 as a factor: 1 in the middle, `low` and `high` at the ends. */
+export const factor = (value: number, low: number, high: number) =>
+  value < 50 ? low + ((1 - low) * value) / 50 : 1 + ((high - 1) * (value - 50)) / 50;

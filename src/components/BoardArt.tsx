@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import { parseSquare } from '../model/geometry.ts';
+import { factor, useSettings } from '../lib/settings.ts';
 import { floorType, FLOORS } from '../model/floors.ts';
 import type { RoomLabel } from '../model/labels.ts';
 import { stackedObjects } from '../model/objects.ts';
@@ -27,6 +28,9 @@ export function edgesPath(edges: string[]): string {
     })
     .join('');
 }
+
+/** When a part arrives in the opening animation, from 0 to 1. */
+export const delay = (share: number) => ({ '--at': share.toFixed(3) }) as CSSProperties;
 
 const stroke = (d: string, color: string, width = 0.02, opacity = 0.35) => (
   <path
@@ -105,6 +109,7 @@ const TEXTURES: Record<string, ReactNode> = {
  * boards, and a name that leads into a hidden one draws nothing.
  */
 export function BoardDefs({ id: board }: { id: string }) {
+  const shadow = useSettings().shadow / 50;
   return (
     <defs>
       <pattern id={`${board}-planks`} width="1" height="1" patternUnits="userSpaceOnUse">
@@ -127,10 +132,22 @@ export function BoardDefs({ id: board }: { id: string }) {
         </pattern>
       ))}
       <filter id={`${board}-resting`} x="-20%" y="-20%" width="150%" height="150%">
-        <feDropShadow dx=".04" dy=".06" stdDeviation=".035" floodColor={INK} floodOpacity=".35" />
+        <feDropShadow
+          dx=".04"
+          dy=".06"
+          stdDeviation=".035"
+          floodColor={INK}
+          floodOpacity={0.35 * shadow}
+        />
       </filter>
       <filter id={`${board}-lifted`} x="-30%" y="-30%" width="170%" height="190%">
-        <feDropShadow dx=".08" dy=".22" stdDeviation=".09" floodColor={INK} floodOpacity=".4" />
+        <feDropShadow
+          dx=".08"
+          dy=".22"
+          stdDeviation=".09"
+          floodColor={INK}
+          floodOpacity={Math.min(1, 0.4 * shadow)}
+        />
       </filter>
     </defs>
   );
@@ -148,22 +165,34 @@ function floorAreas(grid: Grid) {
   }));
 }
 
+/** Drawn a second time when it should be stronger than it was made. */
+function Texture(props: { d: string; pattern: string; strength: number }) {
+  const { d, pattern, strength } = props;
+  return (
+    <>
+      {strength > 0 && <path d={d} fill={`url(#${pattern})`} fillOpacity={Math.min(1, strength)} />}
+      {strength > 1 && <path d={d} fill={`url(#${pattern})`} fillOpacity={strength - 1} />}
+    </>
+  );
+}
+
 /** `defs` is the id of the board's `BoardDefs`. */
 export function Floor({ grid, defs }: { grid: Grid; defs: string }) {
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
   const floors = useMemo(() => floorAreas(grid), [grid]);
+  const strength = useSettings().texture / 50;
   return (
     <>
       <path d={paper} fill="#fffdf6" />
-      {grid.rooms.map((room) => {
+      {grid.rooms.map((room, i) => {
         // Squares with their own floor get that texture instead of the plain boards.
         const plain = squaresPath(room.squares.filter((square) => !grid.floors[square]));
         const area = squaresPath(room.squares);
         return (
-          <g key={room.id} className="room-floor">
+          <g key={room.id} className="room-floor" style={delay(i / grid.rooms.length)}>
             {/* The thin outline hides hairline gaps between neighboring squares. */}
             <path d={area} fill={room.tint} stroke={room.tint} strokeWidth=".02" />
-            <path d={plain} fill={`url(#${defs}-planks)`} />
+            <Texture d={plain} pattern={`${defs}-planks`} strength={strength} />
           </g>
         );
       })}
@@ -176,7 +205,7 @@ export function Floor({ grid, defs }: { grid: Grid; defs: string }) {
             stroke={color}
             strokeWidth={tinted ? 0 : 0.02}
           />
-          <path d={path} fill={`url(#${defs}-floor-${id})`} />
+          <Texture d={path} pattern={`${defs}-floor-${id}`} strength={strength} />
         </g>
       ))}
       <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".65" strokeWidth=".02" />
@@ -197,6 +226,8 @@ export function FloorSwatch({ id }: { id: string }) {
 const OPENING = { door: '#c98a4b', window: '#d6eef7' };
 
 export function Walls({ grid }: { grid: Grid }) {
+  const { wallSize, shadow } = useSettings();
+  const size = factor(wallSize, 0.5, 1.8);
   const { solid, light, openings } = useMemo(() => {
     const squares = boardSquares(grid);
     const onBoard = new Set(squares);
@@ -224,11 +255,11 @@ export function Walls({ grid }: { grid: Grid }) {
       <path
         d={solid}
         stroke={INK}
-        strokeOpacity=".22"
-        strokeWidth=".1"
+        strokeOpacity={(0.22 * shadow) / 50}
+        strokeWidth={0.1 * size}
         transform="translate(.05 .07)"
       />
-      <path d={solid} stroke={INK} strokeWidth=".1" />
+      <path d={solid} stroke={INK} strokeWidth={0.1 * size} />
       {openings.map(([edge, type]) => {
         const [axis, row, column] = edge.split(':');
         const turn = axis === 'v' ? ' rotate(90)' : '';
@@ -258,8 +289,12 @@ export function Walls({ grid }: { grid: Grid }) {
 
 export function NameBox({ label, lit = false }: { label: RoomLabel; lit?: boolean }) {
   const { x, y, width, height } = label;
+  const size = factor(useSettings().labelSize, 0.6, 1.5);
   return (
-    <g opacity={label.named ? 1 : 0.75}>
+    <g
+      opacity={label.named ? 1 : 0.75}
+      transform={`translate(${x} ${y}) scale(${size}) translate(${-x} ${-y})`}
+    >
       <rect
         x={x - width / 2}
         y={y - height / 2}
@@ -287,7 +322,8 @@ export function NameBox({ label, lit = false }: { label: RoomLabel; lit?: boolea
 }
 
 /** A small still picture of a board, for the library. */
-export function Thumbnail({ grid, className }: { grid: Grid; className?: string }) {
+export function Thumbnail(props: { grid: Grid; className?: string; children?: ReactNode }) {
+  const { grid, className } = props;
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
   return (
     <svg
@@ -313,6 +349,28 @@ export function Thumbnail({ grid, className }: { grid: Grid; className?: string 
         <PlacedArt key={object.id} object={object} />
       ))}
       <Walls grid={grid} />
+      {props.children}
     </svg>
+  );
+}
+
+/** Numbers for rows and columns, on the sides where the player's own labels aren't. */
+export function LineNumbers({ grid, scale }: { grid: Grid; scale: number }) {
+  if (!useSettings().lineNumbers) return null;
+  const px = 1 / scale;
+  const look = { fontSize: Math.min(12 * px, 0.5), fontWeight: 600, fill: 'currentColor' };
+  return (
+    <g opacity=".8" pointerEvents="none">
+      {Array.from({ length: grid.rows }, (_, i) => (
+        <text key={i} x={grid.columns + 9 * px} y={i + 0.5} dy=".35em" {...look}>
+          {i + 1}
+        </text>
+      ))}
+      {Array.from({ length: grid.columns }, (_, i) => (
+        <text key={i} x={i + 0.5} y={grid.rows + 9 * px} dy=".75em" textAnchor="middle" {...look}>
+          {i + 1}
+        </text>
+      ))}
+    </g>
   );
 }

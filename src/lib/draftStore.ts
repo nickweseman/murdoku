@@ -1,4 +1,9 @@
-import { attemptSchema, type Attempt } from '../model/attempt.ts';
+import {
+  attemptSchema,
+  boardStateSchema,
+  type Attempt,
+  type BoardState,
+} from '../model/attempt.ts';
 import { readAssets, type Assets } from '../model/assets.ts';
 import { readDraft, type Draft } from '../model/draft.ts';
 import { sameData } from '../model/library.ts';
@@ -534,6 +539,25 @@ export function listProgress(): Promise<Map<string, Progress>> {
       }
     }
     return progress;
+  });
+}
+
+/** The marks of the attempt each puzzle would open with, by puzzle id. Only for pictures. */
+export function listMarks(): Promise<Map<string, BoardState>> {
+  return inTransaction('readonly', async (store) => {
+    const saved = (await done(store('attempts').getAll())) as Partial<Attempt>[];
+    const latest = new Map<string, Partial<Attempt>>();
+    for (const attempt of saved) {
+      const { puzzleId, status, updatedAt = '' } = attempt;
+      if (!puzzleId || status === 'abandoned') continue;
+      if (updatedAt > (latest.get(puzzleId)?.updatedAt ?? '')) latest.set(puzzleId, attempt);
+    }
+    return new Map(
+      [...latest].flatMap(([id, { board }]) => {
+        const parsed = boardStateSchema.safeParse(board);
+        return parsed.success ? [[id, parsed.data]] : [];
+      }),
+    );
   });
 }
 

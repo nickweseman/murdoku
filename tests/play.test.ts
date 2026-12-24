@@ -284,8 +284,13 @@ describe('rules', () => {
     expect(namedInClue(puzzle, puzzle.people[0]!.clue)).toEqual({
       rooms: [grid.rooms[0]!.id],
       objects: ['chair'],
+      people: [],
     });
-    expect(namedInClue(puzzle, 'He was charitable')).toEqual({ rooms: [], objects: [] });
+    expect(namedInClue(puzzle, 'He was charitable')).toEqual({
+      rooms: [],
+      objects: [],
+      people: [],
+    });
   });
 });
 

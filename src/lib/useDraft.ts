@@ -23,9 +23,11 @@ import {
   saveImported,
   setOpenBoard,
   viewOf,
+  listMarks,
   type Progress,
   type View,
 } from './draftStore.ts';
+import type { BoardState } from '../model/attempt.ts';
 
 export type SaveState = 'saving' | 'saved' | 'failed';
 
@@ -37,6 +39,8 @@ export interface LibraryActions {
     progress: Map<string, Progress>;
     /** When each board was last played, by puzzle id. */
     played: Map<string, string>;
+    /** The marks to show on the pictures, by puzzle id. */
+    marks: Map<string, BoardState>;
   }>;
   open: (id: string) => Promise<void>;
   /** A blank board is saved with its first change, so unused ones don't pile up. */
@@ -180,6 +184,7 @@ export function useDraft(onProblem: (text: string) => void) {
           ...(await listPuzzles()),
           progress: await listProgress(),
           played: await listPlayed(),
+          marks: await listMarks(),
         };
       },
       async open(id) {

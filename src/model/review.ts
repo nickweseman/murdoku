@@ -80,9 +80,10 @@ export function settleReview(before: Puzzle, after: Puzzle): Puzzle {
 export const checkItem = (puzzle: Puzzle, id: string): Puzzle =>
   puzzle.review ? { ...puzzle, review: puzzle.review.filter((item) => item.id !== id) } : puzzle;
 
+/** The player says the board is right. Then it can be played. */
 export function acceptBoard(puzzle: Puzzle): Puzzle {
   const { review, ...rest } = puzzle;
-  return review ? rest : puzzle;
+  return review ? { ...rest, status: 'ready' } : puzzle;
 }
 
 /** Items whose thing is still there. Undo and older steps can leave others behind. */

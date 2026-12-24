@@ -30,6 +30,7 @@ interface Props {
   /** False when this device's storage can't be opened. Then photos can't be kept. */
   canSave: boolean;
   onRead: () => void;
+  onPrint: () => void;
   /** The person to open at once. */
   personId?: string;
   onClose: () => void;
@@ -77,7 +78,7 @@ export function CaseDetails(props: Props) {
   );
 }
 
-function CaseTabBody({ puzzle, onEdit }: Props) {
+function CaseTabBody({ puzzle, onEdit, onPrint }: Props) {
   const missing = missingFrom(puzzle);
   const { source } = puzzle;
   const sourceField = (key: keyof Puzzle['source'], label: string, max: number) => (
@@ -132,6 +133,9 @@ function CaseTabBody({ puzzle, onEdit }: Props) {
         />
         The board is finished
       </label>
+      <button className="button self-start px-3" onClick={onPrint}>
+        <Icon name="print" size={18} /> Print…
+      </button>
       {missing.length > 0 && (
         <section className="text-(--text-muted)">
           <h3 className="text-sm font-bold">Not there yet</h3>

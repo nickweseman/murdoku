@@ -1,11 +1,15 @@
 import type { Person } from '../../model/puzzle.ts';
 import { annotate } from '../../model/session.ts';
+import { useHold } from '../../lib/useHold.ts';
+import { useSettings } from '../../lib/settings.ts';
+import { ClueText } from './ClueText.tsx';
 import { Icon } from '../Icon.tsx';
 import { Initial, Portrait } from '../Portrait.tsx';
 import type { PlayContext } from './context.ts';
 
 export function CluesTab({ context }: { context: PlayContext }) {
   const { puzzle, attempt } = context;
+  const { peopleAs, largerClues } = useSettings();
   const pinned = [
     ...puzzle.generalClues.map((text) => ({ kind: 'Clue', text })),
     ...puzzle.specialRules.map((text) => ({ kind: 'Rule', text })),
@@ -16,7 +20,7 @@ export function CluesTab({ context }: { context: PlayContext }) {
         <ul className="pinned">
           {pinned.map(({ kind, text }, i) => (
             <li key={i}>
-              <b>{kind}:</b> {text}
+              <b>{kind}:</b> <ClueText puzzle={puzzle} text={text} onPoint={context.pointAt} />
             </li>
           ))}
         </ul>
@@ -26,7 +30,7 @@ export function CluesTab({ context }: { context: PlayContext }) {
           No people yet. Tap the title at the top, then People, to add them.
         </p>
       )}
-      <div className="clue-cards">
+      <div className={`clue-cards as-${peopleAs}`} data-larger={largerClues}>
         {puzzle.people.map((person) => (
           <ClueCard key={person.id} person={person} context={context} />
         ))}
@@ -51,8 +55,13 @@ export function CluesTab({ context }: { context: PlayContext }) {
 function ClueCard({ person, context }: { person: Person; context: PlayContext }) {
   const { attempt, change } = context;
   const { id } = person;
+  const { peopleAs, largerClues, holdToStrike } = useSettings();
+  const strikeHold = useHold(holdToStrike ? () => context.toggleStruck(id) : undefined);
+  const clueHold = useHold(largerClues ? () => context.enlarge(id) : undefined, true);
   const selected = context.ownerId === id;
-  const picked = context.litTargets.some((t) => t.kind === 'person' && t.personId === id);
+  const picked =
+    context.pointedPeople.includes(id) ||
+    context.litTargets.some((t) => t.kind === 'person' && t.personId === id);
   const marks = attempt.clueMarks[id] ?? { used: false, highlighted: false };
   const struck = attempt.struckPeople.includes(id);
   const setMarks = (fields: Partial<typeof marks>) =>
@@ -71,8 +80,8 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
         aria-pressed={selected}
         onClick={(event) => context.tapOwner(id, event.shiftKey)}
       >
-        <span className="flex items-center gap-2">
-          <Portrait person={person} className="h-11 w-11 flex-none" />
+        <span className="flex items-center gap-2" {...strikeHold}>
+          {peopleAs === 'cards' && <Portrait person={person} className="h-11 w-11 flex-none" />}
           <Initial person={person} />
           <span className="min-w-0">
             <span className="block truncate font-bold">{person.name}</span>
@@ -91,7 +100,14 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
           {attempt.notes.people[id] && <span className="note-dot" title="Has a note" />}
         </span>
         {person.clue && (
-          <span className={`clue-text ${marks.used ? 'used' : ''}`}>{person.clue}</span>
+          <span {...clueHold}>
+            <ClueText
+              puzzle={context.puzzle}
+              text={person.clue}
+              className={`clue-text ${marks.used ? 'used' : ''}`}
+              onPoint={context.pointAt}
+            />
+          </span>
         )}
       </button>
       {selected && !context.picking && (
@@ -111,19 +127,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
           >
             <Icon name={marks.highlighted ? 'starred' : 'star'} size={16} />
           </button>
-          <button
-            className="chip"
-            aria-pressed={struck}
-            onClick={() =>
-              change((a) =>
-                annotate(a, {
-                  struckPeople: struck
-                    ? a.struckPeople.filter((other) => other !== id)
-                    : [...a.struckPeople, id],
-                }),
-              )
-            }
-          >
+          <button className="chip" aria-pressed={struck} onClick={() => context.toggleStruck(id)}>
             Strike off
           </button>
           <button className="chip" onClick={() => context.openNote(id)}>

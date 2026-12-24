@@ -4,6 +4,9 @@ import { CaseDetails } from './components/CaseDetails.tsx';
 import { Icon } from './components/Icon.tsx';
 import { Library } from './components/Library.tsx';
 import { ReadPage } from './components/ReadPage.tsx';
+import { HelpSheet } from './components/HelpSheet.tsx';
+import { PrintSheet } from './components/PrintSheet.tsx';
+import { SettingsSheet } from './components/SettingsSheet.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { PagesProvider } from './components/PagePanel.tsx';
 import { Player } from './components/play/Player.tsx';
@@ -85,6 +88,8 @@ export function App() {
   const [dialog, setDialog] = useState<
     'library' | 'new' | 'details' | 'people' | 'photos' | 'read'
   >();
+  /** Boxes that open over the others. */
+  const [extra, setExtra] = useState<'settings' | 'help' | 'print'>();
   /** The person to open in the people list. */
   const [personId, setPersonId] = useState<string>();
   const assets = useAssets(setProblem);
@@ -104,6 +109,8 @@ export function App() {
     setNews((n) => n + 1);
   });
   const signedOut = loginExpired || sync.state === 'signed-out';
+  /** Something that was read but isn't used, after the player closed the notice. */
+  const [ignored, setIgnored] = useState<string>();
   const [asking, setAsking] = useState<{ question: Question; board?: Puzzle }>();
   const ask = async (question: Question) => {
     const { mine } = question.type === 'changed' ? question : {};
@@ -132,6 +139,7 @@ export function App() {
       if (open === undefined || open === 'read') setDialog(complete ? undefined : 'read');
     },
   });
+  const puzzleKey = `${draft?.puzzle.id} ${reading.unused}`;
   const history = playing ? marks.attempt!.history : draft?.history;
   const undoHere = playing ? () => marks.change((a) => undoPlay(a)) : undo;
   const redoHere = playing ? () => marks.change((a) => redoPlay(a)) : redo;
@@ -262,6 +270,22 @@ export function App() {
             <Icon name="new" size={18} />
             New
           </button>
+          <button
+            className="button wide-only"
+            aria-label="Settings"
+            title="Settings"
+            onClick={() => setExtra('settings')}
+          >
+            <Icon name="settings" />
+          </button>
+          <button
+            className="button wide-only"
+            aria-label="Help"
+            title="Help"
+            onClick={() => setExtra('help')}
+          >
+            <Icon name="help" />
+          </button>
         </header>
 
         <div className="notices" role="status">
@@ -298,11 +322,14 @@ export function App() {
               </button>
             </p>
           )}
-          {!reading.busy && reading.unused > 0 && dialog !== 'read' && (
+          {!reading.busy && reading.unused > 0 && dialog !== 'read' && ignored !== puzzleKey && (
             <p>
               Something was read from the page and isn’t on the board yet.{' '}
               <button className="underline" onClick={() => setDialog('read')}>
                 Show
+              </button>{' '}
+              <button className="underline" onClick={() => setIgnored(puzzleKey)}>
+                Close
               </button>
             </p>
           )}
@@ -472,8 +499,22 @@ export function App() {
             marks={marks}
             news={news}
             onNew={() => setDialog('new')}
-            onOpened={() => setDialog(undefined)}
+            onSettings={() => setExtra('settings')}
+            onHelp={() => setExtra('help')}
+            onOpened={(play) => {
+              setDialog(undefined);
+              if (play) setMode('play');
+            }}
             onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
+          />
+        )}
+        {extra === 'settings' && <SettingsSheet onClose={() => setExtra(undefined)} />}
+        {extra === 'help' && <HelpSheet onClose={() => setExtra(undefined)} />}
+        {extra === 'print' && draft && (
+          <PrintSheet
+            puzzle={draft.puzzle}
+            board={marks.attempt?.board}
+            onClose={() => setExtra(undefined)}
           />
         )}
         {dialog === 'read' && draft && (
@@ -493,6 +534,7 @@ export function App() {
             addPicture={assets.addPicture}
             personId={personId}
             onRead={() => setDialog('read')}
+            onPrint={() => setExtra('print')}
             onClose={() => {
               setPersonId(undefined);
               // Reading opens its own box in place of this one.

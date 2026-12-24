@@ -1,3 +1,4 @@
+import { factor, useSettings } from '../lib/settings.ts';
 import type { ReactNode } from 'react';
 import { squareKey } from '../model/geometry.ts';
 import { customObject, type CustomObject } from '../model/customObjects.ts';
@@ -58,6 +59,18 @@ function TypeArt({ type, width, height }: { type: string; width: number; height:
 
 /** An object where it stands on the board. */
 export function PlacedArt({ object }: { object: BoardObject }) {
+  const size = factor(useSettings().objectSize, 0.7, 1.2);
+  if (size === 1) return <NormalArt object={object} />;
+  const { top, left, width, height } = objectBounds(object);
+  const [x, y] = [left + width / 2, top + height / 2];
+  return (
+    <g transform={`translate(${x} ${y}) scale(${size}) translate(${-x} ${-y})`}>
+      <NormalArt object={object} />
+    </g>
+  );
+}
+
+function NormalArt({ object }: { object: BoardObject }) {
   if (SHAPES[object.type]) return <ShapeArt type={object.type} squares={object.squares} />;
   const { top, left, width, height } = objectBounds(object);
   const turned = object.rotation === 90 || object.rotation === 270;

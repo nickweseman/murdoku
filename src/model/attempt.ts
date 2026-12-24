@@ -72,7 +72,7 @@ const listsSchema = z.strictObject({
 });
 
 /** Everything that undo, jumping back and switching tries restore. */
-const boardStateSchema = z.strictObject({
+export const boardStateSchema = z.strictObject({
   /** Grid id, then square. */
   marks: z.record(idSchema, z.record(markSquareSchema, squareMarksSchema)),
   /** Keyed by person, so nobody can be on the board twice. */

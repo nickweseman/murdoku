@@ -28,6 +28,8 @@ import {
 import { isUndrawn } from '../model/tracing.ts';
 import type { DrawOptions, FillKind, LineKind } from '../model/strokes.ts';
 import { checkItem, acceptBoard, openItems, reviewPlaces } from '../model/review.ts';
+import { snap } from '../lib/feedback.ts';
+import { useSettings } from '../lib/settings.ts';
 import { readPref, writePref } from '../lib/prefs.ts';
 import { Board, type BoardHandle, type QuickAction, type Tool } from './Board.tsx';
 import { FloorSwatch } from './BoardArt.tsx';
@@ -151,6 +153,7 @@ export function Builder(props: {
   };
   const togglePhoto = () => changePhoto({ ...photo, shown: !photo.shown });
 
+  const { guides } = useSettings();
   const items = openItems(draft.puzzle);
   const [reviewId, setReviewId] = useState<string>();
   const reviewing = items.find((item) => item.id === reviewId);
@@ -198,7 +201,7 @@ export function Builder(props: {
   };
   const land = (ids: string[]) => {
     setLandedIds(ids);
-    navigator.vibrate?.(10);
+    snap();
   };
 
   const onQuickAction = (action: QuickAction) => {
@@ -462,7 +465,7 @@ export function Builder(props: {
       </aside>
 
       <nav className="app-tools no-print" aria-label="Tools">
-        <p className="tool-help">{helpFor(tool, options, several, stampType)}</p>
+        {guides && <p className="tool-help">{helpFor(tool, options, several, stampType)}</p>}
         <div className="tool-options">
           {tool === 'select' &&
             chips(

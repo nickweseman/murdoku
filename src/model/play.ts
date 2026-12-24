@@ -1,4 +1,5 @@
 import type { BoardState, RuleTarget, SquareMarks, Symbol } from './attempt.ts';
+import { clueSegments } from './clueWords.ts';
 import { parseSquare, squareKey } from './geometry.ts';
 import { isOccupiable, objectType } from './objects.ts';
 import type { Grid, Puzzle } from './puzzle.ts';
@@ -94,16 +95,26 @@ export type MarkAction =
   /** Without an owner it clears everything the player put on the square. */
   | { tool: 'erase'; ownerId?: string };
 
+/** Squares a tool can do something on. */
+const markable = (grid: Grid, tool: MarkTool, xOnObjects = false) =>
+  tool === 'x' && xOnObjects ? new Set(boardSquares(grid)) : openSquares(grid);
+
 /** Decided by the first square touched. Undefined while nothing there says what to do. */
 export function startAction(
   board: BoardState,
   grid: Grid,
   square: string,
   tool: MarkTool,
-  { ownerId, symbol }: { ownerId?: string; symbol?: Symbol },
+  options: {
+    ownerId?: string;
+    symbol?: Symbol;
+    /** An X may go on blocking objects. */ xOnObjects?: boolean;
+  },
 ): MarkAction | undefined {
+  const { ownerId, symbol } = options;
+  const usable = markable(grid, tool, options.xOnObjects);
   // Only squares that show their marks can decide or change.
-  if (tool !== 'erase' && (placedAt(board, grid, square) || !openSquares(grid).has(square))) {
+  if (tool !== 'erase' && (placedAt(board, grid, square) || !usable.has(square))) {
     return undefined;
   }
   const marks = marksAt(board, grid, square);
@@ -182,8 +193,9 @@ export function markSquares(
   grid: Grid,
   squares: Iterable<string>,
   action: MarkAction,
+  xOnObjects = false,
 ): MarkResult {
-  const open = openSquares(grid);
+  const open = markable(grid, action.tool, xOnObjects);
   const onGrid = { ...board.marks[grid.id] };
   let placements = board.placements;
   let count = 0;
@@ -414,26 +426,12 @@ export function hiddenByEdit(before: Puzzle, after: Puzzle, board: BoardState): 
 
 // --- Clues ----------------------------------------------------------------------------------------
 
-/** Rooms and objects whose name appears in a clue. It compares words and understands nothing. */
+/** Rooms, objects and people whose name appears in a clue. It compares words and understands nothing. */
 export function namedInClue(puzzle: Puzzle, clue: string) {
-  const text = ` ${clue
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .join(' ')} `;
-  const has = (name: string) => {
-    const words = name
-      .toLowerCase()
-      .split(/[^\p{L}\p{N}]+/u)
-      .filter(Boolean)
-      .join(' ');
-    return (
-      words.length > 1 && [words, `${words}s`, `${words}es`].some((w) => text.includes(` ${w} `))
-    );
-  };
+  const segments = clueSegments(puzzle, clue);
   return {
-    rooms: puzzle.grids.flatMap((g) => g.rooms.filter((room) => has(room.name)).map((r) => r.id)),
-    objects: puzzle.grids.flatMap((g) =>
-      g.objects.filter((object) => has(objectType(object.type).name)).map((object) => object.id),
-    ),
+    rooms: [...new Set(segments.flatMap(({ rooms }) => rooms))],
+    objects: [...new Set(segments.flatMap(({ objects }) => objects))],
+    people: [...new Set(segments.flatMap(({ people }) => people))],
   };
 }

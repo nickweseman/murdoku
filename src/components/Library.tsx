@@ -21,11 +21,67 @@ import { loadAssets, loadEverything, loadPages, type Progress } from '../lib/dra
 import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { pagesOf } from '../model/tracing.ts';
+import type { BoardState } from '../model/attempt.ts';
+import { markOpened, wasOpened } from '../lib/envelopes.ts';
+import { useSettings } from '../lib/settings.ts';
+import { canAnimate } from '../lib/theme.ts';
+import { BoardMarks } from './play/BoardMarks.tsx';
 import { Thumbnail } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Sheet } from './Sheet.tsx';
 
 const count = (n: number, thing = 'board') => `${n} ${thing}${n === 1 ? '' : 's'}`;
+
+/** As long as the animation in index.css. */
+const UNSEAL_MS = 650;
+
+function Envelope({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 80 80"
+      className="envelope h-20 w-20 flex-none"
+      data-open={open}
+      aria-hidden="true"
+    >
+      <rect
+        className="letter"
+        x="14"
+        y="22"
+        width="52"
+        height="38"
+        rx="2"
+        fill="#fffdf6"
+        stroke="#332b3b"
+        strokeWidth="1.500"
+      />
+      <path
+        d="M6 24H74V68H6Z"
+        fill="#d9b98a"
+        stroke="#332b3b"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <path d="M6 68L34 44M74 68L46 44" stroke="#332b3b" strokeWidth="1.500" opacity=".5" />
+      <path
+        className="flap"
+        d="M6 24H74L40 50Z"
+        fill="#e8cda3"
+        stroke="#332b3b"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle
+        className="seal"
+        cx="40"
+        cy="46"
+        r="7"
+        fill="#b3261e"
+        stroke="#7d1a14"
+        strokeWidth="1.500"
+      />
+    </svg>
+  );
+}
 
 export function Library(props: {
   openId: string | undefined;
@@ -34,8 +90,11 @@ export function Library(props: {
   marks: Pick<AttemptState, 'settle' | 'reload'>;
   /** Changes when the boards were changed by a sync or another tab. */
   news: number;
-  onOpened: () => void;
+  /** `play` when a new case came out of its envelope. */
+  onOpened: (play?: boolean) => void;
   onNew: () => void;
+  onSettings: () => void;
+  onHelp: () => void;
   onClose: () => void;
 }) {
   const { actions } = props;
@@ -43,6 +102,10 @@ export function Library(props: {
   const [damaged, setDamaged] = useState(0);
   const [progress, setProgress] = useState(new Map<string, Progress>());
   const [played, setPlayed] = useState(new Map<string, string>());
+  const [boards, setBoards] = useState(new Map<string, BoardState>());
+  const { envelopes, hideFinishedMarks } = useSettings();
+  /** The envelope that is opening. */
+  const [unsealing, setUnsealing] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [deleting, setDeleting] = useState<Puzzle>();
   const [importing, setImporting] = useState<{
@@ -65,6 +128,7 @@ export function Library(props: {
     setDamaged(found.damaged);
     setProgress(found.progress);
     setPlayed(found.played);
+    setBoards(found.marks);
   }, [actions]);
 
   useEffect(() => {
@@ -80,6 +144,30 @@ export function Library(props: {
     } catch {
       setMessage('That didn’t work, and nothing was changed. Try again.');
     }
+  };
+
+  const isSealed = ({ id, status, archived }: Puzzle) =>
+    envelopes &&
+    status === 'ready' &&
+    !archived &&
+    id !== props.openId &&
+    !progress.has(id) &&
+    !wasOpened('envelopes', id) &&
+    !wasOpened('opened', id);
+  const open = async (puzzle: Puzzle) => {
+    const sealed = isSealed(puzzle);
+    if (sealed && canAnimate()) {
+      setUnsealing(puzzle.id);
+      await new Promise((next) => setTimeout(next, UNSEAL_MS));
+    }
+    try {
+      await actions.open(puzzle.id);
+      if (sealed) markOpened('envelopes', puzzle.id);
+      props.onOpened(sealed);
+    } catch {
+      setMessage('That board couldn’t be opened.');
+    }
+    setUnsealing(undefined);
   };
 
   const shown = useMemo(
@@ -192,6 +280,12 @@ export function Library(props: {
         >
           Export everything
         </button>
+        <button className="button px-3" onClick={props.onSettings}>
+          Settings
+        </button>
+        <button className="button px-3" onClick={props.onHelp}>
+          Help
+        </button>
         <input
           ref={picker}
           type="file"
@@ -294,13 +388,23 @@ export function Library(props: {
           <li key={puzzle.id} className="library-card" aria-current={puzzle.id === props.openId}>
             <button
               className="flex min-w-0 items-center gap-3 text-left"
-              onClick={() =>
-                void actions
-                  .open(puzzle.id)
-                  .then(props.onOpened, () => setMessage('That board couldn’t be opened.'))
-              }
+              disabled={unsealing !== undefined}
+              onClick={() => void open(puzzle)}
             >
-              <Thumbnail grid={puzzle.grids[0]!} className="h-20 w-20 flex-none" />
+              {isSealed(puzzle) ? (
+                <Envelope open={unsealing === puzzle.id} />
+              ) : (
+                <Thumbnail grid={puzzle.grids[0]!} className="h-20 w-20 flex-none">
+                  {boards.has(puzzle.id) &&
+                    !(hideFinishedMarks && progress.get(puzzle.id) === 'finished') && (
+                      <BoardMarks
+                        puzzle={puzzle}
+                        grid={puzzle.grids[0]!}
+                        board={boards.get(puzzle.id)!}
+                      />
+                    )}
+                </Thumbnail>
+              )}
               <span className="min-w-0">
                 <span className="block truncate font-bold">{puzzleTitle(puzzle)}</span>
                 <span className="block truncate text-sm text-(--text-muted)">
@@ -313,7 +417,7 @@ export function Library(props: {
                 </span>
                 <span className="block truncate text-sm text-(--text-muted)">
                   {[
-                    puzzle.status === 'ready' ? 'Ready' : 'Draft',
+                    isSealed(puzzle) ? 'New case' : puzzle.status === 'ready' ? 'Ready' : 'Draft',
                     { 'in-progress': 'In progress', finished: 'Finished', none: '' }[
                       progress.get(puzzle.id) ?? 'none'
                     ],
