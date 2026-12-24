@@ -4,6 +4,7 @@ import {
   drawRooms,
   followLegend,
   nameRooms,
+  readableName,
   type Measured,
   type NewObject,
 } from './assemble.ts';
@@ -186,12 +187,47 @@ export function putOnBoard(
     });
     return now;
   });
+  const named = addHeadings({ ...next, grids }, job, (key) => used.has(key), text?.title);
   return {
-    puzzle: { ...next, grids, review: review.slice(0, 1000) },
+    puzzle: { ...named, review: review.slice(0, 1000) },
     created,
     portraits,
     used: [...used],
   };
+}
+
+/**
+ * Names grids that have none after the heading printed at them. Only once for each answer, so a name
+ * that was cleared stays cleared.
+ */
+function addHeadings(
+  puzzle: Puzzle,
+  job: ReadingJob,
+  isUsed: (key: string) => boolean,
+  printedTitle = '',
+): Puzzle {
+  if (puzzle.grids.length < 2) return puzzle;
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  let { grids } = puzzle;
+  for (const { id, name, photo, rooms } of puzzle.grids) {
+    const key = `rooms:${id}`;
+    const answer = job.answers[key];
+    if (name || !photo || !answer || job.used.includes(key) || !isUsed(key)) continue;
+    const reading = readRooms(answer, photo.rows, photo.columns);
+    if (!reading?.heading) continue;
+    const heading = readableName(reading.heading);
+    // Models also give the title of the page or the largest room.
+    const others = [
+      puzzle.title,
+      printedTitle,
+      ...rooms.map((room) => room.name),
+      ...reading.rooms.map((room) => room.name),
+      ...grids.map((grid) => grid.name),
+    ];
+    if (others.some((other) => same(other, heading))) continue;
+    grids = grids.map((grid) => (grid.id === id ? { ...grid, name: heading } : grid));
+  }
+  return { ...puzzle, grids };
 }
 
 /** Only for people who still have the drawn portrait they started with. */

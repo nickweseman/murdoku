@@ -1,13 +1,13 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BoardState } from '../model/attempt.ts';
+import { gridTitle } from '../model/grids.ts';
 import { roomLabels } from '../model/labels.ts';
 import { puzzleTitle } from '../model/library.ts';
 import { stackedObjects } from '../model/objects.ts';
 import type { Grid, Puzzle } from '../model/puzzle.ts';
 import { boardSquares } from '../model/rooms.ts';
 import { BoardDefs, Floor, NameBox, squaresPath, Walls } from './BoardArt.tsx';
-import { gridTitle } from './GridTabs.tsx';
 import { PlacedArt } from './ObjectArt.tsx';
 import { BoardMarks } from './play/BoardMarks.tsx';
 import { Initial, Portrait } from './Portrait.tsx';
@@ -73,7 +73,7 @@ function PrintedCase(props: { puzzle: Puzzle; board?: BoardState; choices: Choic
       <h1>{puzzleTitle(puzzle)}</h1>
       {about.length > 0 && <p>{about.join(' · ')}</p>}
       {puzzle.grids.map((grid, i) => (
-        <figure key={grid.id}>
+        <figure key={grid.id} data-half={puzzle.grids.length > 1 && grid.rows <= 9}>
           {puzzle.grids.length > 1 && <figcaption>{gridTitle(grid, i)}</figcaption>}
           <StillBoard puzzle={puzzle} grid={grid} board={board} plain={!choices.color} />
         </figure>

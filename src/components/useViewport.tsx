@@ -147,7 +147,7 @@ export function ZoomButtons({ viewport }: { viewport: Viewport }) {
   const { size, zoomAt, fit } = viewport;
   const middle = { x: size.width / 2, y: size.height / 2 };
   return (
-    <div className="no-print absolute right-2 bottom-2 flex gap-1 min-[56rem]:flex-col">
+    <div className="zoom-buttons no-print absolute right-2 bottom-2 flex gap-1 min-[56rem]:flex-col">
       {(
         [
           ['plus', 'Zoom in', () => zoomAt(middle, 1.3)],

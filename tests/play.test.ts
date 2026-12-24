@@ -285,11 +285,13 @@ describe('rules', () => {
       rooms: [grid.rooms[0]!.id],
       objects: ['chair'],
       people: [],
+      grids: [],
     });
     expect(namedInClue(puzzle, 'He was charitable')).toEqual({
       rooms: [],
       objects: [],
       people: [],
+      grids: [],
     });
   });
 });

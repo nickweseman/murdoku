@@ -101,6 +101,21 @@ Checked on the live alpha site on Dec 23, 2026, at desktop size and at an emulat
 | Sound volume slider | Included |
 | Double vibration when a case is solved | Short celebration when the player taps Mark finished |
 
+### What stands on their boards
+
+Checked Dec 24, 2026: the site’s list of objects, 65 of its case files and the sample boards on the book page. Three case files marked as secret weren’t opened, and the full books weren’t available.
+
+| Official game | This app |
+| --- | --- |
+| About 150 objects, from chairs to ships | Every one has a type with original art; `tests/official.test.ts` lists them |
+| Which objects can be occupied | Same, except mammoth, monkey, flag and sarcophagus; the player can switch a placed object |
+| About 25 floor textures | Matching floors, plus outdoor ones such as marsh and race track |
+| Boards from 5×5 to 16×16, not always square, with cut-away corners and holes | 4 to 24 squares per side, any square can be cut away |
+| Doors and windows in walls; rooms in several parts | Same |
+| Any room name | Same, with suggested objects for the usual ones |
+| Portraits with many hairstyles, hats, masks and clothes | Matching parts; anything rarer can be a cropped picture |
+| Other words for objects in clues, such as “boulder” or “animal” | Recognized by name |
+
 ### Deliberately not matched
 
 - **Hints and solution videos:** The app has no solver and no stored solutions.
@@ -154,7 +169,7 @@ Checked on the live alpha site on Dec 23, 2026, at desktop size and at an emulat
 - Drag the board’s edge to add or remove rows and columns without disturbing the rest.
 - Brush squares away for cut-away corners and odd shapes.
 - Add more grids for Volume 3 cases, each with its own name and size. Show them side by side on a computer and as swipeable pages on a phone.
-- For multi-grid cases, choose whether shading stops at each grid or continues across them. Default to each grid separately, because the official site doesn’t state the rule.
+- For multi-grid cases, choose whether rows, columns, both or neither continue across the grids when shading. Default to each grid separately, because the official site doesn’t state the rule.
 
 ### People and clues
 
@@ -304,7 +319,7 @@ On a phone, Clues, Notes, Rules and History are tabs under the board. On a compu
 
 The app reads book pages with Google’s Gemini API, using the owner’s free-tier AI Studio key. A photo creates a draft board, and nothing is playable until the player has reviewed it. Expect some misread walls and objects; fast correction matters as much as good recognition.
 
-1. **Capture:** Take or choose one to four photos. A case may spread its board and clues over separate pages. Accept iPhone HEIC photos.
+1. **Capture:** Take or choose one to eight photos. A case may spread its board and clues over separate pages. Accept iPhone HEIC photos.
 2. **Straighten:** Drag four corner handles onto each grid’s corners. Multi-grid cases may print grids at different angles, so straighten each one separately.
 3. **Confirm the grid:** Show the detected rows and columns over the photo, with plus and minus buttons.
 4. **Read the page:** Gemini returns the board in the app’s own format, with a confidence level for each item.
@@ -370,7 +385,7 @@ Keep the puzzle separate from each attempt at it, so replaying or editing never 
 
 - **Puzzle:** title, source, difficulty, one or more grids, people, clues, special rules, draft status, version
 - **Grid:** name, rows, columns, missing squares, floor types, edges, rooms, objects
-- **Multi-grid rule:** shading stops at each grid or continues across grids
+- **Multi-grid rule:** shading stops at each grid, or rows, columns or both continue across grids
 - **Edge:** one grid-line segment between two squares or on the border; type is wall, door, window or light boundary; stored once, never once per side
 - **Room:** stable id, name, type, tint, squares
 - **Object:** type, squares covered, rotation, layer, occupancy override
@@ -471,6 +486,80 @@ These don’t block the build.
 - A letter beside a row can mean “somewhere in this row”, before the square is known.
 - Room counts are worked out by the player and crossed off by hand.
 
+## Change 2: cases with several grids (Phase 8)
+
+**Approved Dec 24, 2026, with both changes to saved data.** Volume 3 cases spread rooms, people and clues over several named locations. The app can already hold up to six grids; this makes them clear to play. Boards and attempts saved before it open unchanged.
+
+### Changes to saved data
+
+Everything else in this section changes only what is shown. The attempt doesn’t change, and `schemaVersion` stays 1 because every saved puzzle stays valid.
+
+| Field | Before | Phase 8 |
+| --- | --- | --- |
+| `Puzzle.multiGridShading` | `separate`, `continuous` | Also `rows` and `columns`. New boards still start with `separate` |
+| `Puzzle.photos` | At most 4 | At most 8 |
+| `Grid.name` | Typed by hand, can be blank | Same field; also filled in while lining up and from a page that was read |
+| Clues and rules for one location | Not possible | **Not added.** If a page prints them, add an optional `Grid.clues` list, so they move and go with their grid |
+| A person’s location | `group` holds the printed heading | **Not added.** `group` is enough |
+
+A device that still runs an older build can’t read a board that uses a new value. It says so, keeps its own copy, overwrites nothing, and reads the board after updating. Exports with new values need the new build as well.
+
+### Seeing the grids
+
+- **Header:** With two or more grids, each has a bar above it with its name, or “Grid 2” without one. The active grid’s bar is highlighted. Tapping a bar makes its grid active. Build and Play look the same.
+- **Computer:** The grid tabs also show here, with **All** in front. All shows every grid: two side by side, three or more in two columns. Choosing a grid shows only that one, larger. The choice is remembered per device.
+- **Narrow windows:** Where two boards don’t fit next to each other, All stacks them. The zoom buttons show only on the active grid while All is on.
+- **Phone:** One grid at a time with tabs and swiping, as now.
+- **Keyboard:** `[` and `]` go to the previous and next grid in Build and Play. They do nothing in a text field or while a dialog is open.
+- **Try it both ways:** Each side shows only the active grid, and the tabs switch both sides together.
+
+### Names and locations
+
+- **Rooms with the same name:** Where two grids both have a “Hallway”, rules and history say “the Hallway (Paddock)”. Other names stay short. An unnamed room always gets its grid’s name.
+- **Rows, columns and squares:** These already name their grid in rules. The history does so too when somebody is placed.
+- **Notes:** Room notes stand under their location, in the order of the grids, and by name within one.
+- **Lists:** “How many in each room” gets a heading for each location. Room choices in every row are grouped by location, and their tooltip reads “Hallway · Paddock”. Room codes stay unique over all grids.
+- **Clue words:** A grid’s own name counts as a known word, and pointing at it lights up that grid’s border. On a phone its tab lights up, and the board never switches by itself. “Grid 2” isn’t a name. This only compares names, as before.
+- **People:** A placed person’s card says “Placed · Paddock”.
+- **Clue filter:** When people have two or more different headings, the Clues tab offers All, each heading, and “No heading”. It starts at All. Clues and rules for the whole case always show. Grid names are suggested when a heading is typed.
+
+### Shading
+
+| Setting | Row | Column |
+| --- | --- | --- |
+| On their own grid only (default) | Own grid | Own grid |
+| Rows run across all grids | All grids | Own grid |
+| Columns run across all grids | Own grid | All grids |
+| Both run across all grids | All grids | All grids |
+
+Lines match by their number on the board as it is now: row 3 continues in row 3. Checked Dec 24, 2026: adding a row at the top moves the person and the shaded line together. Grids of different sizes match from the top left, and grids printed out of line with each other aren’t supported.
+
+### Photos, library and print
+
+- **Lining up:** The dialog has a name field when the board has more than one grid, or gets another.
+- **Reading a page:** The question about rooms also asks for the heading printed at that board. It fills in the name only if it is empty and there are several grids. A heading that is the same as the case title or a room’s name is left out.
+- **Eight pages:** The question about rooms sends only the page its board is on. The other questions send all pages, made smaller when together they would pass the 12 MB limit of the app’s server. Full exports get larger with every page.
+- **Library:** A card says how many grids a case has, such as “3 grids”.
+- **Print:** The name is printed above each grid and stays with it. A grid never splits over two pages. Two small grids fit on one page.
+
+### Limits
+
+- No solving, hints or checks, and no marks from clue words, headings or locations.
+- The filter, the All view and the highlights never change what is saved.
+
+### Build order
+
+- **8A:** Shading, names, headers, layout, keyboard, Play tabs, clue words.
+- **8B:** Lining up, reading, eight pages, library, print.
+
+### Done when
+
+- [ ] Boards, attempts and exports from before Phase 8 open unchanged (tested with saved version 1 data).
+- [ ] Tests cover the four shading settings, also after a row is added at the top; rooms with the same name in rules and lists; and grid names in clues.
+- [ ] A case with two grids and one with three work in Build, Play, Try it both ways, Lists, Notes, Rules and print preview, at computer and phone widths.
+- [ ] Six grids can all be seen on a computer, and any one of them can be made large.
+- [ ] A real Volume 3 case with several grids has been entered. Until then the page count, the headings and the shading are assumptions.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -562,3 +651,4 @@ Neither of these blocks the build.
 - **2026-12-24: two extras in Phase 5.** The page photo can be shown beside the people and clues while typing, and portraits and custom objects can be cropped from a saved page photo.
 - **2026-12-24: Phase 6 plan.** Walls are measured on the straightened photo as well as read by Gemini. Gemini’s raw answer stays on the device that asked, and corrections aren’t logged. What is left to review is saved with the board, so it moves between devices.
 - **2026-12-24: phases 6B, 6C and 7 are built in one run, with one sign-off.** Portraits are cropped from the page automatically. A board that was read from a page can’t be played until the player accepts it. Settings stay on each device. Clue word help matches words only: it never interprets a clue or adds a mark.
+- **2026-12-24: everything on murdoku.com can be built.** The owner asked that no object, floor, room or person of the official cases be missing. The art stays original.

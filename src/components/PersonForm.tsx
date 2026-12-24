@@ -28,7 +28,13 @@ export function PersonForm(props: {
   const [picture, setPicture] = useState<string>();
   const set = (fields: Partial<Person>) => onEdit((p) => changePerson(p, id, fields));
   const parts = partsOf(person);
-  const groups = [...new Set(puzzle.people.flatMap((p) => p.group ?? []))];
+  const groups = [
+    ...new Set([
+      ...puzzle.people.flatMap((p) => p.group ?? []),
+      // A heading is often the name of a location.
+      ...(puzzle.grids.length > 1 ? puzzle.grids.flatMap((g) => g.name || []) : []),
+    ]),
+  ];
   const saved =
     person.portrait?.kind === 'picture' ? pictureById(person.portrait.pictureId) : undefined;
 

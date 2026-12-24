@@ -4,6 +4,7 @@ import type { AttemptState } from '../../lib/useAttempt.ts';
 import { readPref, writePref } from '../../lib/prefs.ts';
 import { SYMBOLS, type BoardState, type RuleTarget, type Symbol } from '../../model/attempt.ts';
 import { parseSquare } from '../../model/geometry.ts';
+import { neighborGrid, roomTitle } from '../../model/grids.ts';
 import { typedInitial } from '../../model/initials.ts';
 import { roomCodes } from '../../model/lists.ts';
 import {
@@ -39,7 +40,7 @@ import { ClueText, type PointedWord } from './ClueText.tsx';
 import { boardSquares, roomAt } from '../../model/rooms.ts';
 import { targetName, toggleTarget } from '../../model/rules.ts';
 import { annotate, boardAt, boardOfTry, jumpTo, play } from '../../model/session.ts';
-import { GridTabs, gridTitle } from '../GridTabs.tsx';
+import { GridSlot, GridTabs, useGridView } from '../GridTabs.tsx';
 import { Icon, type IconName } from '../Icon.tsx';
 import { Sheet, sheetOpen } from '../Sheet.tsx';
 import { CluesTab } from './CluesTab.tsx';
@@ -107,7 +108,12 @@ function describe(action: MarkAction, count: number, name: string): string {
   }
 }
 
-const NOTHING_LIT: Lit = { squares: new Set(), rooms: new Set(), objects: new Set() };
+const NOTHING_LIT: Lit = {
+  squares: new Set(),
+  rooms: new Set(),
+  objects: new Set(),
+  isWhole: false,
+};
 const NO_SQUARES = new Set<string>();
 /** Phone panel heights, as a share of the screen. */
 const LEVELS = [0.08, 0.3, 0.7] as const;
@@ -151,7 +157,9 @@ export function Player(props: {
   const [filling, setFilling] = useState<'room' | 'row' | 'column'>();
   const [chosenOwner, setOwnerId] = useState<string>();
   const [activeId, setActiveId] = useState(puzzle.grids[0]!.id);
+  const [gridView, setGridView] = useGridView();
   const [tab, setTab] = useState<PlayTab>('clues');
+  const [clueGroup, setClueGroup] = useState<string>();
   const [noteFocus, setNoteFocus] = useState<string>();
   const [picking, setPicking] = useState(false);
   const [targets, setTargets] = useState<RuleTarget[]>([]);
@@ -261,6 +269,7 @@ export function Player(props: {
               squares,
               rooms: new Set(look.lightRooms ? named.rooms : []),
               objects: new Set(look.lightObjects ? named.objects : []),
+              isWhole: look.lightRooms && named.grids.includes(g.id),
             },
           ];
         }),
@@ -274,17 +283,23 @@ export function Player(props: {
         {
           rooms,
           objects: NO_SQUARES,
+          isWhole: false,
           squares: new Set(places.filter((p) => p.grid === g).flatMap((p) => p.squares)),
         },
       ]),
     );
   }, [openRoom, litTargets, clue, puzzle, assets, pointed, look]);
+  const litGrids = useMemo(
+    () => new Set([...lit].flatMap(([id, { isWhole }]) => (isWhole ? [id] : []))),
+    [lit],
+  );
   /** People a clue names, or the word in it that is pointed at. */
   const namedPeople = useMemo(() => {
     if (!look.lightPeople) return [];
     if (pointed) return pointedPeople(puzzle.people, pointed.segment);
-    return clue ? namedInClue(puzzle, clue).people : [];
-  }, [puzzle, clue, pointed, look]);
+    // A rule lights up its own people, as it does its places.
+    return clue && !litTargets ? namedInClue(puzzle, clue).people : [];
+  }, [puzzle, clue, pointed, look, litTargets]);
   const noted = useMemo(
     () =>
       new Set(
@@ -331,12 +346,12 @@ export function Player(props: {
       return setMessage(`${there} is on that square.`);
     }
     if (result === 'blocked') return setMessage('Nobody can be on that square.');
-    const { row, column } = parseSquare(square);
+    const at: RuleTarget = { kind: 'square', gridId: on.id, square: markKey(on, square) };
     step(
       () => next,
       result === 'removed'
         ? `Took ${owner.name} off the board`
-        : `Placed ${owner.name} in row ${row + 1}, column ${column + 1}`,
+        : `Placed ${owner.name} in ${targetName(puzzle, at)}`,
     );
     if (result !== 'placed') return;
     snap();
@@ -365,11 +380,12 @@ export function Player(props: {
   const apply = (on: Grid, square: string, markTool: MarkTool) => {
     const action = startAction(live, on, square, markTool, {
       ownerId: markTool === 'erase' && !eraseOwner ? undefined : ownerId,
+      onlyOwner: eraseOwner,
       symbol,
       xOnObjects: look.xOnObjects,
     });
     if (action) mark(on, [square], action);
-    else if (!ownerId && (markTool === 'mark' || markTool === 'strike')) {
+    else if (!ownerId && markTool !== 'x' && markTool !== 'symbol') {
       setMessage('Choose a person first.');
     }
   };
@@ -474,6 +490,10 @@ export function Player(props: {
       const clamp = (value: number, size: number) => Math.max(0, Math.min(size - 1, value));
       setCursor(`${clamp(row + down, grid.rows)},${clamp(column + right, grid.columns)}`);
       return;
+    }
+    if ((key === '[' || key === ']') && puzzle.grids.length > 1) {
+      event.preventDefault();
+      return setActiveId(neighborGrid(puzzle.grids, grid.id, key === '[' ? -1 : 1).id);
     }
     if (key === 'Escape') {
       if (looking) setPreview(undefined);
@@ -607,6 +627,8 @@ export function Player(props: {
     pointAt: setPointed,
     pointedPeople: namedPeople,
     enlarge: setEnlarged,
+    clueGroup,
+    setClueGroup,
   };
   const boards = (
     shown: BoardState,
@@ -614,12 +636,14 @@ export function Player(props: {
     tint: Map<string, Set<string>>,
     still: boolean,
   ) =>
-    puzzle.grids.map((g, i) => (
-      <section
+    puzzle.grids.map((g) => (
+      <GridSlot
         key={g.id}
-        className="board-slot"
-        data-active={g.id === grid.id}
-        aria-label={gridTitle(g, i)}
+        grids={puzzle.grids}
+        grid={g}
+        activeId={grid.id}
+        isLit={lit.get(g.id)?.isWhole}
+        onChoose={() => setActiveId(g.id)}
       >
         <PlayBoard
           grid={g}
@@ -653,6 +677,7 @@ export function Player(props: {
             }
             if (filling) return fill(g, square);
             if (tool === 'place') return place(g, square);
+            if (tool === 'erase') return setMessage('Choose a person first.');
             const there = placedAt(live, g, square);
             if (there && owners.has(there)) {
               setOwnerId(there);
@@ -673,7 +698,7 @@ export function Player(props: {
             setDialog({ kind: 'margin', gridId: g.id, side: edge, line });
           }}
         />
-      </section>
+      </GridSlot>
     ));
 
   const chip = (label: string, pressed: boolean, onClick: () => void) => (
@@ -699,7 +724,15 @@ export function Player(props: {
             <OwnerButton key={item.id} owner={item} context={context} />
           ))}
         </div>
-        <GridTabs grids={puzzle.grids} activeId={grid.id} onChoose={setActiveId} />
+        <GridTabs
+          grids={puzzle.grids}
+          activeId={grid.id}
+          view={gridView}
+          // Two tries beside each other leave room for one grid each.
+          onView={compared ? undefined : setGridView}
+          lit={litGrids}
+          onChoose={setActiveId}
+        />
         {looking ? (
           <div className="board-note">
             <span className="min-w-0 flex-1 truncate">
@@ -721,16 +754,20 @@ export function Player(props: {
         ) : (
           openTryName && !compared && <p className="try-name">{openTryName}</p>
         )}
-        <div className="boards">
+        <div className="boards" data-view={gridView}>
           {compared && other ? (
             <>
               <div className="try-side">
                 <p className="try-name">{openTryName ?? 'This board'}</p>
-                <div className="boards">{boards(board, shownOwners, shaded, looking)}</div>
+                <div className="boards" data-view="one">
+                  {boards(board, shownOwners, shaded, looking)}
+                </div>
               </div>
               <div className="try-side wide-only">
                 <p className="try-name">{compared.name} (to look at)</p>
-                <div className="boards">{boards(other, otherOwners, otherShaded!, true)}</div>
+                <div className="boards" data-view="one">
+                  {boards(other, otherOwners, otherShaded!, true)}
+                </div>
               </div>
             </>
           ) : (
@@ -926,12 +963,7 @@ export function Player(props: {
         </Sheet>
       )}
       {dialog?.kind === 'room' && (
-        <RoomSheet
-          context={context}
-          roomId={dialog.roomId}
-          onClose={() => setDialog(undefined)}
-          owner={owner}
-        />
+        <RoomSheet context={context} roomId={dialog.roomId} onClose={() => setDialog(undefined)} />
       )}
       {dialog?.kind === 'margin' && (
         <MarginSheet
@@ -1036,19 +1068,17 @@ function WordHelp({ word, onClose }: { word: PointedWord; onClose: () => void })
 }
 
 /** What a tap on a room's name offers. */
-function RoomSheet(props: {
-  context: PlayContext;
-  roomId: string;
-  owner?: Owner;
-  onClose: () => void;
-}) {
-  const { context, roomId, owner, onClose } = props;
+function RoomSheet(props: { context: PlayContext; roomId: string; onClose: () => void }) {
+  const { context, roomId, onClose } = props;
   const room = roomsOf(context.puzzle).find((r) => r.id === roomId);
-  const name = room?.name || 'Unnamed room';
+  const name = room ? roomTitle(context.puzzle, room) : 'Unnamed room';
   const target: RuleTarget = { kind: 'room', roomId };
   return (
     <Sheet title={name} onClose={onClose}>
-      <FillButton context={context} target={target} owner={owner} onDone={onClose} />
+      {/* It only opens while nobody is chosen. */}
+      <p className="text-sm text-(--text-muted)">
+        To add somebody to every open square here, choose them, then tap Fill room.
+      </p>
       <button
         className="button px-3"
         onClick={() => {

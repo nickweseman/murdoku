@@ -72,6 +72,7 @@ const objectAnswer = z.object({
   confidence: sure,
 });
 const roomsAnswer = z.object({
+  heading: z.string().describe('The name of this board printed at it, or empty'),
   roomMap: z.array(z.array(z.string())).describe('One list per row, one room letter per square'),
   rooms: z.array(roomAnswer),
   otherFloors: z.array(floorAnswer),
@@ -120,8 +121,9 @@ const NUMBERS =
 
 const roomsPrompt = (rows: number, columns: number) => `
 The first picture is a puzzle board seen from straight above, with ${rows} rows and ${columns} columns of equal squares. ${NUMBERS}
-The other pictures are the whole pages.
+The other picture is the whole page it is printed on.
 
+heading: a page can show several boards, each with the name of its place, such as "Paddock". Give the name printed at this board. Leave it empty when there is none. The title of the case and the names of rooms are not headings.
 roomMap: exactly ${rows} lists of exactly ${columns} letters. Every room gets its own letter. Rooms are closed off by THICK black lines. Thin lines are only the squares. A change of floor without a thick line is not a new room. Use "." for squares that are cut away and not part of the board. Follow the thick lines square by square; rooms can be L-shaped or go around other rooms.
 rooms: one entry for each letter. The names are in white labels, and a label can stick out over a neighboring room. If a room only has a number printed on its floor, that is its name.
 labelSquares: read the blue numbers of the squares that the printed name lies on. Go through every label on the board, and make sure each one has an entry in rooms.
@@ -146,6 +148,15 @@ generalClues: extra clues or notes for this case that are not on a person's card
 legend: every item under "can be occupied" or "cannot be occupied", with the closest type id, or "other". The ids: ${typeIds.join(', ')}.
 title, caseNumber, difficulty: as printed, or empty.
 confidence: "low" when words were hard to read.`;
+
+/** Characters that all pages together may take. The board and the words fit in the rest of 12 MB. */
+export const PAGES_LIMIT = 9_500_000;
+
+/** How much shorter the sides of pages of this size have to be. 1 when they fit as they are. */
+export function shrinkToFit(total: number, limit = PAGES_LIMIT): number {
+  // Smaller pictures take a little more for each pixel, so it aims lower.
+  return total <= limit ? 1 : Math.sqrt(limit / total) * 0.95;
+}
 
 /** Pictures are data URLs. `board` has the number of each square drawn in it. */
 export type Question =
@@ -239,6 +250,8 @@ export function answerText(body: string): { text: string } | { problem: ReadingP
 }
 
 export interface RoomsReading {
+  /** The name printed at the board. */
+  heading?: string;
   /** Index into `rooms` for each square key. Cut-away and unread squares are left out. */
   roomOf: Record<string, number>;
   missing: string[];
@@ -348,7 +361,8 @@ export function readRooms(text: string, rows: number, columns: number): RoomsRea
     return [{ edge, kind: opening.kind, sure: opening.confidence }];
   });
   if (Object.keys(roomOf).length === 0) return undefined;
-  return { roomOf, missing, rooms, floors, openings, dropped };
+  const heading = typeof answer.heading === 'string' ? answer.heading.trim().slice(0, 80) : '';
+  return { ...(heading && { heading }), roomOf, missing, rooms, floors, openings, dropped };
 }
 
 /** Undefined when nothing could be used. A part without objects is a fine answer. */

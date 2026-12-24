@@ -401,3 +401,37 @@ describe('settings', () => {
     expect(readSettings(undefined).model).toBe('gemini-3.5-flash-lite');
   });
 });
+
+describe('the name printed at a board', () => {
+  const several = (name = '') => {
+    const { puzzle } = board();
+    const [grid] = puzzle.grids;
+    return { ...puzzle, grids: [{ ...grid!, name }, { ...createDraft(6, 6).puzzle.grids[0]! }] };
+  };
+  const nameAfter = (puzzle: Puzzle, heading: string, used: string[] = [], more = {}) =>
+    putOnBoard(
+      puzzle,
+      job({ [ROOMS]: { ...rooms, heading }, ...more }, used),
+      { [GRID]: measured() },
+      [],
+    ).puzzle.grids[0]!.name;
+
+  it('names a grid that has no name, when there are several', () => {
+    expect(nameAfter(several(), 'PIT LANE')).toBe('Pit Lane');
+    expect(nameAfter(several('Garage'), 'PIT LANE')).toBe('Garage');
+    expect(nameAfter(board().puzzle, 'PIT LANE')).toBe('');
+    expect(nameAfter(several(), '')).toBe('');
+  });
+
+  it('is left out when it is the title, a room or another grid', () => {
+    expect(nameAfter(several(), 'Kitchen')).toBe('');
+    expect(nameAfter(several(), 'The Last Supper', [], { text })).toBe('');
+    const puzzle = several();
+    const grids = [puzzle.grids[0]!, { ...puzzle.grids[1]!, name: 'Pit lane' }];
+    expect(nameAfter({ ...puzzle, grids }, 'PIT LANE')).toBe('');
+  });
+
+  it('doesn’t come back after the player cleared it', () => {
+    expect(nameAfter(several(), 'Pit Lane', [ROOMS, `drawn:${GRID}`])).toBe('');
+  });
+});

@@ -57,7 +57,7 @@ const BUILDING: [string, ReactNode][] = [
   ['Zoom', 'Pinch with two fingers, or turn the mouse wheel.'],
   [
     'Keys',
-    'V select, W wall, E eraser, B brush, R room box, P page photo, N next uncertain item, arrows move an object, Ctrl+Z undo.',
+    'V select, W wall, E eraser, B brush, R room box, P page photo, N next uncertain item, arrows move an object, [ and ] switch grids, Ctrl+Z undo.',
   ],
 ];
 const MARKING: [string, ReactNode][] = [
@@ -84,7 +84,7 @@ const MARKING: [string, ReactNode][] = [
   ['Try it both ways', 'Under History, try two ideas side by side.'],
   [
     'Keys',
-    'A person’s letter chooses them, X the X tool, arrows move, Space marks, Enter places, Delete clears, Ctrl+Z undoes.',
+    'A person’s letter chooses them, X the X tool, arrows move, Space marks, Enter places, Delete clears, [ and ] switch grids, Ctrl+Z undoes.',
   ],
 ];
 

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { savePages } from '../lib/draftStore.ts';
 import { toPage, turned, usePage } from '../lib/pages.ts';
-import { MAX_GRIDS } from '../model/grids.ts';
+import { gridTitle, MAX_GRIDS } from '../model/grids.ts';
 import { createGrid, type Grid, type Puzzle } from '../model/puzzle.ts';
 import {
   addPages,
@@ -12,7 +12,6 @@ import {
   removePage,
   turnPage,
 } from '../model/tracing.ts';
-import { gridTitle } from './GridTabs.tsx';
 import { Icon } from './Icon.tsx';
 import { LineUp } from './LineUp.tsx';
 
@@ -96,6 +95,7 @@ export function PhotosTab(props: {
   const photos = puzzle.photos ?? [];
   /** The grid being lined up. One that isn't on the board yet is added at the end. */
   const [lining, setLining] = useState<Grid>();
+  const liningIndex = grids.findIndex(({ id }) => id === lining?.id);
   const [failed, setFailed] = useState(false);
 
   const turn = async (id: string, page: string) => {
@@ -187,12 +187,18 @@ export function PhotosTab(props: {
           grid={lining}
           pages={photos}
           onClose={() => setLining(undefined)}
-          onDone={(photo) => {
+          nameless={
+            grids.length > 1 || liningIndex < 0
+              ? gridTitle({ ...lining, name: '' }, liningIndex < 0 ? grids.length : liningIndex)
+              : undefined
+          }
+          onDone={(photo, name) => {
+            const place = (grid: Grid) => ({ ...placePhoto(grid, photo), name });
             onEdit((p) => ({
               ...p,
               grids: p.grids.some(({ id }) => id === lining.id)
-                ? p.grids.map((g) => (g.id === lining.id ? placePhoto(g, photo) : g))
-                : [...p.grids, placePhoto(lining, photo)],
+                ? p.grids.map((g) => (g.id === lining.id ? place(g) : g))
+                : [...p.grids, place(lining)],
             }));
             setLining(undefined);
           }}

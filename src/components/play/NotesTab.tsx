@@ -1,8 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import type { Attempt } from '../../model/attempt.ts';
+import { gridTitle } from '../../model/grids.ts';
+import type { Room } from '../../model/puzzle.ts';
 import { mentions, ruleSentence } from '../../model/rules.ts';
 import { annotate } from '../../model/session.ts';
-import { byInitial, roomsOf, type PlayContext } from './context.ts';
+import { byInitial, type PlayContext } from './context.ts';
+
+const byName = (rooms: Room[]) =>
+  [...rooms].sort((a, b) =>
+    (a.name || '~').localeCompare(b.name || '~', undefined, { numeric: true }),
+  );
 
 /** One note for the case, then one for each person and room. They save as the player types. */
 export function NotesTab({ context, focus }: { context: PlayContext; focus?: string }) {
@@ -14,9 +21,7 @@ export function NotesTab({ context, focus }: { context: PlayContext; focus?: str
     attempt.board.rules
       .filter((rule) => mentions(rule, kind, id))
       .map((rule) => ruleSentence(puzzle, rule));
-  const rooms = [...roomsOf(puzzle)].sort((a, b) =>
-    (a.name || '~').localeCompare(b.name || '~', undefined, { numeric: true }),
-  );
+  const several = puzzle.grids.length > 1;
   return (
     <>
       <Note
@@ -35,15 +40,20 @@ export function NotesTab({ context, focus }: { context: PlayContext; focus?: str
           onChange={(text) => set((now) => ({ ...now, people: { ...now.people, [id]: text } }))}
         />
       ))}
-      {rooms.map(({ id, name }) => (
-        <Note
-          key={id}
-          name={name || 'Unnamed room'}
-          value={notes.rooms[id] ?? ''}
-          rules={rulesFor('room', id)}
-          focus={focus === id}
-          onChange={(text) => set((now) => ({ ...now, rooms: { ...now.rooms, [id]: text } }))}
-        />
+      {puzzle.grids.map((grid, i) => (
+        <Fragment key={grid.id}>
+          {several && grid.rooms.length > 0 && <h3 className="location">{gridTitle(grid, i)}</h3>}
+          {byName(grid.rooms).map(({ id, name }) => (
+            <Note
+              key={id}
+              name={name || 'Unnamed room'}
+              value={notes.rooms[id] ?? ''}
+              rules={rulesFor('room', id)}
+              focus={focus === id}
+              onChange={(text) => set((now) => ({ ...now, rooms: { ...now.rooms, [id]: text } }))}
+            />
+          ))}
+        </Fragment>
       ))}
     </>
   );

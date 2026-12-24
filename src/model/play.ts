@@ -108,6 +108,8 @@ export function startAction(
   options: {
     ownerId?: string;
     symbol?: Symbol;
+    /** Erase nothing at all while nobody is chosen, instead of everything. */
+    onlyOwner?: boolean;
     /** An X may go on blocking objects. */ xOnObjects?: boolean;
   },
 ): MarkAction | undefined {
@@ -134,7 +136,7 @@ export function startAction(
     case 'symbol':
       return symbol && { tool, symbol, on: !marks?.symbols.includes(symbol) };
     case 'erase':
-      return { tool, ownerId };
+      return options.onlyOwner && ownerId === undefined ? undefined : { tool, ownerId };
   }
 }
 
@@ -268,6 +270,9 @@ export function placePerson(
 /** The rest of the row and column of everybody placed, by grid. For display only. */
 export function shadedSquares(puzzle: Puzzle, board: BoardState): Map<string, Set<string>> {
   const shaded = new Map(puzzle.grids.map((grid) => [grid.id, new Set<string>()]));
+  const { multiGridShading: run } = puzzle;
+  const rowsRun = run === 'rows' || run === 'continuous';
+  const columnsRun = run === 'columns' || run === 'continuous';
   for (const { gridId, square: key } of Object.values(withoutAbsent(puzzle, board).placements)) {
     const home = puzzle.grids.find((grid) => grid.id === gridId);
     if (!home) continue;
@@ -275,10 +280,14 @@ export function shadedSquares(puzzle: Puzzle, board: BoardState): Map<string, Se
     // Somebody whose square was cut away doesn't show, so their lines don't either.
     if (!openSquares(home).has(at)) continue;
     const { row, column } = parseSquare(at);
-    for (const grid of puzzle.multiGridShading === 'continuous' ? puzzle.grids : [home]) {
+    // Lines match by their number on the grids as they are now, also after a resize.
+    for (const grid of puzzle.grids) {
+      const inRow = grid === home || rowsRun;
+      const inColumn = grid === home || columnsRun;
+      if (!inRow && !inColumn) continue;
       for (const square of boardSquares(grid)) {
         const here = parseSquare(square);
-        if (here.row !== row && here.column !== column) continue;
+        if (!(inRow && here.row === row) && !(inColumn && here.column === column)) continue;
         if (grid === home && square === at) continue;
         shaded.get(grid.id)!.add(square);
       }
@@ -426,12 +435,13 @@ export function hiddenByEdit(before: Puzzle, after: Puzzle, board: BoardState): 
 
 // --- Clues ----------------------------------------------------------------------------------------
 
-/** Rooms, objects and people whose name appears in a clue. It compares words and understands nothing. */
+/** Rooms, objects, people and grids whose name appears in a clue. It compares words and understands nothing. */
 export function namedInClue(puzzle: Puzzle, clue: string) {
   const segments = clueSegments(puzzle, clue);
   return {
     rooms: [...new Set(segments.flatMap(({ rooms }) => rooms))],
     objects: [...new Set(segments.flatMap(({ objects }) => objects))],
     people: [...new Set(segments.flatMap(({ people }) => people))],
+    grids: [...new Set(segments.flatMap(({ grids }) => grids))],
   };
 }

@@ -6,7 +6,9 @@ import {
   buildRequest,
   readObjects,
   readRooms,
+  PAGES_LIMIT,
   readText,
+  shrinkToFit,
   type Part,
   type Question,
 } from '../src/model/reading.ts';
@@ -50,6 +52,15 @@ describe('the question', () => {
         .join();
       expect(names).not.toMatch(/solution|murderer|answer|placement/i);
     }
+  });
+});
+
+describe('many pages', () => {
+  it('stay as they are while they fit, and get smaller when they don’t', () => {
+    expect(shrinkToFit(PAGES_LIMIT)).toBe(1);
+    const share = shrinkToFit(PAGES_LIMIT * 2);
+    expect(PAGES_LIMIT * 2 * share ** 2).toBeLessThan(PAGES_LIMIT);
+    expect(share).toBeGreaterThan(0.6);
   });
 });
 

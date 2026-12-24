@@ -1,10 +1,10 @@
 import type { ReadingState } from '../lib/useReading.ts';
 import { changeSettings, useSettings } from '../lib/settings.ts';
+import { gridTitle } from '../model/grids.ts';
 import type { Ask, AskProblem } from '../model/pageReading.ts';
 import { readableGrids, wouldReplace } from '../model/pageReading.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { READING_MODELS } from '../model/reading.ts';
-import { gridTitle } from './GridTabs.tsx';
 import { Sheet } from './Sheet.tsx';
 
 const PROBLEMS: Record<AskProblem, string> = {

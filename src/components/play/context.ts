@@ -49,6 +49,9 @@ export interface PlayContext {
   pointedPeople: string[];
   /** Shows a clue in large letters. */
   enlarge: (personId: string) => void;
+  /** The printed heading whose people the clues show. Empty for people without one, missing for all. */
+  clueGroup?: string;
+  setClueGroup: (group: string | undefined) => void;
 }
 
 export const roomsOf = (puzzle: Puzzle) => puzzle.grids.flatMap((grid) => grid.rooms);

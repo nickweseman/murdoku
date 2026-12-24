@@ -18,7 +18,9 @@ export function LineUp(props: {
   grid: Grid;
   /** Ids of the page photos to choose from. */
   pages: string[];
-  onDone: (photo: Omit<GridPhoto, 'at'>) => void;
+  /** What the grid is called without a name. Only when there are several is a name asked for. */
+  nameless?: string;
+  onDone: (photo: Omit<GridPhoto, 'at'>, name: string) => void;
   onClose: () => void;
 }) {
   const { grid, pages } = props;
@@ -26,6 +28,7 @@ export function LineUp(props: {
   const undrawn = isUndrawn(grid);
   const [pictureId, setPictureId] = useState(photo?.pictureId ?? pages[0]!);
   const [corners, setCorners] = useState<Spot[]>(photo?.corners ?? DEFAULT_CORNERS);
+  const [name, setName] = useState(grid.name);
   const [rows, setRows] = useState(photo?.rows ?? grid.rows);
   const [columns, setColumns] = useState(photo?.columns ?? grid.columns);
   /** The app only guesses until the player has said how many there are. */
@@ -84,6 +87,18 @@ export function LineUp(props: {
         Drag the four dots onto the corners of the printed grid. Then set the rows and columns so
         the blue lines lie on the printed ones.
       </p>
+      {props.nameless && (
+        <label className="flex items-center gap-2">
+          Name
+          <input
+            className="field min-w-0 flex-1"
+            value={name}
+            maxLength={80}
+            placeholder={`${props.nameless}, or as printed on the page`}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+      )}
       {pages.length > 1 && (
         <div className="chips" role="group" aria-label="Page">
           {pages.map((id, i) => (
@@ -133,7 +148,7 @@ export function LineUp(props: {
         <button
           className="button primary px-4"
           disabled={!usable || !page}
-          onClick={() => props.onDone({ pictureId, corners, rows, columns })}
+          onClick={() => props.onDone({ pictureId, corners, rows, columns }, name.trim())}
         >
           Done
         </button>

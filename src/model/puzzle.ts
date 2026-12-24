@@ -143,11 +143,11 @@ export const puzzleSchema = z
     status: z.enum(['draft', 'ready']),
     archived: z.boolean(),
     grids: z.array(gridSchema).min(1),
-    /** Whether row and column shading stops at each grid or continues across them. */
-    multiGridShading: z.enum(['separate', 'continuous']),
+    /** Whether shading stops at each grid, or its rows, its columns or both run across all of them. */
+    multiGridShading: z.enum(['separate', 'rows', 'columns', 'continuous']),
     people: z.array(personSchema),
     /** Photos of the book's pages, as picture ids. */
-    photos: z.array(idSchema).max(4).optional(),
+    photos: z.array(idSchema).max(8).optional(),
     /** Here from reading a page until the player accepts the board. Playing waits for that. */
     review: z.array(reviewItemSchema).max(1000).optional(),
     generalClues: z.array(text(2000)),

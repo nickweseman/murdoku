@@ -24,6 +24,22 @@ export const FLOORS: FloorType[] = [
   { id: 'water', name: 'Water', color: '#86c5e3' },
   { id: 'road', name: 'Road', color: '#9b9ba3' },
   { id: 'lava', name: 'Lava', color: '#ee7f45' },
+  { id: 'planks', name: 'Wide planks', color: '#c9955f', tinted: true },
+  { id: 'boards', name: 'Old boards', color: '#a98a6d', tinted: true },
+  { id: 'smalltile', name: 'Small tiles', color: '#dfe6e4', tinted: true },
+  { id: 'diamond', name: 'Diamond tile', color: '#e6dcc8', tinted: true },
+  { id: 'lozenge', name: 'Lozenges', color: '#dccfe0', tinted: true },
+  { id: 'cracked', name: 'Cracked tile', color: '#d3cfc6', tinted: true },
+  { id: 'ornate', name: 'Ornate', color: '#d9b36a', tinted: true },
+  { id: 'brick', name: 'Brick', color: '#c98268', tinted: true },
+  { id: 'paving', name: 'Paving slabs', color: '#d8d0bd', tinted: true },
+  { id: 'cobble', name: 'Cobblestone', color: '#aaa7a6' },
+  { id: 'tallgrass', name: 'Tall grass', color: '#8fbf68' },
+  { id: 'leaves', name: 'Autumn leaves', color: '#e3b04e' },
+  { id: 'mud', name: 'Mud', color: '#94674a' },
+  { id: 'marsh', name: 'Marsh', color: '#8fae8a' },
+  { id: 'waves', name: 'Waves', color: '#5fa9d6' },
+  { id: 'track', name: 'Race track', color: '#85858f' },
 ];
 
 export const floorType = (id: string): FloorType =>

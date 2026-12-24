@@ -17,6 +17,7 @@ import {
   type MarkTool,
 } from '../../model/play.ts';
 import type { Grid, Person } from '../../model/puzzle.ts';
+import { boardSquares } from '../../model/rooms.ts';
 import { outlineEdges } from '../../model/selection.ts';
 import {
   BoardDefs,
@@ -49,6 +50,8 @@ export interface Lit {
   squares: Set<string>;
   rooms: Set<string>;
   objects: Set<string>;
+  /** The whole grid, when its name is in the clue. */
+  isWhole: boolean;
 }
 
 interface Props {
@@ -173,6 +176,7 @@ export function PlayBoard(props: Props) {
   const begin = (markTool: MarkTool, square: string) => {
     const options = {
       ownerId: markTool === 'erase' && !props.eraseOwner ? undefined : ownerId,
+      onlyOwner: props.eraseOwner,
       symbol: props.symbol,
       xOnObjects: look.xOnObjects,
     };
@@ -313,7 +317,9 @@ export function PlayBoard(props: Props) {
           return props.onBlocked?.(name);
         }
         if (done.action) props.onMark?.(done.squares, done.action);
-        else if (done.squares.length === 1) props.onTap?.(first!, false);
+        else if (done.squares.length === 1 || current.tool === 'erase') {
+          props.onTap?.(first!, false);
+        }
       }
     }
   };
@@ -381,6 +387,15 @@ export function PlayBoard(props: Props) {
           <Scenery grid={grid} assets={assets} defs={defs} lit={props.lit.objects} />
           {props.shaded.size > 0 && (
             <path d={squaresPath([...props.shaded])} fill="#33507a" fillOpacity=".2" />
+          )}
+          {props.lit.isWhole && (
+            <path
+              d={edgesPath(outlineEdges(boardSquares(grid)))}
+              stroke="#f0a500"
+              strokeWidth=".2"
+              strokeLinecap="round"
+              fill="none"
+            />
           )}
           {litRooms.map((room) => (
             <path

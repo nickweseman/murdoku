@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { Entries } from '../../model/attempt.ts';
+import { gridTitle, roomTitle } from '../../model/grids.ts';
 import {
   addCustomRow,
   changeCustomRow,
@@ -20,13 +21,17 @@ import { annotate } from '../../model/session.ts';
 import { Icon } from '../Icon.tsx';
 import { Initial } from '../Portrait.tsx';
 import { TextField } from '../TextField.tsx';
-import { byInitial, roomsOf, type PlayContext } from './context.ts';
+import { byInitial, type PlayContext } from './context.ts';
 
 type TapMode = 'state' | 'highlight' | 'remove';
 interface Choice {
   key: string;
   label: string;
   name: string;
+  /** Shown when pointing at it, if that says more than the name. */
+  title?: string;
+  /** Its location, when there are several. */
+  grid?: string;
 }
 
 /** The lists from the paper worksheet. They stand beside the board and never change it. */
@@ -39,11 +44,18 @@ export function ListsTab({ context }: { context: PlayContext }) {
   const [editing, setEditing] = useState<string>();
   const [newRow, setNewRow] = useState('');
 
-  const rooms: Choice[] = roomsOf(puzzle).map(({ id, name }) => ({
-    key: id,
-    label: codes.get(id)!,
-    name: name || 'Unnamed room',
-  }));
+  const several = puzzle.grids.length > 1;
+  const rooms: Choice[] = puzzle.grids.flatMap((grid, i) =>
+    grid.rooms.map((room) => ({
+      key: room.id,
+      label: codes.get(room.id)!,
+      name: roomTitle(puzzle, room),
+      ...(several && {
+        title: `${room.name || 'Unnamed room'} · ${gridTitle(grid, i)}`,
+        grid: gridTitle(grid, i),
+      }),
+    })),
+  );
   const people: Choice[] = byInitial(puzzle).map(({ id, name, initial }) => ({
     key: id,
     label: initial || '?',
@@ -76,20 +88,22 @@ export function ListsTab({ context }: { context: PlayContext }) {
       const next = { open: 'crossed out', crossed: 'circled', circled: 'reopened' }[entry.state];
       return update((now) => cycleEntry(now, key), `${next} ${name}`);
     };
+    const shown = choices.filter(({ key }) => key in entries || open);
     return (
       <div className="entries">
-        {choices
-          .filter(({ key }) => key in entries || open)
-          .map((choice) => {
-            const entry = entries[choice.key];
-            return (
+        {shown.map((choice, i) => {
+          const entry = entries[choice.key];
+          return (
+            <Fragment key={choice.key}>
+              {choice.grid && choice.grid !== shown[i - 1]?.grid && (
+                <span className="entry-location">{choice.grid}</span>
+              )}
               <button
-                key={choice.key}
                 className="entry"
                 data-state={entry?.state ?? 'missing'}
                 data-highlighted={entry?.highlighted ?? false}
-                title={choice.name}
-                aria-label={`${owner}, ${choice.name}: ${
+                title={choice.title ?? choice.name}
+                aria-label={`${owner}, ${choice.title ?? choice.name}: ${
                   entry
                     ? { open: 'open', crossed: 'crossed out', circled: 'circled' }[entry.state]
                     : 'not added'
@@ -98,8 +112,9 @@ export function ListsTab({ context }: { context: PlayContext }) {
               >
                 {choice.label}
               </button>
-            );
-          })}
+            </Fragment>
+          );
+        })}
         {open && extra}
         {missing.length > 0 && (
           <button
@@ -186,55 +201,60 @@ export function ListsTab({ context }: { context: PlayContext }) {
 
       <section className="list">
         <h3>How many in each room</h3>
-        {roomsOf(puzzle).map((room) => {
-          const saved = Object.keys(lists.counts[room.id] ?? {}).map(Number);
-          const top = Math.max(6, ...saved, more[room.id] ?? 0);
-          const counts = [
-            ...DEFAULT_COUNTS,
-            ...Array.from({ length: top - 6 }, (_, i) => String(i + 7)),
-          ].map((key) => ({ key, label: key, name: key }));
-          const name = room.name || 'Unnamed room';
-          const others = new Map([...codes].filter(([id]) => id !== room.id));
-          return (
-            <div key={room.id} className="list-row">
-              <div className="room-code" title="Short code. Change it if you like.">
-                <TextField
-                  label={`Code for ${name}`}
-                  hideLabel
-                  value={codes.get(room.id)!}
-                  max={4}
-                  problem={(code) =>
-                    [...others.values()].some((c) => c.toUpperCase() === code.toUpperCase())
-                      ? 'Taken'
-                      : undefined
-                  }
-                  onSave={(code) =>
-                    context.change((a) => {
-                      const { [room.id]: _, ...rest } = a.roomCodes;
-                      return annotate(a, {
-                        roomCodes: code ? { ...rest, [room.id]: code } : rest,
-                      });
-                    })
-                  }
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{name}</span>
-                {row(
-                  { list: 'counts', id: room.id },
-                  name,
-                  counts,
-                  <button
-                    className="entry-tool"
-                    onClick={() => setMore({ ...more, [room.id]: top + 1 })}
-                  >
-                    More
-                  </button>,
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {puzzle.grids.map((grid, i) => (
+          <Fragment key={grid.id}>
+            {several && grid.rooms.length > 0 && <h4 className="location">{gridTitle(grid, i)}</h4>}
+            {grid.rooms.map((room) => {
+              const saved = Object.keys(lists.counts[room.id] ?? {}).map(Number);
+              const top = Math.max(6, ...saved, more[room.id] ?? 0);
+              const counts = [
+                ...DEFAULT_COUNTS,
+                ...Array.from({ length: top - 6 }, (_, i) => String(i + 7)),
+              ].map((key) => ({ key, label: key, name: key }));
+              const name = roomTitle(puzzle, room);
+              const others = new Map([...codes].filter(([id]) => id !== room.id));
+              return (
+                <div key={room.id} className="list-row">
+                  <div className="room-code" title="Short code. Change it if you like.">
+                    <TextField
+                      label={`Code for ${name}`}
+                      hideLabel
+                      value={codes.get(room.id)!}
+                      max={4}
+                      problem={(code) =>
+                        [...others.values()].some((c) => c.toUpperCase() === code.toUpperCase())
+                          ? 'Taken'
+                          : undefined
+                      }
+                      onSave={(code) =>
+                        context.change((a) => {
+                          const { [room.id]: _, ...rest } = a.roomCodes;
+                          return annotate(a, {
+                            roomCodes: code ? { ...rest, [room.id]: code } : rest,
+                          });
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{room.name || 'Unnamed room'}</span>
+                    {row(
+                      { list: 'counts', id: room.id },
+                      name,
+                      counts,
+                      <button
+                        className="entry-tool"
+                        onClick={() => setMore({ ...more, [room.id]: top + 1 })}
+                      >
+                        More
+                      </button>,
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </Fragment>
+        ))}
       </section>
 
       <section className="list">

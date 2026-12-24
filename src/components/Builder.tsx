@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CustomObject } from '../model/customObjects.ts';
 import { currentGrid, rememberedRooms, type Draft } from '../model/draft.ts';
 import { FLOORS, floorType } from '../model/floors.ts';
+import { neighborGrid } from '../model/grids.ts';
 import {
   addObject,
   dropSquares,
@@ -33,7 +34,7 @@ import { useSettings } from '../lib/settings.ts';
 import { readPref, writePref } from '../lib/prefs.ts';
 import { Board, type BoardHandle, type QuickAction, type Tool } from './Board.tsx';
 import { FloorSwatch } from './BoardArt.tsx';
-import { GridTabs } from './GridTabs.tsx';
+import { GridSlot, GridTabs, useGridView } from './GridTabs.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Palette } from './Palette.tsx';
 import { ReviewBar } from './ReviewBar.tsx';
@@ -138,6 +139,7 @@ export function Builder(props: {
   const [several, setSeveral] = useState(false);
   const [stampType, setStampType] = useState<string>();
   const [activeId, setActiveId] = useState(grids[0]!.id);
+  const [gridView, setGridView] = useGridView();
   const [chosen, setChosen] = useState<Selection>(NOTHING);
   const [dropTarget, setDropTarget] = useState<{ gridId: string; squares: string[] }>();
   const [landedIds, setLandedIds] = useState<string[]>([]);
@@ -187,6 +189,13 @@ export function Builder(props: {
   const selected = objects.length === 1 && !selection.roomId ? objects[0] : undefined;
   const edit = (change: (grid: Grid) => Grid) => props.onEdit(change, grid.id);
   const context = () => newContext(draft, grid.id);
+
+  /** What is selected belongs to one grid, so it doesn't come along. */
+  const activate = (id: string) => {
+    if (id === grid.id) return;
+    setActiveId(id);
+    setChosen(NOTHING);
+  };
 
   const chooseTool = (next: Tool) => {
     setTool(next);
@@ -252,6 +261,9 @@ export function Builder(props: {
     if (key === 'n' && items.length > 0) {
       const at = reviewing ? items.indexOf(reviewing) : -1;
       return run(() => showItem(items[(at + 1) % items.length]));
+    }
+    if ((key === '[' || key === ']') && grids.length > 1) {
+      return run(() => activate(neighborGrid(grids, grid.id, key === '[' ? -1 : 1).id));
     }
     if (key === 'escape') {
       return run(() => {
@@ -344,10 +356,22 @@ export function Builder(props: {
             }}
           />
         )}
-        <GridTabs grids={grids} activeId={grid.id} onChoose={setActiveId} />
-        <div className="boards">
+        <GridTabs
+          grids={grids}
+          activeId={grid.id}
+          view={gridView}
+          onView={setGridView}
+          onChoose={activate}
+        />
+        <div className="boards" data-view={gridView}>
           {grids.map((g) => (
-            <section key={g.id} className="board-slot" data-active={g.id === grid.id}>
+            <GridSlot
+              key={g.id}
+              grids={grids}
+              grid={g}
+              activeId={grid.id}
+              onChoose={() => activate(g.id)}
+            >
               <Board
                 ref={(handle) => {
                   if (handle) boards.current.set(g.id, handle);
@@ -366,11 +390,7 @@ export function Builder(props: {
                 review={draft.puzzle.review ? reviewPlaces(draft.puzzle, g) : NO_PLACES}
                 reviewId={reviewId}
                 rememberedRooms={() => rememberedRooms(draft, g.id)}
-                onPress={() => {
-                  if (g.id === grid.id) return;
-                  setActiveId(g.id);
-                  setChosen(NOTHING);
-                }}
+                onPress={() => activate(g.id)}
                 onEdit={(change) => props.onEdit(change, g.id)}
                 onSelect={select}
                 onStamp={(squares) => {
@@ -396,7 +416,7 @@ export function Builder(props: {
                   return id;
                 }}
               />
-            </section>
+            </GridSlot>
           ))}
         </div>
         {grids.some((g) => g.photo) && (

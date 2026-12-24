@@ -6,12 +6,13 @@ import { objectBounds, objectType } from '../model/objects.ts';
 import type { BoardObject } from '../model/puzzle.ts';
 import { all, l, r } from './art/draw.tsx';
 import { INDOOR } from './art/home.tsx';
+import { MORE } from './art/more.tsx';
 import { OUTDOORS } from './art/outdoors.tsx';
 import { BOXES, ShapeArt, SHAPES } from './art/stretch.tsx';
 import { TRAVEL } from './art/travel.tsx';
 
 /** Original art. One unit is one square; each picture fills its type's size and may spill past it. */
-const FIXED: Record<string, ReactNode> = { ...INDOOR, ...OUTDOORS, ...TRAVEL };
+const FIXED: Record<string, ReactNode> = { ...INDOOR, ...OUTDOORS, ...TRAVEL, ...MORE };
 
 export const hasArt = (type: string) => type in FIXED || type in BOXES || type in SHAPES;
 

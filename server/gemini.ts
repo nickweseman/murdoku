@@ -1,7 +1,7 @@
 import { refuse } from './http.ts';
 
 const ADDRESS = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-/** Four pages and a board fit. Google stops at 20 MB. */
+/** The device makes pages smaller to fit (`PAGES_LIMIT`). Google stops at 20 MB. */
 const MAX_BYTES = 12_000_000;
 /** Google can think for minutes, and a phone gives up on an answer that stays silent for one. */
 const PULSE_MS = 10_000;

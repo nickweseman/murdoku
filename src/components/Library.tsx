@@ -411,6 +411,7 @@ export function Library(props: {
                   {[
                     puzzle.source.book,
                     puzzle.source.caseNumber && `Case ${puzzle.source.caseNumber}`,
+                    puzzle.grids.length > 1 && `${puzzle.grids.length} grids`,
                   ]
                     .filter(Boolean)
                     .join(' · ') || `${puzzle.grids[0]!.rows} × ${puzzle.grids[0]!.columns}`}

@@ -15,6 +15,7 @@ import {
   boardParts,
   buildRequest,
   READING_MARGIN,
+  shrinkToFit,
   type Part,
 } from '../model/reading.ts';
 import { evenLight, straighten, type Pixels } from '../model/straighten.ts';
@@ -107,6 +108,31 @@ function cutPart(from: HTMLCanvasElement, scale: number, { rows, columns }: Part
 
 const asJpeg = (canvas: HTMLCanvasElement) => canvas.toDataURL('image/jpeg', 0.88);
 
+function smaller(from: HTMLCanvasElement, share: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(from.width * share);
+  canvas.height = Math.round(from.height * share);
+  const context = canvas.getContext('2d')!;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(from, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/** Many pages together would be more than the server takes, so then all of them get smaller. */
+function asSheets(pages: Pixels[]): string[] {
+  let share = 1;
+  for (;;) {
+    // One canvas at a time, because eight large ones can be too much for a phone.
+    const sheets = pages.map((pixels) => {
+      const canvas = toCanvas(pixels);
+      return asJpeg(share < 1 ? smaller(canvas, share) : canvas);
+    });
+    const next = shrinkToFit(sheets.reduce((sum, sheet) => sum + sheet.length, 0));
+    if (next === 1) return sheets;
+    share *= next;
+  }
+}
+
 /** Remembers the last few boards, because every question about one needs the same picture. */
 function createPictures() {
   const boards = new Map<string, Promise<FlatBoard | undefined>>();
@@ -128,7 +154,7 @@ function createPictures() {
     pages: (ids: string[]) =>
       (sheets ??= Promise.all(ids.map(page)).then((all) =>
         all.length > 0 && all.every((pixels) => pixels !== undefined)
-          ? all.map((pixels) => asJpeg(toCanvas(pixels!)))
+          ? asSheets(all as Pixels[])
           : undefined,
       )),
     board(photo: GridPhoto) {
@@ -264,18 +290,25 @@ async function makeRequest(
   pictures: Pictures,
   model: string,
 ): Promise<string | undefined> {
-  const pages = await pictures.pages(puzzle.photos ?? []);
-  if (!pages) return undefined;
-  if (ask.about === 'text') return buildRequest({ about: 'text', pages }, model);
+  if (ask.about === 'text') {
+    const pages = await pictures.pages(puzzle.photos ?? []);
+    return pages && buildRequest({ about: 'text', pages }, model);
+  }
   const photo = puzzle.grids.find((grid) => grid.id === ask.gridId)?.photo;
   const board = photo && (await pictures.board(photo));
   if (!board) return undefined;
   const { rows, columns } = photo;
   const picture = numbered(board, rows, columns);
   if (ask.about === 'rooms') {
+    // Another page could have a board with the same rooms.
+    const page = await pictures.page(photo.pictureId);
+    const pages = page ? asSheets([page]) : [];
     const question = { about: 'rooms', board: asJpeg(picture), pages, rows, columns } as const;
     return buildRequest(question, model);
   }
+  // The legend can be on any page.
+  const pages = await pictures.pages(puzzle.photos ?? []);
+  if (!pages) return undefined;
   const part = boardParts(rows, columns)[ask.part]!;
   const cut = asJpeg(cutPart(picture, board.scale, part));
   return buildRequest({ about: 'objects', board: cut, pages, part }, model);

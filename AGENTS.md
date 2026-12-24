@@ -11,7 +11,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 
 ## Status (as of 2026-12-24)
 
-All planned phases are closed. Nothing is being built. Each was approved by the owner; details and reasons are in `docs/HISTORY.md`.
+Phase 8 (several grids, "Change 2" in `SPEC.md`) is being built; its plan was approved 2026-12-24. Phases 0 to 7 are closed. Each was approved by the owner; details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
 | --- | --- | --- | --- |
@@ -26,11 +26,18 @@ All planned phases are closed. Nothing is being built. Each was approved by the 
 
 - The approval of 6B, 6C and 7 didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
-- `npm test` 281/281. The live build is the last commit on `master`; no migration came after `0002`.
+- Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. Not signed off yet.
+- Phase 8 is built, not signed off and not pushed: `npm test` 311/311. 8A is the screens, names and shading; 8B is lining up, printed
+  headings, eight pages, library and print. Looked at in the built-in browser with made-up cases of 2, 3 and 6 grids. Not tried: a real
+  Volume 3 page, a real phone, a real printer.
+- Eight fixes from the owner’s audit list of 2026-12-24 came with it (numbers 4, 5, 9, 16, 19, 20, 25, 33). The other 32 are on the branch
+  `claude/audit-bugfixes-db80aa`, not merged. It starts from `61cd98f`, so expect small conflicts in `pageReading.ts`, `PrintSheet.tsx`,
+  `readPage.ts` and `index.css`.
+- The live build is the last commit on `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
-No phase is planned. New work starts with a plan in `SPEC.md` and the owner's approval. Small open ends, none urgent:
+Next is the owner's sign-off of Phase 8 and merging the audit fixes. Other new work starts with a plan in `SPEC.md` and the owner's approval. Small open ends, none urgent:
 
 - **Compare the larger Gemini models** (`gemini-4-hydrogen`, `gemini-3.8-flash`) with `gemini-3.5-flash-lite`, the default. Two or three
   requests each, once the free limit has reset. Use `ask2.mjs` and `score.mjs` in `test-pages/tools`.
@@ -70,7 +77,15 @@ No phase is planned. New work starts with a plan in `SPEC.md` and the owner's ap
   and break ties. Its "confidence" is worthless, so amber comes from our own checks.
 - Answers stay on the device as `reading <puzzleId>` in the `state` store until the board is deleted.
 - `/api/read` always answers 200, because it sends spaces while waiting; a refusal is in `error.code` (`answerText`).
+- `gridTitle` ("Grid 2" without a name) is for showing. Clue words use only a grid’s own name. Names with their location come from
+  `roomTitle`, `roomLocation` and `whichGrid` in `grids.ts`, and stay short with one grid.
+- `plainSegments` keeps the meaning of the printed word and changes only its text. Names in a clue are never rewritten.
+- A printed heading names a grid once, in `addHeadings`, only when it has no name and there are several. Pages are made smaller only when
+  together they pass `PAGES_LIMIT`. `MAX_PAGES` and `puzzleSchema` must allow the same number.
 - `photoImport.ts` and the `photo_imports` table are unused.
+- `defaultParts` in `portraits.ts` chooses from the first options only (`slice`). Add new options at the end and leave the slices alone, or
+  everybody without a portrait gets another face.
+- `tests/official.test.ts` lists what the official boards use, by our ids. A type in it can’t be renamed or removed.
 - Settings are one record on the device, `murdoku settings`. For sizes and strengths 50 means as originally drawn (`factor`).
 - The dark colors are in `index.css` twice, for the device's choice and the app's own. Change both.
 - Which cases were opened (envelopes, opening animation) is remembered per device.

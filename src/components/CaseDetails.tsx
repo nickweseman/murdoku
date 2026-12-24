@@ -1,9 +1,15 @@
 import { useState } from 'react';
-import { addGrid, MAX_GRIDS, removeGrid, renameGrid, shiftGrid } from '../model/grids.ts';
+import {
+  addGrid,
+  gridTitle,
+  MAX_GRIDS,
+  removeGrid,
+  renameGrid,
+  shiftGrid,
+} from '../model/grids.ts';
 import { DIFFICULTIES } from '../model/library.ts';
 import { addPeople, createPerson, missingFrom, parsePeople } from '../model/people.ts';
 import type { Puzzle } from '../model/puzzle.ts';
-import { gridTitle } from './GridTabs.tsx';
 import { Icon } from './Icon.tsx';
 import { NewBoard } from './NewBoard.tsx';
 import { PagePanel } from './PagePanel.tsx';
@@ -352,7 +358,9 @@ function GridsTab({ puzzle, onEdit }: Props) {
           {(
             [
               ['separate', 'On their own grid only'],
-              ['continuous', 'Across all grids'],
+              ['rows', 'Rows run across all grids'],
+              ['columns', 'Columns run across all grids'],
+              ['continuous', 'Both run across all grids'],
             ] as const
           ).map(([value, label]) => (
             <label key={value} className="flex min-h-11 items-center gap-2">

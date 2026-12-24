@@ -1,6 +1,6 @@
 import type { Rule, RuleTarget } from './attempt.ts';
+import { roomLocation, whichGrid } from './grids.ts';
 import { gridSquare } from './play.ts';
-import { parseSquare } from './geometry.ts';
 import type { Puzzle } from './puzzle.ts';
 
 /** Rules the player wrote, read back as sentences. Nothing here checks one against the board. */
@@ -17,18 +17,33 @@ export function targetName(puzzle: Puzzle, target: RuleTarget): string {
     case 'room': {
       const room = puzzle.grids.flatMap((g) => g.rooms).find((r) => r.id === target.roomId);
       if (!room) return 'a removed room';
-      if (!room.name) return 'an unnamed room';
-      return /^(the|a|an)\s|^\W/i.test(room.name) ? room.name : `the ${room.name}`;
+      const location = roomLocation(puzzle, room);
+      const where = location ? ` (${location})` : '';
+      if (!room.name) return `an unnamed room${where}`;
+      return `${/^(the|a|an)\s|^\W/i.test(room.name) ? '' : 'the '}${room.name}${where}`;
     }
     default: {
-      const index = puzzle.grids.findIndex((g) => g.id === target.gridId);
-      const grid = puzzle.grids[index];
+      const grid = puzzle.grids.find((g) => g.id === target.gridId);
       if (!grid) return 'a removed grid';
-      const where = puzzle.grids.length > 1 ? ` of ${grid.name || `Grid ${index + 1}`}` : '';
+      const title = whichGrid(puzzle, grid.id);
+      const where = title ? ` of ${title}` : '';
       const origin = grid.origin ?? { row: 0, column: 0 };
-      if (target.kind === 'row') return `row ${target.row + origin.row + 1}${where}`;
-      if (target.kind === 'column') return `column ${target.column + origin.column + 1}${where}`;
-      const { row, column } = parseSquare(gridSquare(grid, target.square));
+      // The line can have been cut off since the rule was written.
+      const hasRow = (row: number) => row >= 0 && row < grid.rows;
+      const hasColumn = (column: number) => column >= 0 && column < grid.columns;
+      if (target.kind === 'row') {
+        const row = target.row + origin.row;
+        return `${hasRow(row) ? `row ${row + 1}` : 'a removed row'}${where}`;
+      }
+      if (target.kind === 'column') {
+        const column = target.column + origin.column;
+        return `${hasColumn(column) ? `column ${column + 1}` : 'a removed column'}${where}`;
+      }
+      const [row, column] = gridSquare(grid, target.square).split(',').map(Number) as [
+        number,
+        number,
+      ];
+      if (!hasRow(row) || !hasColumn(column)) return `a removed square${where}`;
       return `row ${row + 1}, column ${column + 1}${where}`;
     }
   }

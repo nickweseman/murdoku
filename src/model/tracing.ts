@@ -6,7 +6,8 @@ import { turnCorners, type Spot } from './straighten.ts';
  * is printed. Only the corners are kept; the straightened picture is worked out on each device.
  */
 
-export const MAX_PAGES = 4;
+/** The same as in `puzzleSchema`. */
+export const MAX_PAGES = 8;
 
 /** Page photos are large, so storage has to know them by id without reading them. */
 const PAGE = 'page-';

@@ -1,3 +1,4 @@
+import { whichGrid } from '../../model/grids.ts';
 import type { Person } from '../../model/puzzle.ts';
 import { annotate } from '../../model/session.ts';
 import { useHold } from '../../lib/useHold.ts';
@@ -14,6 +15,17 @@ export function CluesTab({ context }: { context: PlayContext }) {
     ...puzzle.generalClues.map((text) => ({ kind: 'Clue', text })),
     ...puzzle.specialRules.map((text) => ({ kind: 'Rule', text })),
   ];
+  const headings = [...new Set(puzzle.people.map(({ group }) => group ?? ''))].sort(
+    // In the printed order, with the people who have none at the end.
+    (a, b) => Number(!a) - Number(!b),
+  );
+  const canFilter = headings.filter(Boolean).length > 1;
+  // The heading can be gone after the case was changed.
+  const { clueGroup, setClueGroup } = context;
+  const heading = canFilter && headings.includes(clueGroup ?? '') ? clueGroup : undefined;
+  const people = puzzle.people.filter(
+    ({ group }) => heading === undefined || (group ?? '') === heading,
+  );
   return (
     <>
       {pinned.length > 0 && (
@@ -30,8 +42,22 @@ export function CluesTab({ context }: { context: PlayContext }) {
           No people yet. Tap the title at the top, then People, to add them.
         </p>
       )}
+      {canFilter && (
+        <div className="chips" role="group" aria-label="Whose clues to show">
+          {[undefined, ...headings].map((group) => (
+            <button
+              key={group ?? 'all'}
+              className="chip"
+              aria-pressed={heading === group}
+              onClick={() => setClueGroup(group)}
+            >
+              {group === undefined ? 'All' : group || 'No heading'}
+            </button>
+          ))}
+        </div>
+      )}
       <div className={`clue-cards as-${peopleAs}`} data-larger={largerClues}>
-        {puzzle.people.map((person) => (
+        {people.map((person) => (
           <ClueCard key={person.id} person={person} context={context} />
         ))}
         {attempt.board.lists.custom.map((row) => (
@@ -55,6 +81,8 @@ export function CluesTab({ context }: { context: PlayContext }) {
 function ClueCard({ person, context }: { person: Person; context: PlayContext }) {
   const { attempt, change } = context;
   const { id } = person;
+  const place = attempt.board.placements[id];
+  const where = place && whichGrid(context.puzzle, place.gridId);
   const { peopleAs, largerClues, holdToStrike } = useSettings();
   const strikeHold = useHold(holdToStrike ? () => context.toggleStruck(id) : undefined);
   const clueHold = useHold(largerClues ? () => context.enlarge(id) : undefined, true);
@@ -72,7 +100,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
       data-selected={selected}
       data-picked={picked}
       data-struck={struck}
-      data-placed={attempt.board.placements[id] !== undefined}
+      data-placed={place !== undefined}
       data-highlighted={marks.highlighted}
     >
       <button
@@ -91,7 +119,8 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
                 person.gender && (person.gender === 'man' ? '♂ Man' : '♀ Woman'),
                 person.group,
                 ...person.traits,
-                attempt.board.placements[id] && 'Placed',
+                place && 'Placed',
+                where,
               ]
                 .filter(Boolean)
                 .join(' · ')}
