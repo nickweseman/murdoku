@@ -6,7 +6,7 @@ Functions, D1 (puzzles and attempts) and R2 (pictures), all behind Cloudflare Ac
 
 Read `SPEC.md` before starting work. It is the only spec: put changes there, and leave out the private
 address and names because the repo is public. One phase at a time; stop at each phase's "Done when" for
-the owner's sign-off. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
+the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
 ## Status (as of 2026-12-23)
@@ -17,55 +17,43 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
   pen and eraser, rooms worked out from walls, room brush and box, room names, 12 original objects with
   drag, stamp and quick actions, undo and redo, autosave on the device. The data model also covers the
   updated spec's notes, rules, labels and history branches, with no screens for them.
-  - `npm test` 66/66; typecheck, build and format check pass.
-  - Checked in the desktop app's built-in Chromium only. Phase 1 had not been deployed when it was
-    approved, and no result from a real iPhone, Safari or Edge has been reported.
-- **Phase 2: not started. No plan approved yet.**
+  - Commit `c80962a`, live since 2026-12-23. The owner confirmed that build on their phone and reported
+    that everything works. No check in Edge on the computer has been reported.
+- **Phases 2, 3 and 3b: in progress as one run.** On 2026-12-23 the owner approved the Phase 2 plan and
+  then asked for all three to be built before the next sign-off. Finished parts go live as they are done.
+  - Done: 2A (library).
+  - Left: 2B edges, floors, cut-aways, resizing, labels; 2C stretching, multi-select, palette, custom
+    objects; 2D people and clues; 2E several grids and the six example boards; 3; 3b.
+  - `npm test` 77/77.
 - Details and reasons for both closed phases: "History" at the end of this file.
 
 ## Where work picks up next
 
-**Phase 2, full builder**, in a fresh session. Read "Board builder" and "Library and settings" in
-`SPEC.md`. Write a plan and stop for the owner's approval before changing code. Done when all six example
-boards in the spec can be recreated on both devices.
+Continue the combined run at the first part under "Left" in Status. No approval is needed between parts;
+stop only for a decision that is the owner's, and for sign-off at the end.
 
-1. **Before building:** check that Phase 1 is committed, pushed and live (compare the page footer with
-   `git log`). Then ask the owner for the phone checks under "Not checked" in the Phase 1 record. Touch
-   problems are cheaper to fix before more tools are added.
-2. **Scope from the spec:** doors, windows and light boundaries; floors; label dragging; room types and
-   joined areas; stretching and L shapes; selecting and moving several things; palette themes, search,
-   favorites, recent items and suggestions; custom objects; resizing by the board's edge; cut-away
-   squares; several grids; people, clues and case details; magnified view on large boards; library.
-3. **Suggested order, not approved:** (a) library and saving several boards, because it changes how
-   boards are stored; (b) edges, floors, cut-aways, resizing and labels; (c) stretching, multi-select,
-   themes and custom objects; (d) people and clues; (e) several grids. The phase is large, so offer the
-   owner a try-out after each part.
-4. **What the current code assumes:**
-   - One board per device, under the key `current` in `draftStore.ts`. The library needs one record per
-     puzzle and must carry the existing `current` board over. Raise the IndexedDB version if the stores
-     change.
-   - New replaces the grid inside the same puzzle, and undo brings it back. With a library it must create
-     a new puzzle instead.
-   - `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid only. `commit` takes
-     a grid, so people, clues and titles need a version that takes a whole puzzle. History paths already
-     start at the puzzle, so its format doesn't need to change.
-   - `reconcileRooms` gives each closed area its own room. The schema allows one room with separate
-     areas, but this function would split it.
-   - Every stored edge separates rooms, so doors, windows and light boundaries already work in the room
-     logic. `Walls` in `Board.tsx` draws them all as plain walls. Only interior edges can be added now;
-     windows and doors on the outer border need their own path.
-   - Cut-away squares work in the room logic and the drawing. Objects can still be placed on them, and
-     `rooms.ts` has no function that cuts squares away.
-   - `floors` and `Room.label` are in the schema and unused. `labels.ts` chooses label positions.
-   - `PlacedArt` draws each picture at its type's fixed size, so stretched or L-shaped objects need new
-     drawing. Moving, turning and flipping already handle any shape.
-   - Objects may overlap and cross walls. Nothing warns about it.
-5. **Ask the owner in the plan:**
-   - Are the defaults for sofa and rug (can be occupied), and stove and lamp (can't), right?
-   - Custom object pictures: there are no save routes yet, and sync is Phase 4. Keeping them on the
-     device until then is the simplest choice.
-   - The Yacht, Smugglers' Cove, Windmill Road and F1 Race boards come from the books. Does the owner
-     have the pages, or are the samples on the official book page enough?
+**What the current code assumes:**
+
+- `currentGrid`, `commit` and `rememberedRooms` in `draft.ts` use the first grid only. `commitPuzzle`
+  records a step anywhere in the puzzle.
+- `reconcileRooms` gives each closed area its own room. The schema allows one room with separate
+  areas, but this function would split it.
+- Every stored edge separates rooms, so doors, windows and light boundaries already work in the room
+  logic. `Walls` in `Board.tsx` draws them all as plain walls. Only interior edges can be added now;
+  windows and doors on the outer border need their own path.
+- Cut-away squares work in the room logic and the drawing. Objects can still be placed on them, and
+  `rooms.ts` has no function that cuts squares away.
+- `floors` and `Room.label` are in the schema and unused. `labels.ts` chooses label positions.
+- `PlacedArt` draws each picture at its type's fixed size, so stretched or L-shaped objects need new
+  drawing. Moving, turning and flipping already handle any shape.
+- Objects may overlap and cross walls. Nothing warns about it.
+
+**Decided with the plan (owner, 2026-12-23):**
+
+- Sofa and rug can be occupied by default; stove and lamp can't.
+- Boards and custom pictures stay on each device until Phase 4. Export files move them until then.
+- About 60 objects for the first eight themes, and about five for each later theme.
+- The samples on the official book page are enough to recreate the four book boards.
 
 ### Notes for later phases
 
@@ -75,6 +63,13 @@ boards in the spec can be recreated on both devices.
     placements and rules, so both sit outside the history.
   - How to show a note whose room is gone (merged or painted over). The note is kept.
   - General clues have no ids, so they can't be ticked as used.
+- **Before starting Phase 3:** read "Change 1: solving lists (Phase 3b)" in `SPEC.md` and tell the owner
+  about any conflicts with what is built. In Phase 3, each mark's owner is a person or a custom row;
+  today `squareMarksSchema` in `attempt.ts` has only `people`, keyed by id. No attempt has been saved yet,
+  so that can still change freely.
+- **Phase 3b:** everything else in "Change 1". It changes
+  nothing in Phases 1 and 2. The schemas reject unknown fields, so attempts saved in Phase 3 need defaults
+  for the new ones to keep opening.
 - **Phase 4:** history has no step limit, but a D1 row has a size limit. Check it before syncing history
   inside `doc`; steps are only ever added, so they can go in rows of their own. Two open tabs each save
   their own copy today, and the last one to change wins.
@@ -86,9 +81,10 @@ boards in the spec can be recreated on both devices.
 - `src/model/`: the data model and board logic, with no DOM or React. `geometry.ts` (square and edge
   keys); `puzzle.ts`, `attempt.ts`, `photoImport.ts` (zod schemas, types, blank-record factories);
   `history.ts` (undo steps, shared by builder and attempts); `rooms.ts` (walls and rooms in step);
-  `strokes.ts` (what a drag does); `objects.ts` (object types, placing, turning); `draft.ts` (the
+  `strokes.ts` (what a drag does); `library.ts` (find, copy, export, import); `objects.ts` (object types, placing, turning); `draft.ts` (the
   saved board and its history).
-- `src/lib/`: `draftStore.ts` (IndexedDB), `useDraft.ts` (load, edit, save), `health.ts` (server and
+- `src/lib/`: `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
+  the library's actions), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Board.tsx` (view, pointers, drawing), `Palette.tsx`, `ObjectArt.tsx`,
   `labels.ts`, `NewBoard.tsx`, `Icon.tsx`. `src/App.tsx` holds the layout, tools and shortcuts.
@@ -114,7 +110,10 @@ boards in the spec can be recreated on both devices.
   change them.
 - Notes and rules point to people and rooms by id. Keep ids through renames and wall edits, and don't
   drop entries whose person or room is missing.
-- If the saved board can't be loaded, nothing is saved, so a blank board can't overwrite it.
+- If this device's storage can't be opened, nothing is saved. A board that can't be read is kept and
+  counted, never overwritten.
+- Before another board is opened, `saver.settled()` must succeed, or the open one could be lost.
+- Leave the old `current` record in the `drafts` store alone: it is the backup of the pre-library board.
 - An edge is stored once: `h:r:c` is the top of square r,c and `v:r:c` is its left.
 - Placements are keyed by person, so placing someone again moves them.
 - Every `/api` route sits behind `functions/api/_middleware.ts`. Missing Access settings keep the API
@@ -176,8 +175,7 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 
 ### Phase 1 record (2026-12-23)
 
-**Commits:** find them with `git log`; everything from Phase 1 comes after `405350d`. Add the hash here with
-the next commit.
+**Commit:** `c80962a`.
 
 **How it works**
 
@@ -223,10 +221,12 @@ erase, room box, palette drag, stamp, move, naming, keyboard shortcuts, undo, re
 At an emulated 375×812 with imitated touch: drawing, a pinch interrupting a stroke, palette drag, the New
 box and the light theme.
 
+**Phone check (owner, 2026-12-23, build `c80962a`):** "everything works", after being asked to try
+two-finger zoom, the keyboard opening on a tapped name box, dragging an object out of the tray, swiping the
+tray sideways, and the board still being there after reopening the site.
+
 **Not checked**
 
-- On a real iPhone: two-finger zoom, the keyboard opening on a tapped name box, and dragging an object up
-  out of the tray while sideways swipes scroll it.
 - Edge on the computer, a trackpad, boards larger than 9×9, and the expired sign-in notice on the live
   site.
 - The room brush, flip, delete, right-click and arrow-key nudging were not all tried on screen. Their

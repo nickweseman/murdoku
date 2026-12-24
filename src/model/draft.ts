@@ -34,13 +34,25 @@ const touched = (puzzle: Puzzle, now: Date): Puzzle => ({
   updatedAt: now.toISOString(),
 });
 
-/** Records one step. An edit that changed nothing isn't a step. */
+/** Records one step on the board. */
 export function commit(draft: Draft, grid: Grid, now = new Date()): Draft {
   if (grid === currentGrid(draft)) return draft;
-  const puzzle = { ...draft.puzzle, grids: [grid, ...draft.puzzle.grids.slice(1)] };
-  const changes = diff(draft.puzzle, puzzle);
+  return commitPuzzle(
+    draft,
+    { ...draft.puzzle, grids: [grid, ...draft.puzzle.grids.slice(1)] },
+    now,
+  );
+}
+
+/** Records one step anywhere in the puzzle. An edit that changed nothing isn't a step. */
+export function commitPuzzle(draft: Draft, puzzle: Puzzle, now = new Date()): Draft {
+  const { version, updatedAt } = draft.puzzle;
+  const changes = diff(draft.puzzle, { ...puzzle, version, updatedAt });
   if (changes.length === 0) return draft;
-  return { puzzle: touched(puzzle, now), history: record(draft.history, changes, now) };
+  return {
+    puzzle: touched({ ...puzzle, version }, now),
+    history: record(draft.history, changes, now),
+  };
 }
 
 function moveTo(draft: Draft, target: string | null | undefined, now: Date): Draft {

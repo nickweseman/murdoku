@@ -1,19 +1,32 @@
 import { readDraft, type Draft } from '../model/draft.ts';
+import { puzzleSchema, type Puzzle } from '../model/puzzle.ts';
 
 /**
- * Saves the board on this device. IndexedDB rather than localStorage, because it has room for long
- * undo histories now and for photos later.
+ * Saves boards on this device. IndexedDB rather than localStorage, because it has room for long undo
+ * histories now and for photos later.
+ *
+ * Stores:
+ * - puzzles: puzzle id to puzzle. The library reads only this one.
+ * - histories: puzzle id to undo history, apart because it can grow long.
+ * - state: `open` is the id of the board on screen; `carriedOver` is set once the board from before
+ *   the library has been copied.
+ * - drafts: the single board from before the library, under `current`, left as a backup. Records that
+ *   couldn't be read are set aside here under `damaged-…`.
  */
 const DATABASE = 'murdoku-board';
-const STORE = 'drafts';
-const CURRENT = 'current';
+const VERSION = 2;
 
 let connection: Promise<IDBDatabase> | undefined;
 
 function open(): Promise<IDBDatabase> {
   connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    const request = indexedDB.open(DATABASE, VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      for (const store of ['drafts', 'puzzles', 'histories', 'state']) {
+        if (!db.objectStoreNames.contains(store)) db.createObjectStore(store);
+      }
+    };
     request.onsuccess = () => {
       const db = request.result;
       // iOS can drop the connection while the app is in the background. Open a new one next time.
@@ -32,65 +45,171 @@ function open(): Promise<IDBDatabase> {
   return connection;
 }
 
-async function put(key: string, value: unknown): Promise<void> {
+type StoreName = 'drafts' | 'puzzles' | 'histories' | 'state';
+
+const done = <T>(request: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+/** Runs `work` in one transaction, so either all of it is saved or none. */
+async function inTransaction<T>(
+  mode: IDBTransactionMode,
+  work: (store: (name: StoreName) => IDBObjectStore) => Promise<T>,
+): Promise<T> {
   const db = await open();
-  await new Promise<void>((resolve, reject) => {
-    let transaction: IDBTransaction;
-    try {
-      transaction = db.transaction(STORE, 'readwrite');
-    } catch (error) {
-      connection = undefined;
-      throw error;
-    }
-    transaction.objectStore(STORE).put(value, key);
+  let transaction: IDBTransaction;
+  try {
+    transaction = db.transaction(['drafts', 'puzzles', 'histories', 'state'], mode);
+  } catch (error) {
+    connection = undefined;
+    throw error;
+  }
+  const finished = new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
     transaction.onabort = () => reject(transaction.error);
   });
+  // `work` reports the first problem; without this the same one would also count as unhandled.
+  finished.catch(() => {});
+  let result: T;
+  try {
+    result = await work((name) => transaction.objectStore(name));
+  } catch (error) {
+    try {
+      transaction.abort();
+    } catch {
+      // It has already ended.
+    }
+    throw error;
+  }
+  await finished;
+  return result;
+}
+
+type Stores = Parameters<Parameters<typeof inTransaction>[1]>[0];
+
+async function readBoard(store: Stores, id: string): Promise<{ draft?: Draft; damaged: boolean }> {
+  const puzzle: unknown = await done(store('puzzles').get(id));
+  if (puzzle === undefined) return { damaged: false };
+  const draft = readDraft({ puzzle, history: await done(store('histories').get(id)) });
+  return { draft, damaged: !draft };
+}
+
+async function readPuzzles(store: Stores): Promise<{ puzzles: Puzzle[]; damaged: number }> {
+  const saved: unknown[] = await done(store('puzzles').getAll());
+  const puzzles = saved.flatMap((item) => {
+    const parsed = puzzleSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return { puzzles, damaged: saved.length - puzzles.length };
 }
 
 export type LoadResult = { draft?: Draft; damaged: boolean };
 
-export async function loadDraft(): Promise<LoadResult> {
-  const db = await open();
-  const saved = await new Promise<unknown>((resolve, reject) => {
-    const request = db.transaction(STORE).objectStore(STORE).get(CURRENT);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+/** The board that was open last, or else the one changed most recently. */
+export function loadLastBoard(): Promise<LoadResult> {
+  return inTransaction('readwrite', async (store) => {
+    let damaged = false;
+    if (!(await done(store('state').get('carriedOver')))) {
+      const old: unknown = await done(store('drafts').get('current'));
+      const draft = readDraft(old);
+      if (draft) {
+        const { id } = draft.puzzle;
+        store('puzzles').put(draft.puzzle, id);
+        store('histories').put(draft.history, id);
+        store('state').put(id, 'open');
+      } else if (old !== undefined) {
+        damaged = true;
+        store('drafts').put(old, `damaged-${new Date().toISOString()}`);
+      }
+      store('state').put(true, 'carriedOver');
+    }
+
+    const openId: unknown = await done(store('state').get('open'));
+    if (typeof openId === 'string') {
+      const last = await readBoard(store, openId);
+      if (last.draft) return { draft: last.draft, damaged };
+      damaged ||= last.damaged;
+    }
+    const { puzzles } = await readPuzzles(store);
+    const [recent] = puzzles
+      .filter((puzzle) => !puzzle.archived)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (!recent) return { damaged };
+    const { draft } = await readBoard(store, recent.id);
+    store('state').put(recent.id, 'open');
+    return { draft, damaged };
   });
-  if (saved === undefined) return { damaged: false };
-  const draft = readDraft(saved);
-  // Set an unreadable board aside so the next save can't overwrite it.
-  if (!draft) await put(`damaged-${new Date().toISOString()}`, saved);
-  return { draft, damaged: !draft };
 }
 
-export const saveDraft = (draft: Draft): Promise<void> => put(CURRENT, draft);
+export const loadBoard = (id: string): Promise<LoadResult> =>
+  inTransaction('readonly', (store) => readBoard(store, id));
 
-/** Saves at once, one at a time. Changes made during a save are covered by a single later save. */
+/** Remembers which board to show next time. */
+export const setOpenBoard = (id: string): Promise<void> =>
+  inTransaction('readwrite', async (store) => void store('state').put(id, 'open'));
+
+export function saveBoards(drafts: Draft[], openId?: string): Promise<void> {
+  return inTransaction('readwrite', async (store) => {
+    for (const { puzzle, history } of drafts) {
+      store('puzzles').put(puzzle, puzzle.id);
+      store('histories').put(history, puzzle.id);
+    }
+    if (openId) store('state').put(openId, 'open');
+  });
+}
+
+export const listPuzzles = () => inTransaction('readonly', readPuzzles);
+
+export function deleteBoard(id: string): Promise<void> {
+  return inTransaction('readwrite', async (store) => {
+    store('puzzles').delete(id);
+    store('histories').delete(id);
+  });
+}
+
+/**
+ * Saves at once, one at a time. Changes made during a save are covered by a single later save, kept
+ * per board so that opening another one can't push them out.
+ */
 export function createSaver(
   save: (draft: Draft) => Promise<void>,
   onChange: (state: 'saving' | 'saved' | 'failed') => void,
 ) {
-  let waiting: Draft | undefined;
-  let busy = false;
-  return async (draft: Draft) => {
-    waiting = draft;
-    if (busy) return;
-    busy = true;
+  const waiting = new Map<string, Draft>();
+  const failed = new Map<string, Draft>();
+  let running: Promise<boolean> | undefined;
+
+  const run = async () => {
     onChange('saving');
-    let ok = true;
-    while (waiting) {
-      const next = waiting;
-      waiting = undefined;
+    for (let [next] = waiting; next; [next] = waiting) {
+      const [id, draft] = next;
+      waiting.delete(id);
       try {
-        await save(next);
-        ok = true;
+        await save(draft);
+        failed.delete(id);
       } catch {
-        ok = false;
+        failed.set(id, draft);
       }
     }
-    busy = false;
-    onChange(ok ? 'saved' : 'failed');
+    running = undefined;
+    onChange(failed.size > 0 ? 'failed' : 'saved');
+    return failed.size === 0;
+  };
+
+  return {
+    save(draft: Draft): Promise<boolean> {
+      waiting.set(draft.puzzle.id, draft);
+      return (running ??= run());
+    },
+    /** Waits for every save, trying failed ones again. False if something still isn't saved. */
+    async settled(): Promise<boolean> {
+      if (running) await running;
+      if (failed.size === 0) return true;
+      for (const [id, draft] of failed) if (!waiting.has(id)) waiting.set(id, draft);
+      return (running ??= run());
+    },
   };
 }

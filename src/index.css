@@ -241,6 +241,52 @@ button {
   background: var(--surface);
   color: var(--text);
 }
+.sheet.wide {
+  width: min(64rem, calc(100vw - 1rem));
+  height: calc(100dvh - 1rem);
+  max-height: none;
+}
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem;
+}
+.field {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  color: var(--text);
+  /* Below 16px an iPhone zooms the page in. */
+  font-size: 1rem;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.button.danger {
+  border-color: var(--problem);
+  background: var(--problem);
+  color: var(--surface);
+  font-weight: 700;
+}
+.library-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+.library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+.library-card[aria-current='true'] {
+  border-color: var(--accent);
+}
 .sheet::backdrop {
   background: rgb(0 0 0 / 0.45);
 }

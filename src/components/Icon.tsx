@@ -14,6 +14,10 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  library: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  export: 'M12 15V4M8 8l4-4 4 4M5 14v6h14v-6',
+  archive: 'M3 5h18v4H3zM5 9v11h14V9M10 13h4',
+  close: 'M6 6l12 12M18 6L6 18',
   new: 'M6 3h8l4 4v14H6zM12 10v7M8.500 13.500h7',
 } as const;
 

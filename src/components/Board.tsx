@@ -10,7 +10,6 @@ import {
   type Ref,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { parseSquare } from '../model/geometry.ts';
 import {
   dropSquares,
   movedSquares,
@@ -19,7 +18,7 @@ import {
   stackedObjects,
 } from '../model/objects.ts';
 import type { BoardObject, Grid, Room } from '../model/puzzle.ts';
-import { boardSquares, neighbors, type RoomContext } from '../model/rooms.ts';
+import { type RoomContext } from '../model/rooms.ts';
 import {
   applyStroke,
   extendStroke,
@@ -30,6 +29,7 @@ import {
   type Point,
   type Stroke,
 } from '../model/strokes.ts';
+import { BoardDefs, edgesPath, Floor, INK, squaresPath, Walls } from './BoardArt.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { labelAt, roomLabels, type RoomLabel } from './labels.ts';
 import { PlacedArt } from './ObjectArt.tsx';
@@ -58,7 +58,6 @@ type Gesture =
   /** After a pinch, until every finger is up. */
   | { kind: 'done' };
 
-const INK = '#332b3b';
 const MARGIN = 18;
 const TAP_SLOP = 6;
 const MAX_SCALE = 180;
@@ -508,90 +507,6 @@ function roomContext({ ids, remembered }: { ids: string[]; remembered: Room[] })
 
 const clampTo = (value: number, min: number, max: number) =>
   Math.min(Math.max(min, max), Math.max(min, value));
-
-function squaresPath(squares: string[]): string {
-  return squares
-    .map((square) => {
-      const { row, column } = parseSquare(square);
-      return `M${column} ${row}h1v1h-1z`;
-    })
-    .join('');
-}
-
-function edgesPath(edges: string[]): string {
-  return edges
-    .map((edge) => {
-      const [axis, row, column] = edge.split(':');
-      return `M${column} ${row}${axis === 'h' ? 'h1' : 'v1'}`;
-    })
-    .join('');
-}
-
-function BoardDefs() {
-  return (
-    <defs>
-      <pattern id="planks" width="1" height="1" patternUnits="userSpaceOnUse">
-        <path
-          d="M0 .25H1M0 .5H1M0 .75H1M.3 0V.25M.75 .25V.5M.15 .5V.75M.6 .75V1"
-          stroke="#5b3d1e"
-          strokeOpacity=".07"
-          strokeWidth=".015"
-        />
-      </pattern>
-      <filter id="resting" x="-20%" y="-20%" width="150%" height="150%">
-        <feDropShadow dx=".04" dy=".06" stdDeviation=".035" floodColor={INK} floodOpacity=".35" />
-      </filter>
-      <filter id="lifted" x="-30%" y="-30%" width="170%" height="190%">
-        <feDropShadow dx=".08" dy=".22" stdDeviation=".09" floodColor={INK} floodOpacity=".4" />
-      </filter>
-    </defs>
-  );
-}
-
-function Floor({ grid }: { grid: Grid }) {
-  const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
-  return (
-    <>
-      <path d={paper} fill="#fffdf6" />
-      {grid.rooms.map((room) => {
-        const area = squaresPath(room.squares);
-        return (
-          <g key={room.id} className="room-floor">
-            {/* The thin outline hides hairline gaps between neighboring squares. */}
-            <path d={area} fill={room.tint} stroke={room.tint} strokeWidth=".02" />
-            <path d={area} fill="url(#planks)" />
-          </g>
-        );
-      })}
-      <path d={paper} fill="none" stroke="#7d7160" strokeOpacity=".65" strokeWidth=".02" />
-    </>
-  );
-}
-
-function Walls({ grid }: { grid: Grid }) {
-  const path = useMemo(() => {
-    const squares = boardSquares(grid);
-    const onBoard = new Set(squares);
-    const border = squares.flatMap((square) =>
-      neighbors(square, onBoard)
-        .filter((next) => !next.square)
-        .map((next) => next.edge),
-    );
-    return edgesPath([...border, ...Object.keys(grid.edges)]);
-  }, [grid]);
-  return (
-    <g fill="none" strokeLinecap="round">
-      <path
-        d={path}
-        stroke={INK}
-        strokeOpacity=".22"
-        strokeWidth=".1"
-        transform="translate(.05 .07)"
-      />
-      <path d={path} stroke={INK} strokeWidth=".1" />
-    </g>
-  );
-}
 
 function NameBox({ label }: { label: RoomLabel }) {
   const { x, y, width, height } = label;

@@ -402,6 +402,75 @@ Design rules:
 
 A Claude connector isn’t needed, because photo import happens inside the app.
 
+## Change 1: solving lists (Phase 3b)
+
+**Added Dec 23, 2026. Phases 0, 1 and 2 don’t change.** This section comes from a photo of the solver’s paper worksheet, which uses lists beside the board as much as the board itself. Build it as Phase 3b, after Phase 3 is approved.
+
+### What changes
+
+| Item | Status | Phase |
+| --- | --- | --- |
+| Person list, room counts, custom rows, margin labels, Try it both ways | New | 3b |
+| Marks can belong to a person or a custom row | Affects how Phase 3 stores marks | 3 |
+| On a phone, the tabs under the board become a pull-up panel | Replaces the fixed area under the board | 3b |
+| Builder, grid, walls, objects, library | No change | 1 and 2 |
+| Notes, player-written rules, labeled history | No change; the lists sit beside them | 3 |
+
+### The lists
+
+A new **Lists** tab holds three lists. Every entry has three states, set by the player: open, crossed out or circled. Any entry can also be highlighted. Rows start empty, and a Fill all button adds every choice to a row.
+
+- **Person list:** One row per person, including the victim. Each row has a short clue the player writes, such as “by chair”, and the rooms that person could be in.
+- **Room counts:** One row per room, with the number of people it could hold. Offer 0 to 6 by default, with more available.
+- **Custom rows:** The player can add a row for anything unknown, such as “Outlaw”. It can track possible rooms, possible people or both.
+- **Room codes:** Each room gets a unique short code, such as PH or B, so rows stay compact. Suggest one from the name and let the player change it.
+
+### On the board
+
+- **Custom row marks:** A custom row has its own color and symbol. The player can select it and mark possible squares, just as with a person. It can be struck out but never placed.
+- **Margin labels:** Tapping the edge of a row or column lets the player write one or more initials there. The label means whatever the player intends and changes nothing else.
+
+### Try it both ways
+
+On paper, a forced guess meant redrawing the board twice to get two more chances. This uses the labeled points and branches from Phase 3.
+
+- **Try it both ways** labels the current point and opens two named tries from it.
+- The player can switch tries at any time, rename them and add more. On a computer, two tries can be shown side by side.
+- **Clean copy** starts a try that keeps only placed people and their margin labels.
+- Lists, margin labels and custom row marks belong to each try and follow undo. Written notes are shared by all tries.
+
+### Layout
+
+- **Computer:** The board and lists are visible side by side. Lists is a tab in the left panel.
+- **Phone:** The board stays on top. Clues, Lists, Notes, Rules and History are tabs in a panel that pulls up from the bottom.
+
+### Limits
+
+- The lists never update the board, and the board never updates the lists.
+- The app doesn’t add up room counts, compare lists with clues or point out contradictions.
+
+### Storage
+
+- In Phase 3, let each mark’s owner be a person or a custom row. No custom row screen is needed until Phase 3b.
+- In Phase 3b, add the lists, room codes, margin labels and custom rows to the attempt. Use a new migration, and don’t change puzzle or grid records.
+
+### Done when
+
+- [ ] The paper worksheet can be recreated: nine suspects, a victim, six rooms, room counts and an Outlaw row.
+- [ ] Crossing out a room in a person’s row changes no marks on the board.
+- [ ] Outlaw can be marked in several squares without replacing any person’s initials.
+- [ ] A row label can be added for someone who hasn’t been placed.
+- [ ] Two tries from one point keep separate marks and lists, and share the same notes.
+- [ ] Boards and attempts saved before Phase 3b still open unchanged.
+
+### Assumptions to confirm with the solver
+
+These don’t block the build.
+
+- Each person keeps one color, with the initial always shown.
+- A letter beside a row can mean “somewhere in this row”, before the square is known.
+- Room counts are worked out by the player and crossed off by hand.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -412,6 +481,7 @@ Stop after each phase for the owner to try it on his phone and computer.
 | 1 | Builder core: grid, walls, room brush, objects, undo, autosave | The owner builds a 6×6 board on both devices and enjoys it; revise until he does |
 | 2 | Full builder: floors, stretching, themes, custom objects, people, several grids, library | All six example boards can be recreated on both devices |
 | 3 | Play mode, notes, player-written rules, labeled history, and the Build / Play switch | A full case can be marked, undone, closed and resumed on both devices |
+| 3b | Change 1: solving lists, custom rows, margin labels, Try it both ways | The paper worksheet can be recreated on both devices |
 | 4 | Sync, offline use, export and restore | Work moves between phone and computer, and a restore has been tested |
 | 5 | Photo capture, straightening and tracing | A page photo lines up with the grid and can be drawn over |
 | 6 | Gemini page reading and review | Test pages import and can be corrected faster than building from scratch |

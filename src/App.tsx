@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Board, type BoardHandle, type QuickAction, type Tool } from './components/Board.tsx';
+import { CaseDetails } from './components/CaseDetails.tsx';
 import { Icon, type IconName } from './components/Icon.tsx';
+import { Library } from './components/Library.tsx';
 import { NewBoard } from './components/NewBoard.tsx';
 import { Palette } from './components/Palette.tsx';
 import { checkHealth } from './lib/health.ts';
@@ -20,6 +22,7 @@ import {
   rotateObject,
   toggleOccupiable,
 } from './model/objects.ts';
+import { puzzleTitle } from './model/library.ts';
 import { createPuzzle } from './model/puzzle.ts';
 import { claimRegion, renameRoom } from './model/rooms.ts';
 
@@ -86,14 +89,15 @@ function useSignedOut(): boolean {
 }
 
 export function App() {
-  const { draft, saveState, damaged, edit, undo, redo } = useDraft();
+  const { draft, saveState, damaged, canSave, library, edit, editPuzzle, undo, redo } = useDraft();
   const signedOut = useSignedOut();
   const [tool, setTool] = useState<Tool>('wall');
   const [stampType, setStampType] = useState<string>();
   const [selectedId, setSelectedId] = useState<string>();
   const [dropTarget, setDropTarget] = useState<string[]>();
   const [landedId, setLandedId] = useState<string>();
-  const [choosingSize, setChoosingSize] = useState(false);
+  const [dialog, setDialog] = useState<'library' | 'new' | 'details'>();
+  const [problem, setProblem] = useState<string>();
   const board = useRef<BoardHandle>(null);
 
   const grid = draft && currentGrid(draft);
@@ -103,6 +107,10 @@ export function App() {
     setTool(next);
     setStampType(undefined);
     if (next !== 'select') setSelectedId(undefined);
+  };
+  const startBoard = () => {
+    setSelectedId(undefined);
+    chooseTool('wall');
   };
   const land = (id: string) => {
     setLandedId(id);
@@ -132,7 +140,7 @@ export function App() {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!grid || choosingSize || event.altKey) return;
+    if (!grid || dialog || event.altKey) return;
     if ((event.target as HTMLElement).matches('input:not([type=checkbox])')) return;
     const key = event.key.toLowerCase();
     const run = (action: () => void) => {
@@ -199,7 +207,16 @@ export function App() {
   return (
     <div className="app">
       <header className="app-header no-print">
-        <h1 className="mr-auto truncate text-lg font-bold">Murdoku Board</h1>
+        <h1 className="mr-auto min-w-0 text-lg font-bold">
+          <button
+            className="min-h-11 w-full truncate text-left"
+            title="Case details"
+            disabled={!draft}
+            onClick={() => setDialog('details')}
+          >
+            {draft ? puzzleTitle(draft.puzzle) : 'Murdoku Board'}
+          </button>
+        </h1>
         <button
           className="button"
           aria-label="Undo"
@@ -218,7 +235,16 @@ export function App() {
         >
           <Icon name="redo" />
         </button>
-        <button className="button px-3" onClick={() => setChoosingSize(true)} disabled={!grid}>
+        <button
+          className="button"
+          aria-label="Boards"
+          title="Boards"
+          disabled={!canSave}
+          onClick={() => setDialog('library')}
+        >
+          <Icon name="library" />
+        </button>
+        <button className="button px-3" onClick={() => setDialog('new')} disabled={!grid}>
           <Icon name="new" size={18} />
           New
         </button>
@@ -238,15 +264,23 @@ export function App() {
             Changes aren’t being saved on this device. Close other copies of the app and reload.
           </p>
         )}
+        {problem && (
+          <p>
+            {problem}{' '}
+            <button className="underline" onClick={() => setProblem(undefined)}>
+              OK
+            </button>
+          </p>
+        )}
         {damaged && (
-          <p>The saved board couldn’t be read, so it was set aside and a new one started.</p>
+          <p>The board you had open couldn’t be read. It was kept, and another one was opened.</p>
         )}
       </div>
 
       <main className="app-board">
         {grid && draft && (
           <Board
-            key={grid.id}
+            key={`${draft.puzzle.id} ${grid.id}`}
             ref={board}
             grid={grid}
             tool={tool}
@@ -334,16 +368,47 @@ export function App() {
         </div>
       </nav>
 
-      {choosingSize && grid && (
+      {dialog === 'new' && (
         <NewBoard
-          hasContent={grid.rooms.length + grid.objects.length + Object.keys(grid.edges).length > 0}
-          onClose={() => setChoosingSize(false)}
+          title="New board"
+          note={
+            canSave
+              ? 'The board you’re working on stays in Boards.'
+              : 'This replaces the board you’re working on. Undo brings it back.'
+          }
+          onClose={() => setDialog(undefined)}
           onCreate={(rows, columns) => {
-            edit(() => createPuzzle(rows, columns).grids[0]!);
-            setSelectedId(undefined);
-            chooseTool('wall');
-            setChoosingSize(false);
+            setDialog(undefined);
+            if (canSave) {
+              library
+                .create(rows, columns)
+                .then(startBoard, () =>
+                  setProblem('This board isn’t saved yet, so a new one wasn’t started.'),
+                );
+            } else {
+              edit(() => createPuzzle(rows, columns).grids[0]!);
+              startBoard();
+            }
           }}
+        />
+      )}
+      {dialog === 'library' && (
+        <Library
+          openId={draft?.puzzle.id}
+          actions={library}
+          onNew={() => setDialog('new')}
+          onOpened={() => {
+            setDialog(undefined);
+            setSelectedId(undefined);
+          }}
+          onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
+        />
+      )}
+      {dialog === 'details' && draft && (
+        <CaseDetails
+          puzzle={draft.puzzle}
+          onSave={editPuzzle}
+          onClose={() => setDialog(undefined)}
         />
       )}
     </div>
