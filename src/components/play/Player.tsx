@@ -321,14 +321,15 @@ export function Player(props: {
 
   // --- Changing the board -----------------------------------------------------------------------
 
+  const forAttempt = { id: attempt.id, replaced: state.replaced };
   const step = (change: (board: BoardState) => BoardState, text: string) => {
     setPreview(undefined);
-    state.change((a) => play(a, changePresent(puzzle, a.board, change), text));
+    state.change((a) => play(a, changePresent(puzzle, a.board, change), text), forAttempt);
   };
   /** Also takes off the people who were deleted from the case. */
   const clear = () => {
     setPreview(undefined);
-    state.change((a) => play(a, clearBoard(a.board), 'Cleared the board'));
+    state.change((a) => play(a, clearBoard(a.board), 'Cleared the board'), forAttempt);
   };
 
   const mark = (on: Grid, squares: string[], action: MarkAction) => {
@@ -602,12 +603,13 @@ export function Player(props: {
 
   const context: PlayContext = {
     puzzle,
+    assets,
     attempt,
     owners,
     ownerId,
     codes,
     step,
-    change: state.change,
+    change: (work) => state.change(work, forAttempt),
     tapOwner,
     picking,
     setPicking: startPicking,
@@ -682,13 +684,18 @@ export function Player(props: {
             }
             if (filling) return fill(g, square);
             if (tool === 'place') return place(g, square);
-            if (tool === 'erase') return setMessage('Choose a person first.');
+            if (tool === 'erase') {
+              if (eraseOwner && !ownerId) setMessage('Choose a person first.');
+              return;
+            }
             const there = placedAt(live, g, square);
             if (there && owners.has(there)) {
               setOwnerId(there);
               return openNote(there);
             }
-            if (!ownerId) setMessage('Choose a person first.');
+            if (!ownerId && tool !== 'x' && tool !== 'symbol') {
+              setMessage('Choose a person first.');
+            }
           }}
           onHold={(square) => place(g, square)}
           onBlocked={(name) => setMessage(`${name}: nobody can be here.`)}
@@ -967,6 +974,7 @@ export function Player(props: {
         >
           <ClueText
             puzzle={puzzle}
+            assets={assets}
             text={puzzle.people.find((p) => p.id === enlarged)?.clue ?? ''}
             className="text-2xl leading-snug"
             termsOnly
@@ -979,16 +987,22 @@ export function Player(props: {
       {dialog?.kind === 'room' && (
         <RoomSheet context={context} roomId={dialog.roomId} onClose={() => setDialog(undefined)} />
       )}
-      {dialog?.kind === 'margin' && (
-        <MarginSheet
-          context={context}
-          grid={puzzle.grids.find((g) => g.id === dialog.gridId)!}
-          side={dialog.side}
-          line={dialog.line}
-          owner={owner}
-          onClose={() => setDialog(undefined)}
-        />
-      )}
+      {dialog?.kind === 'margin' &&
+        (() => {
+          const marginGrid = puzzle.grids.find((g) => g.id === dialog.gridId);
+          return (
+            marginGrid && (
+              <MarginSheet
+                context={context}
+                grid={marginGrid}
+                side={dialog.side}
+                line={dialog.line}
+                owner={owner}
+                onClose={() => setDialog(undefined)}
+              />
+            )
+          );
+        })()}
       {(dialog?.kind === 'clear' || dialog?.kind === 'restart') && (
         <Sheet
           title={dialog.kind === 'clear' ? 'Clear the board?' : 'Start over?'}

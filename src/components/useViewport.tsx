@@ -43,16 +43,35 @@ export function useViewport({ rows, columns }: GridSize, margin: number) {
     setView({ scale, x: (width - columns * scale) / 2, y: (usableHeight - rows * scale) / 2 });
   }, [rows, columns, margin]);
 
+  const pendingReveal = useRef<Point>(undefined);
+  const applyReveal = useCallback((x: number, y: number, width: number, height: number) => {
+    setView((v) => {
+      const at = { x: v.x + x * v.scale, y: v.y + y * v.scale };
+      const inside = at.x > 40 && at.y > 40 && at.x < width - 40 && at.y < height - 40;
+      if (inside || fitted.current) return v;
+      return { ...v, x: width / 2 - x * v.scale, y: height / 2 - y * v.scale };
+    });
+  }, []);
+
   useLayoutEffect(() => {
     fit();
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry!.contentRect;
-      if (fitted.current) fit();
-      else setSize({ width, height });
+      if (fitted.current) {
+        pendingReveal.current = undefined;
+        fit();
+      } else {
+        setSize({ width, height });
+        if (width > 0 && height > 0 && pendingReveal.current) {
+          const target = pendingReveal.current;
+          pendingReveal.current = undefined;
+          applyReveal(target.x, target.y, width, height);
+        }
+      }
     });
     observer.observe(frame.current!);
     return () => observer.disconnect();
-  }, [fit]);
+  }, [fit, applyReveal]);
 
   const zoomAt = useCallback((at: Point, factor: number) => {
     fitted.current = false;
@@ -82,14 +101,14 @@ export function useViewport({ rows, columns }: GridSize, margin: number) {
   /** Moves the board so that a place on it shows, if it doesn't already. */
   const reveal = useCallback(
     (x: number, y: number) => {
-      setView((v) => {
-        const at = { x: v.x + x * v.scale, y: v.y + y * v.scale };
-        const inside = at.x > 40 && at.y > 40 && at.x < size.width - 40 && at.y < size.height - 40;
-        if (inside || fitted.current) return v;
-        return { ...v, x: size.width / 2 - x * v.scale, y: size.height / 2 - y * v.scale };
-      });
+      if (size.width <= 0 || size.height <= 0) {
+        pendingReveal.current = { x, y };
+        return;
+      }
+      pendingReveal.current = undefined;
+      applyReveal(x, y, size.width, size.height);
     },
-    [size],
+    [size, applyReveal],
   );
 
   const toFrame = (clientX: number, clientY: number): Point => {

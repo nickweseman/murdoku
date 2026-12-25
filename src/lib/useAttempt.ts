@@ -10,7 +10,10 @@ export interface AttemptState {
   replaced: number;
   /** Other attempts at the same puzzle, the latest first. */
   earlier: Attempt[];
-  change: (change: (attempt: Attempt) => Attempt) => void;
+  change: (
+    change: (attempt: Attempt) => Attempt,
+    forAttempt?: { id: string; replaced: number },
+  ) => void;
   /** Time played on one attempt, which may have been put aside since. */
   keepTime: (id: string, seconds: number) => void;
   startOver: () => void;
@@ -50,6 +53,7 @@ export function useAttempt(
     report.current = onProblem;
   });
   const [replaced, setReplaced] = useState(0);
+  const replacedRef = useRef(0);
   /** The stored version that each attempt here came from. */
   const views = useRef(new Map<string, View>());
   const saverRef =
@@ -90,7 +94,8 @@ export function useAttempt(
           : newest;
       const steps = new Set(open?.history.steps.map((step) => step.id));
       if (before?.attempt.history.steps.some((step) => !steps.has(step.id))) {
-        setReplaced((n) => n + 1);
+        replacedRef.current += 1;
+        setReplaced(replacedRef.current);
         if (open && open.id !== before.attempt.id) {
           report.current(
             'Newer marks for this board came from another device. The ones you had here are under earlier attempts.',
@@ -154,9 +159,15 @@ export function useAttempt(
   );
 
   const change = useCallback(
-    (work: (attempt: Attempt) => Attempt) => {
+    (work: (attempt: Attempt) => Attempt, forAttempt?: { id: string; replaced: number }) => {
       const now = latest.current;
       if (!now) return;
+      if (
+        forAttempt &&
+        (now.attempt.id !== forAttempt.id || replacedRef.current !== forAttempt.replaced)
+      ) {
+        return;
+      }
       const attempt = work(now.attempt);
       if (attempt === now.attempt) return;
       show({ ...now, attempt });

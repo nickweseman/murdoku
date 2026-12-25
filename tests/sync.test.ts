@@ -819,4 +819,31 @@ describe('unusual moments', () => {
     expect((await b.everything()).drafts).toEqual([good]);
     expect(await a.waiting()).toBe(1);
   });
+
+  it('asks instead of silently deleting marks when a board is deleted while an attempt arrives', async () => {
+    const { id } = await shared();
+    const extra = createAttempt({ id });
+    extra.updatedAt = '2026-12-25T12:00:00.000Z';
+    await b.here(() => b.store.saveAttempts([extra]));
+    await b.run();
+
+    // Delete the board on A mid-fetch of B's new attempt, before takeRecord runs.
+    const pull = server.api.pull;
+    let deleted = false;
+    server.api.pull = async (kind, recordId, have) => {
+      const found = await pull(kind, recordId, have);
+      if (kind === 'attempt' && recordId === extra.id && !deleted) {
+        deleted = true;
+        await a.here(() => a.store.deleteBoard(id));
+      }
+      return found;
+    };
+
+    await a.run();
+    expect(deleted).toBe(true);
+    expect(a.questions()).toMatchObject([{ type: 'deleted-here', key: `puzzle:${id}` }]);
+    // Neither an orphaned attempt on A nor a silent deletion on the server.
+    expect((await a.attempts(id)).some((item) => item.id === extra.id)).toBe(false);
+    expect(await server.api.pull('attempt', extra.id)).toBeDefined();
+  });
 });

@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useSettings } from '../../lib/settings.ts';
+import type { Assets } from '../../model/assets.ts';
 import { clueSegments, plainSegments, type ClueSegment } from '../../model/clueWords.ts';
 import type { Puzzle } from '../../model/puzzle.ts';
 
@@ -12,18 +13,19 @@ export interface PointedWord {
 /** A clue whose known words can be pointed at, or tapped on a touch screen. */
 export function ClueText(props: {
   puzzle: Puzzle;
+  assets: Assets;
   text: string;
   className?: string;
   /** Only words with an explanation, where the board can't be seen. */
   termsOnly?: boolean;
   onPoint: (word: PointedWord | undefined) => void;
 }) {
-  const { puzzle, text, onPoint } = props;
+  const { puzzle, assets, text, onPoint } = props;
   const { clueWords, plainDirections: plain } = useSettings();
-  const segments = useMemo(
-    () => (plain ? plainSegments : clueSegments)(puzzle, text),
-    [puzzle, text, plain],
-  );
+  const segments = useMemo(() => {
+    void assets;
+    return (plain ? plainSegments : clueSegments)(puzzle, text);
+  }, [puzzle, assets, text, plain]);
   const touched = useRef(false);
   if (!clueWords) {
     return <span className={props.className}>{segments.map((s) => s.text).join('')}</span>;

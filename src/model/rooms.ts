@@ -170,13 +170,17 @@ function reconcileRooms(
   const blank = new Set<number>();
   regions.forEach((region, index) => {
     const overlaps = new Map<number, number>();
+    const byRoom = new Map<string, number>();
     let unowned = 0;
     for (const square of region) {
       const owner = ownerOf.get(square);
-      if (owner !== undefined) overlaps.set(owner, (overlaps.get(owner) ?? 0) + 1);
-      else unowned++;
+      if (owner !== undefined) {
+        overlaps.set(owner, (overlaps.get(owner) ?? 0) + 1);
+        const { roomId } = claimants[owner]!;
+        byRoom.set(roomId, (byRoom.get(roomId) ?? 0) + 1);
+      } else unowned++;
     }
-    if (region.length > onBoard.size / 2 && unowned > Math.max(0, ...overlaps.values())) {
+    if (region.length > onBoard.size / 2 && unowned > Math.max(0, ...byRoom.values())) {
       blank.add(index);
       return;
     }

@@ -121,7 +121,9 @@ export function Palette(props: Props) {
         end();
       }}
       // The browser takes over when the player scrolls the tray.
-      onPointerCancel={end}
+      onPointerCancel={(event) => {
+        if (start.current?.id === event.pointerId) end();
+      }}
       onClick={() => {
         if (!justDragged.current) {
           used(id);

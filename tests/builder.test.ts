@@ -25,6 +25,7 @@ import { createPuzzle, gridSchema, type Grid, type Room } from '../src/model/puz
 import {
   addWalls,
   claimRegion,
+  joinArea,
   openRegions,
   removeEdges,
   renameRoom,
@@ -367,5 +368,42 @@ describe('draft', () => {
   it('doesn’t remember rooms from a board that was replaced', () => {
     const draft = commit(createDraft(), twoRooms());
     expect(rememberedRooms(commit(draft, blank()))).toEqual([]);
+  });
+
+  it('keeps a joined room when merging its areas across a smaller blank gap', () => {
+    // 6x6 board: two 6-sq areas joined as Gallery (12 sq), a 16-sq bottom room, and 8 blank squares
+    // in the middle (rows 0..3, cols 2..3). Merging Gallery across the 8 blank squares makes a
+    // 20-sq region (> 18) where Gallery owns 12 > 8 blank, even though each piece alone is 6 < 8.
+    let grid = drag(blank(6, 6), 'rectangle', [
+      [0.5, 0.5],
+      [1.5, 2.5],
+    ]);
+    grid = drag(grid, 'rectangle', [
+      [4.5, 0.5],
+      [5.5, 2.5],
+    ]);
+    grid = drag(grid, 'rectangle', [
+      [0.5, 4.5],
+      [5.5, 5.5],
+    ]);
+    grid = drag(grid, 'rectangle', [
+      [0.5, 3.5],
+      [1.5, 3.5],
+    ]);
+    grid = drag(grid, 'rectangle', [
+      [4.5, 3.5],
+      [5.5, 3.5],
+    ]);
+    const leftRoom = roomAt(grid, '0,0')!;
+    grid = renameRoom(grid, leftRoom.id, 'Gallery');
+    grid = joinArea(grid, leftRoom.id, '0,4');
+    // Leave the 8-sq middle strip as blank paper.
+    const middle = roomAt(grid, '0,2')!;
+    grid = { ...grid, rooms: grid.rooms.filter((r) => r.id !== middle.id) };
+    expect(roomAt(grid, '0,2')).toBeUndefined();
+    grid = removeEdges(grid, ['v:0:2', 'v:1:2', 'v:2:2', 'v:0:4', 'v:1:4', 'v:2:4'], context());
+    expect(roomAt(grid, '0,0')).toMatchObject({ id: leftRoom.id, name: 'Gallery' });
+    expect(roomAt(grid, '0,2')).toMatchObject({ id: leftRoom.id, name: 'Gallery' });
+    expect(roomAt(grid, '0,4')).toMatchObject({ id: leftRoom.id, name: 'Gallery' });
   });
 });

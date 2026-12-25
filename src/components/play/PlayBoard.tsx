@@ -322,7 +322,10 @@ export function PlayBoard(props: Props) {
           return props.onBlocked?.(name);
         }
         if (done.action) props.onMark?.(done.squares, done.action);
-        else if (done.squares.length === 1 || current.tool === 'erase') {
+        else if (
+          !grid.missing.includes(first!) &&
+          (done.squares.length === 1 || current.tool === 'erase')
+        ) {
           props.onTap?.(first!, false);
         }
       }

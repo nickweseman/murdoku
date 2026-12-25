@@ -4,6 +4,7 @@ import {
   drawRooms,
   followLegend,
   nameRooms,
+  plain,
   readableName,
   type Measured,
   type NewObject,
@@ -354,7 +355,7 @@ function findPortraits(
   const pages = puzzle.photos?.length ?? 0;
   const left = [...puzzle.people];
   return text.people.flatMap(({ name, portrait }) => {
-    const at = left.findIndex((person) => person.name.toLowerCase() === name.toLowerCase());
+    const at = left.findIndex((person) => plain(person.name) === plain(name));
     const person = at >= 0 ? left.splice(at, 1)[0]! : undefined;
     if (!portrait || portrait.page >= pages || !person || person.portrait) return [];
     return [{ personId: person.id, spot: portrait }];

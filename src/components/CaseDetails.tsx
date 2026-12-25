@@ -46,6 +46,7 @@ interface Props {
 /** Everything about the puzzle that isn't drawn on the board. All of it can wait. */
 export function CaseDetails(props: Props) {
   const [tab, setTab] = useState<CaseTab>(props.tab ?? 'case');
+  const [openPersonId, setOpenPersonId] = useState(props.personId);
   return (
     <Sheet title="Case details" size="medium" onClose={props.onClose}>
       <div className="chips" role="group" aria-label="Part of the case">
@@ -62,7 +63,9 @@ export function CaseDetails(props: Props) {
       </div>
       {(tab === 'case' || tab === 'people' || tab === 'rules') && <PagePanel />}
       {tab === 'case' && <CaseTabBody {...props} />}
-      {tab === 'people' && <PeopleTab {...props} />}
+      {tab === 'people' && (
+        <PeopleTab {...props} openId={openPersonId} setOpenId={setOpenPersonId} />
+      )}
       {tab === 'rules' && (
         <>
           <LineList
@@ -158,8 +161,13 @@ function CaseTabBody({ puzzle, onEdit, onPrint }: Props) {
   );
 }
 
-function PeopleTab({ puzzle, onEdit, addPicture, personId }: Props) {
-  const [openId, setOpenId] = useState(personId);
+function PeopleTab({
+  puzzle,
+  onEdit,
+  addPicture,
+  openId,
+  setOpenId,
+}: Props & { openId: string | undefined; setOpenId: (id: string | undefined) => void }) {
   const [text, setText] = useState('');
   const [pasting, setPasting] = useState(puzzle.people.length === 0);
   const found = parsePeople(text);

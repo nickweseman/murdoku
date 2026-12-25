@@ -627,4 +627,39 @@ describe('the name printed at a board', () => {
   it('doesn’t come back after the player cleared it', () => {
     expect(nameAfter(several(), 'Pit Lane', [ROOMS, `drawn:${GRID}`])).toBe('');
   });
+
+  it('keeps portraits for pre-existing people whose punctuation or apostrophe differs', () => {
+    const base = board().puzzle;
+    const pre = {
+      ...base,
+      people: [
+        {
+          id: 'p-doc',
+          name: 'Dr. O’Brien',
+          initial: 'D',
+          color: '#2f6fb3',
+          clue: '',
+          isVictim: false,
+          traits: [],
+        },
+      ],
+    };
+    const answer = {
+      ...text,
+      people: [
+        {
+          name: "Dr O'Brien",
+          clue: 'He was in the Kitchen.',
+          isVictim: false,
+          group: '',
+          confidence: 'high',
+          portraitPage: 1,
+          portraitBox: [100, 100, 200, 170],
+        },
+      ],
+    };
+    const result = putOnBoard(pre, job({ text: answer }), {}, []);
+    expect(result.portraits).toHaveLength(1);
+    expect(result.portraits[0]!.personId).toBe('p-doc');
+  });
 });

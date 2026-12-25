@@ -203,16 +203,21 @@ export const takeRecord = (
   server: ServerState,
   mark: string | undefined,
   waiting: SyncEntry['waiting'] = false,
-) =>
+): Promise<'saved' | 'stale' | 'deleted'> =>
   inTransaction('readwrite', async (store) => {
     const key = keyOf(record.kind, idOf(record));
     const entry = await readEntry(store, key);
-    if ((entry?.mark ?? '') !== (mark ?? '')) return false;
+    if ((entry?.mark ?? '') !== (mark ?? '')) return 'stale';
     // Without an entry it was never compared, unless there is nothing here at all.
-    if (mark === undefined && (await exists(store, record.kind, idOf(record)))) return false;
+    if (mark === undefined && (await exists(store, record.kind, idOf(record)))) return 'stale';
+    // The board may have been deleted here while the attempt was being fetched.
+    if (record.kind === 'attempt') {
+      const board = await readEntry(store, keyOf('puzzle', record.value.puzzleId));
+      if (board?.deleted) return 'deleted';
+    }
     put(store, record);
     store('sync').put({ ...server, mark: crypto.randomUUID(), waiting } satisfies SyncEntry, key);
-    return true;
+    return 'saved';
   });
 
 export const idOf = (record: LocalRecord) =>

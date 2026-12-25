@@ -699,6 +699,9 @@ select.field::picker-icon {
   color: var(--text);
   font-weight: 500;
 }
+.button.justify-start {
+  justify-content: flex-start;
+}
 .button:disabled {
   opacity: 0.4;
 }
@@ -977,6 +980,9 @@ button {
   font-size: 1rem;
   user-select: text;
   -webkit-user-select: text;
+}
+textarea.field {
+  padding-block: 0.5rem;
 }
 select.field {
   appearance: none;

@@ -72,15 +72,21 @@ export function GridTabs(props: {
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
       onPointerUp={(event) => {
-        const by = event.clientX - (swipe.current?.x ?? event.clientX);
+        const from = swipe.current;
+        const by = event.clientX - (from?.x ?? event.clientX);
+        if (from?.moved) setTimeout(() => (swipe.current = undefined), 0);
+        else swipe.current = undefined;
         if (isWide || Math.abs(by) < 40) return;
         const index = grids.findIndex((grid) => grid.id === activeId);
         const next = grids[index + (by < 0 ? 1 : -1)];
         if (next) props.onChoose(next.id);
       }}
+      onPointerCancel={() => {
+        swipe.current = undefined;
+      }}
       onClickCapture={(event) => {
         // The tab under the end of a swipe wasn't tapped.
-        if (swipe.current?.moved) event.stopPropagation();
+        if (swipe.current?.moved && event.detail !== 0) event.stopPropagation();
         swipe.current = undefined;
       }}
     >

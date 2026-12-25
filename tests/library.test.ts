@@ -281,3 +281,51 @@ describe('export file name', () => {
     expect(exportFileName([puzzle], new Date(2026, 0, 5, 0, 10))).toBe('Case 2026-01-05.json');
   });
 });
+
+describe('saver', () => {
+  it('waits in settled() for a save queued right as the previous one finishes', async () => {
+    const { createSaver } = await freshStore();
+    const saved: string[] = [];
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    let calls = 0;
+    const saver = createSaver<string>(
+      (item) =>
+        new Promise<void>((resolve) => {
+          calls += 1;
+          if (calls === 1) {
+            releaseFirst = () => {
+              saved.push(item);
+              resolve();
+            };
+          } else {
+            releaseSecond = () => {
+              saved.push(item);
+              resolve();
+            };
+          }
+        }),
+      (item) => item,
+      () => {},
+    );
+
+    const first = saver.save('one');
+    // Queue a second save in a microtask right as the first finishes, before settled() resumes.
+    void first.then(() => {
+      void saver.save('two');
+    });
+    let settledDone = false;
+    const waiting = saver.settled().then((ok) => {
+      settledDone = true;
+      return ok;
+    });
+    releaseFirst();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settledDone).toBe(false);
+    releaseSecond();
+    expect(await waiting).toBe(true);
+    expect(saved).toEqual(['one', 'two']);
+  });
+});

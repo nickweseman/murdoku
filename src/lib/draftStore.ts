@@ -634,10 +634,12 @@ export function createSaver<T>(
     },
     /** Waits for every save, trying failed ones again. False if something still isn't saved. */
     async settled(): Promise<boolean> {
-      if (running) await running;
+      while (running) await running;
       if (failed.size === 0) return true;
       for (const [id, item] of failed) if (!waiting.has(id)) waiting.set(id, item);
-      return (running ??= run());
+      await (running ??= run());
+      while (running) await running;
+      return failed.size === 0;
     },
   };
 }

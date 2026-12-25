@@ -232,7 +232,12 @@ export function createSync(api: SyncApi, build: string) {
       if (found === 'unreadable') unread.add(key);
       if (!found || found === 'unreadable') continue;
       if (found.record.kind === 'attempt' && (await askAboutMarks(found.record.value))) continue;
-      if (await takeRecord(found.record, found.server, entry?.mark)) result.changed.push(key);
+      const taken = await takeRecord(found.record, found.server, entry?.mark);
+      if (taken === 'deleted' && found.record.kind === 'attempt') {
+        await askAboutMarks(found.record.value);
+      } else if (taken === 'saved') {
+        result.changed.push(key);
+      }
     }
     for (const { kind, id } of changes.deleted) {
       const key = keyOf(kind, id);
@@ -443,7 +448,7 @@ export function createSync(api: SyncApi, build: string) {
     if (found === 'unreadable') throw new SyncError('refused');
     const { record: theirs, server } = found;
     const take = async (record: LocalRecord, waiting: SyncEntry['waiting'] = false) => {
-      const taken = await takeRecord(record, server, entry.mark, waiting);
+      const taken = (await takeRecord(record, server, entry.mark, waiting)) === 'saved';
       if (taken) result.changed.push(key);
       // Otherwise the next round sends the longer time, or looks at what was changed just now.
       return taken && !waiting;

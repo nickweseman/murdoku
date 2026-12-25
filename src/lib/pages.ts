@@ -127,6 +127,17 @@ const LONGEST_FLAT = 1800;
 
 /** Straightened photos as addresses, the newest last. */
 const flat = new Map<string, Promise<string | undefined>>();
+/** How many mounted boards are showing each straightened photo. */
+const inUse = new Map<string, number>();
+
+function trimFlat() {
+  for (const [old, address] of [...flat]) {
+    if (flat.size <= 8) break;
+    if ((inUse.get(old) ?? 0) > 0) continue;
+    flat.delete(old);
+    void address.then((url) => url && URL.revokeObjectURL(url)).catch(() => {});
+  }
+}
 
 async function flatten({ pictureId, corners, rows, columns }: GridPhoto) {
   const page = await findPage(pictureId);
@@ -156,16 +167,22 @@ async function flatten({ pictureId, corners, rows, columns }: GridPhoto) {
 /** The address of the straightened photo. */
 export function useStraightened(photo: GridPhoto | undefined): string | null | undefined {
   const key = photo && JSON.stringify([photo.pictureId, photo.corners, photo.rows, photo.columns]);
+  useEffect(() => {
+    if (!key) return;
+    inUse.set(key, (inUse.get(key) ?? 0) + 1);
+    return () => {
+      const left = (inUse.get(key) ?? 1) - 1;
+      if (left > 0) inUse.set(key, left);
+      else inUse.delete(key);
+      trimFlat();
+    };
+  }, [key]);
   return useFound(key, async () => {
     const known = flat.get(key!);
     const work = known ?? flatten(photo!);
     flat.delete(key!);
     flat.set(key!, work);
-    // Six grids is the most a board has. The rest were lined up differently or are on other boards.
-    for (const [old, address] of [...flat].slice(0, -8)) {
-      flat.delete(old);
-      void address.then((url) => url && URL.revokeObjectURL(url)).catch(() => {});
-    }
+    trimFlat();
     try {
       const found = await work;
       if (!found) flat.delete(key!);

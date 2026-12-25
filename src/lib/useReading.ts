@@ -94,9 +94,11 @@ export function useReading(
       const next = withPlaced(job, result.used, after?.history.current ?? null);
       setStored(next);
       await saveJob(next);
-      now.onDone(true);
+      if (latest.current.puzzle?.id === before.id) now.onDone(true);
     } catch {
-      now.onProblem('The answers couldn’t be put on the board. They are kept, so try again.');
+      if (latest.current.puzzle?.id === before.id) {
+        now.onProblem('The answers couldn’t be put on the board. They are kept, so try again.');
+      }
     } finally {
       setWork((w) => (w?.puzzleId === before.id ? undefined : w));
     }

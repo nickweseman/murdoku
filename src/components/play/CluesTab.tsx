@@ -33,7 +33,13 @@ export function CluesTab({ context }: { context: PlayContext }) {
         <ul className="pinned">
           {pinned.map(({ kind, text }, i) => (
             <li key={i}>
-              <b>{kind}:</b> <ClueText puzzle={puzzle} text={text} onPoint={context.pointAt} />
+              <b>{kind}:</b>{' '}
+              <ClueText
+                puzzle={puzzle}
+                assets={context.assets}
+                text={text}
+                onPoint={context.pointAt}
+              />
             </li>
           ))}
         </ul>
@@ -143,6 +149,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
           <span className="clue-body" {...clueHold}>
             <ClueText
               puzzle={context.puzzle}
+              assets={context.assets}
               text={person.clue}
               className={`clue-text ${marks.used ? 'used' : ''}`}
               onPoint={context.pointAt}

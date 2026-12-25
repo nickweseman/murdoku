@@ -256,16 +256,17 @@ export function Library(props: {
     setUnsealing(undefined);
   };
 
-  const shown = useMemo(
-    () => findPuzzles(puzzles ?? [], query, progress, played),
-    [puzzles, query, progress, played],
-  );
-  const kept = (puzzles ?? []).filter((puzzle) => !puzzle.archived);
-  const howFar = (state: Progress) => kept.filter(({ id }) => progress.get(id) === state).length;
   const difficulties = useMemo(
     () => [...new Set((puzzles ?? []).flatMap((p) => p.difficulty ?? []))].sort(),
     [puzzles],
   );
+  const difficulty = difficulties.includes(query.difficulty) ? query.difficulty : '';
+  const shown = useMemo(
+    () => findPuzzles(puzzles ?? [], { ...query, difficulty }, progress, played),
+    [puzzles, query, difficulty, progress, played],
+  );
+  const kept = (puzzles ?? []).filter((puzzle) => !puzzle.archived);
+  const howFar = (state: Progress) => kept.filter(({ id }) => progress.get(id) === state).length;
 
   const handOver = async (file: { name: string; text: string; message: string }) => {
     const result = await shareFile(file.name, file.text);
@@ -416,7 +417,7 @@ export function Library(props: {
           <select
             className="field"
             aria-label="Difficulty"
-            value={query.difficulty}
+            value={difficulty}
             onChange={(event) => setQuery({ ...query, difficulty: event.target.value })}
           >
             <option value="">Any difficulty</option>

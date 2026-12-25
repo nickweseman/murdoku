@@ -1,3 +1,4 @@
+import type { Assets } from '../../model/assets.ts';
 import type { Attempt, BoardState, RuleTarget } from '../../model/attempt.ts';
 import type { Puzzle } from '../../model/puzzle.ts';
 import type { PointedWord } from './ClueText.tsx';
@@ -16,6 +17,7 @@ export const NO_DRAFT: RuleDraft = { text: '' };
 /** What the tabs share. */
 export interface PlayContext {
   puzzle: Puzzle;
+  assets: Assets;
   attempt: Attempt;
   owners: Map<string, Owner>;
   ownerId?: string;

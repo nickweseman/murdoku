@@ -601,7 +601,7 @@ export function App() {
                     setProblem('This board isn’t saved yet, so a new one wasn’t started.'),
                   );
               } else {
-                edit(() => createPuzzle(rows, columns).grids[0]!);
+                editPuzzle(() => createPuzzle(rows, columns));
                 setRestarts(restarts + 1);
               }
             }}
@@ -666,7 +666,10 @@ export function App() {
             onEdit={editPuzzle}
             addPicture={assets.addPicture}
             personId={personId}
-            onRead={() => setDialog('read')}
+            onRead={() => {
+              setPersonId(undefined);
+              setDialog('read');
+            }}
             onPrint={() => setExtra('print')}
             onClose={() => {
               setPersonId(undefined);

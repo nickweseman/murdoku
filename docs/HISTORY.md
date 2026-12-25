@@ -693,3 +693,14 @@ The owner asked for a bug hunt, then for all eight findings to be fixed. Each wa
 - **The price:** the title on a phone is shorter again, 59 pixels at 390 wide in Play and 28 at 360. On a 360-pixel phone the clue buttons are 41 wide.
 - **Left alone:** removing a custom row with marks and then clearing the board can add an undo step that changes nothing.
 - **Not checked:** a real phone, Edge and the live site.
+
+## Fifth bug fix record (2026-12-25)
+
+A full codebase audit found 18 bugs across sync/storage, play mode, builder/model, photo/reading, and the UI shell/CSS; all 18 were fixed.
+
+- **Sync and storage:** `takeRecord` now checks inside the write transaction whether the parent board was deleted locally so an arriving attempt can't slip in as an orphan and let `sendDeletion` cascade-delete another device's marks (`syncStore.ts`, `sync.ts`). `createSaver.settled()` now loops `while (running)` so it doesn't return early when a new save starts concurrently (`draftStore.ts`).
+- **Play mode:** `useAttempt.change` checks the expected attempt id and replacement counter so an unmounting `TextField` can't write unsaved text onto a newly opened or synced attempt. `MarginSheet` guards against a deleted grid. `ClueText` now depends on `assets` so custom object names update after load. Tapping cut-away squares with X, Symbols, or Erase no longer shows "Choose a person first."
+- **Builder and model:** `reconcileRooms` sums a joined room's total squares across its areas before deciding whether a merged region turns to blank paper. `useViewport.reveal` defers panning hidden `0×0` grids until `ResizeObserver` reports their real size. `GridTabs` clears swipe state on pointer up/cancel and ignores keyboard clicks. `Palette` `onPointerCancel` checks `pointerId`.
+- **Photo and reading:** `useStraightened` reference-counts active consumers before evicting `blob:` URLs from the cache. `findPortraits` matches pre-existing people with `plain(...)` like `addText`. `useReading.draw` guards `onDone` and `onProblem` against board switches.
+- **UI shell and CSS:** `Library` derives an active difficulty filter that resets when the chosen difficulty disappears. Fallback "New board" when `!canSave` replaces the full puzzle instead of only `grids[0]`. `CaseDetails` lifts `openPersonId` and `App` clears `personId` on `onRead`. `index.css` adds `textarea.field` vertical padding and `.button.justify-start`.
+- **Checks:** `npm test` (398/398, including 4 new regression tests), `npm run build` (typecheck + Vite build), and `npm run format:check`. Not checked in a real browser, on a phone, or on the live site.

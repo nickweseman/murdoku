@@ -283,7 +283,7 @@ export function nameRooms(grid: Grid, reading: RoomsReading): { grid: Grid; item
 type Legend = TextReading['legend'];
 type FoundObject = ObjectsReading['objects'][number];
 
-const plain = (name: string) =>
+export const plain = (name: string) =>
   name
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
