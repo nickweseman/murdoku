@@ -15,12 +15,14 @@ import {
 import { Icon } from './Icon.tsx';
 import { LineUp } from './LineUp.tsx';
 
-/** Takes or chooses photos and keeps them on this device before handing over their ids. */
+/** Takes or chooses photos and hands them over by their new ids. It doesn't store them. */
 export function AddPages(props: {
   label: string;
+  primary?: boolean;
   /** How many more fit. */
   room: number;
-  onAdd: (ids: string[]) => void | Promise<void>;
+  /** `message` says which photos were left out. */
+  onAdd: (pages: Record<string, string>, message?: string) => void | Promise<void>;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -42,16 +44,15 @@ export function AddPages(props: {
         `${failed === 1 ? 'One file' : `${failed} files`} couldn’t be opened as a picture. iPhone photos can need a connection the first time.`,
       files.length > props.room && `Only ${props.room} more could be added.`,
     ].filter(Boolean);
-    setMessage(problems.join(' ') || undefined);
-    if (Object.keys(pages).length === 0) return;
-    await savePages(pages);
-    await props.onAdd(Object.keys(pages));
+    const leftOut = problems.join(' ') || undefined;
+    setMessage(leftOut);
+    if (Object.keys(pages).length > 0) await props.onAdd(pages, leftOut);
   };
 
   return (
     <div className="flex flex-col items-start gap-2">
       <button
-        className="button px-3"
+        className={`button px-3 ${props.primary ? 'primary' : ''}`}
         disabled={busy || props.room < 1}
         onClick={() => input.current!.click()}
       >
@@ -134,7 +135,10 @@ export function PhotosTab(props: {
         <AddPages
           label={photos.length ? 'Add another page' : 'Add a photo'}
           room={MAX_PAGES - photos.length}
-          onAdd={(ids) => onEdit((p) => addPages(p, ids))}
+          onAdd={async (pages) => {
+            await savePages(pages);
+            onEdit((p) => addPages(p, Object.keys(pages)));
+          }}
         />
       )}
       {photos.length > 0 && (

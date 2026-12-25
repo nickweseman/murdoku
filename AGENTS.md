@@ -30,12 +30,12 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Visual polish ("Change 3" in `SPEC.md`) | 2026-12-24 | `5b4664f` |
 | – | Two players ("Change 4" in `SPEC.md`) | Plan only, 2026-12-24 | `51e2074` |
 | – | Book pages ("Change 5" in `SPEC.md`) | Asked for 2026-12-24, not signed off | – |
-| – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | Plan, asked for 2026-12-24; to be built next | – |
+| – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | Built 2026-12-24, not signed off | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 375/375. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 388/388. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -48,8 +48,8 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
-**Next to build:** “Change 6: a photo finds the board that is already there” in `SPEC.md`. The owner asked on 2026-12-24 for it to be built in a new session. Start at its “Notes for building”
-and “Build order”. Run `git status` first: the “Are you sure?” box may still be an uncommitted change. Stop at “Done when” for the owner’s look.
+**Waiting:** the owner’s look at “Change 6: a photo finds the board that is already there” in `SPEC.md`, on the phone and the computer (its “Done when”). It is built;
+“Find by photo record” in `docs/HISTORY.md` says what was checked. Run `git status` first: it may not be committed or published yet.
 
 **The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`.
 
@@ -120,6 +120,10 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   and break ties. Its "confidence" is worthless, so amber comes from our own checks.
 - A reading job notes which undo step put each answer on the board (`placed`). An answer counts as used while that step is behind the
   board, so undo gives it back and redo uses it again. Older jobs have no steps and go by what is on the board.
+- **Find by photo:** photos and the answer live only in `FindByPhoto.tsx` until “Use a photo anyway”. `importPhotos` in `App.tsx` stores the photos and the
+  job before the new board is shown, because `useReading` loads the job only when the board’s id changes.
+- A closed dialog can report `onClose` a second late when a long list is behind it. `Sheet`’s `onShut` comes at once; use it to stop work.
+- `AddPages` doesn’t store photos. Whoever uses it calls `savePages`.
 - Answers stay on the device as `reading <puzzleId>` in the `state` store until the board is deleted.
 - `/api/read` always answers 200, because it sends spaces while waiting; a refusal is in `error.code` (`answerText`).
 - `gridTitle` ("Grid 2" without a name) is for showing. Clue words use only a grid’s own name. Names with their location come from
@@ -154,7 +158,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `transcript.ts` (book pages written out as data, and boards from them); `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `transcript.ts` (book pages written out as data, and boards from them); `findCase.ts` (which board a page belongs to, by its names); `draft.ts` (the
   saved board and its history).
 - `src/fonts/`: DM Sans and Fraunces (WOFF2, Latin, variable) with their licenses.
 - `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
@@ -163,7 +167,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one
   grid), `useViewport.tsx` (pan and zoom), `BoardArt.tsx` (floors, walls, name boxes, thumbnails),
   `RoomMenu.tsx`, `GridTabs.tsx` (tabs, the All view, and the bar above each grid), `Palette.tsx`, `ObjectArt.tsx` and `art/` (original drawings), `CustomObjectForm.tsx`, `PicturePicker.tsx`, `Library.tsx`, `CaseDetails.tsx`, `PersonForm.tsx`,
-  `SettingsSheet.tsx`, `HelpSheet.tsx`, `PrintSheet.tsx`, `ReadPage.tsx` (asking), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
+  `SettingsSheet.tsx`, `HelpSheet.tsx`, `PrintSheet.tsx`, `ReadPage.tsx` (asking), `FindByPhoto.tsx` (finding a board by a photo, and the last resort), `ReviewBar.tsx` (looking over), `Photos.tsx` (adding pages, the Photos tab), `LineUp.tsx` (corners and size), `PageView.tsx` (a page to pan, zoom and set
   corners on), `PagePanel.tsx` (the page beside the clues), `Portrait.tsx`, `TextField.tsx` (saves when left),
   `play/` (`Player.tsx` holds the tools, panel and keyboard; `PlayBoard.tsx` the strokes and drawing; `ClueText.tsx` clues with words to point at;
   `BoardMarks.tsx` marks on a still board; one file per tab), `NewBoard.tsx`, `WhichCopy.tsx` (which of two copies to use), `Sheet.tsx` (every dialog), `PlayerPicker.tsx` (who is playing), `Icon.tsx`. `src/App.tsx` holds the header, notices and dialogs.
@@ -186,6 +190,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - A question to Gemini is sent once, and only the player can ask again: refused requests count toward the free limit too. A daily limit
   has the same code as the one per minute; only the message says "per day".
 - Never put the list of object types in Gemini's answer format; Google refuses it. Ids are in the question and checked here.
+- Finding a board by a photo goes by names, never by the case number alone, and never opens, changes or makes a board without a tap.
 - Clue words are matched by name only. Never interpret a clue, and never add a mark from one.
 - The app never solves, hints, checks answers, or adds a mark. No field may hold a solution; the
   schemas reject unknown fields, so keep them strict.

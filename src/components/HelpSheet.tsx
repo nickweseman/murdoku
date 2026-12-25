@@ -35,7 +35,7 @@ const RULES: [string, ReactNode][] = [
 const BUILDING: [string, ReactNode][] = [
   [
     'From a photo',
-    'Tap New, then Start from a photo. Put the corners on the printed board, check rows and columns, then tap Read the page.',
+    'Most cases are in Boards already. Search there by title or “case 8”, or tap Find by photo and take a picture of the page with its names. If yours isn’t there, choose Use a photo anyway. Put the corners on the printed board, check rows and columns, then tap Read the page.',
   ],
   [
     'Looking it over',

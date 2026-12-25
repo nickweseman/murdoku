@@ -647,3 +647,18 @@ making and deleting a temporary database for the restore rehearsal.
 - **Checked in the built-in Chromium, local site:** importing all 80 boards and then a corrected file, sorting, searching by case number, playing a board, and lining up a
   curved page. On a strongly curved page the lines still drift a little at one corner, and the size guess was one row short there.
 - **Not checked:** the live site, a real phone, syncing 80 boards at once, and reading a page with Gemini through the app's own screens (the sample used the same code from a script).
+
+## Find by photo record (2026-12-24)
+
+"Change 6" in `SPEC.md`. The “Are you sure?” box that was an uncommitted change in `NewBoard.tsx` is now the last step of `FindByPhoto.tsx`.
+
+- **Built:** `findCase.ts` (the comparison), `askAboutPhotos` in `readPage.ts` (one request about photos that aren’t stored), `jobWithText` in `pageReading.ts` and
+  `prepare` in `library.create` (the answer goes along to a new board), the Find by photo button in Boards and New board, and the help text. No change to saved data or the server.
+- **Small choices:** a new case that is found opens in Play, as from its envelope. The model can be changed when a limit is reached. The notice “Something was read from the page”
+  waits until the corners are set.
+- **Found on the way:** the browser reported the closed box up to a second late with 242 boards behind it, so closing it early still sent a request. `onShut` in `Sheet.tsx` fixes that.
+- **Checked by script:** each of the 238 ready-made boards finds only itself, and five saved Gemini answers lead to the right case.
+- **Checked in the built-in Chromium, local site with all 238 boards:** one real photo (Volume 2) found its board in 7 seconds with one request, and nothing was stored. Going on with it
+  anyway made a new board, and Read the page asked for 2 parts, not 3. With made-up answers: offline, daily limit, no names, several matches, closing while it looks, and opening a board
+  with marks, which stayed the same. The last ones on a 375-pixel screen.
+- **Not checked:** a real phone and its camera, Edge, the live site, and more than one real photo.

@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askAll, type Progress } from '../src/lib/readPage.ts';
+import { loadPages } from '../src/lib/draftStore.ts';
+import { askAboutPhotos, askAll, loadJob, saveJob, type Progress } from '../src/lib/readPage.ts';
 import { loadPicture, releasePicture } from '../src/lib/pictures.ts';
-import { currentJob, type Ask } from '../src/model/pageReading.ts';
+import { currentJob, jobWithText, type Ask } from '../src/model/pageReading.ts';
 import { createPuzzle } from '../src/model/puzzle.ts';
+import { addPages, removePage } from '../src/model/tracing.ts';
 
 vi.mock('../src/lib/pages.ts', () => ({
   findPage: async () => 'data:image/png;base64,AAAA',
@@ -87,6 +89,63 @@ describe('asking about a page', () => {
     for (const i of [3, 4, 5]) answers[i]!(google());
     await vi.advanceTimersByTimeAsync(1000);
     await work;
+  });
+
+  const says = (answer: object) =>
+    new Response(
+      JSON.stringify({
+        steps: [
+          { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(answer) }] },
+        ],
+      }),
+    );
+  const photos = { 'page-a': 'data:image/png;base64,AAAA', 'page-b': 'data:image/png;base64,BBBB' };
+  const ask = (stop = new AbortController().signal, pages: Record<string, string> = photos) =>
+    askAboutPhotos(pages, 'some-model', stop);
+
+  it('asks once about photos that aren’t stored, and stores nothing', async () => {
+    const work = ask();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]!(says({ title: 'The Mill', caseNumber: '8', people: [] }));
+    expect(await work).toEqual({ text: expect.stringContaining('The Mill') });
+    expect(answers).toHaveLength(1);
+    expect(await loadPages()).toEqual({});
+  });
+
+  it('says why it couldn’t look, without asking again', async () => {
+    const limit = ask();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]!(google({ code: 'quota_exceeded', message: 'per day' }));
+    expect(await limit).toEqual({ problem: 'daily-limit' });
+    const nonsense = ask();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]!(google());
+    expect(await nonsense).toEqual({ problem: 'unreadable' });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('No connection')));
+    expect(await ask()).toEqual({ problem: 'offline' });
+    expect(answers).toHaveLength(2);
+  });
+
+  it('sends nothing when it was stopped while the photos were prepared', async () => {
+    const stop = new AbortController();
+    const work = ask(stop.signal);
+    stop.abort();
+    await work;
+    expect(await ask(undefined, {})).toEqual({ problem: 'no-page' });
+    expect(answers).toHaveLength(0);
+  });
+
+  it('carries the answer over to a new board, until its photos change', async () => {
+    const blank = createPuzzle();
+    const ids = Object.keys(photos);
+    const text = JSON.stringify({ title: 'The Mill', people: [] });
+    await saveJob(jobWithText(blank, ids, text));
+    const job = await loadJob(blank.id);
+    const board = addPages(blank, ids);
+    expect(currentJob(board, job).answers).toEqual({ text });
+    expect(currentJob(board, job).used).toEqual([]);
+    expect(currentJob(addPages(board, ['page-c']), job).answers).toEqual({});
+    expect(currentJob(removePage(board, 'page-b'), job).answers).toEqual({});
   });
 });
 

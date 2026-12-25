@@ -7,7 +7,7 @@ import type { Puzzle } from '../model/puzzle.ts';
 import { READING_MODELS } from '../model/reading.ts';
 import { Sheet } from './Sheet.tsx';
 
-const PROBLEMS: Record<AskProblem, string> = {
+export const PROBLEMS: Record<AskProblem, string> = {
   'daily-limit':
     'Today’s free requests for this model are used up. They start again at midnight Pacific time. You can also choose another model.',
   busy: 'Google’s model is busy, or it was asked too much in one minute. Try again in a few minutes.',

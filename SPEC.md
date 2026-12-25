@@ -625,7 +625,7 @@ Asked for by the owner on Dec 24, 2026: check photo import against 85 photograph
 
 ## Change 6: a photo finds the board that is already there
 
-**Asked for by the owner on Dec 24, 2026, to be built in a new session.** Nearly every case is in the app already as a ready-made board. So a photo of a page is first of all a way to find that board. Making a new board from the photo is the last resort.
+**Asked for by the owner on Dec 24, 2026, and built the same day; waiting for the owner’s look.** Nearly every case is in the app already as a ready-made board. So a photo of a page is first of all a way to find that board. Making a new board from the photo is the last resort.
 
 ### How it feels
 

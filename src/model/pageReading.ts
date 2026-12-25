@@ -149,6 +149,12 @@ export function currentJob(
   };
 }
 
+/** The job of a new board, when its people and clues were already read from the same photos. */
+export const jobWithText = (puzzle: Puzzle, photos: string[], answer: string): ReadingJob => ({
+  ...currentJob({ ...puzzle, photos }, undefined),
+  answers: { text: answer },
+});
+
 /** Whether an answer has anything in it that can be used. */
 export function isUsable(puzzle: Puzzle, ask: Ask, text: string): boolean {
   if (ask.about === 'text') return readText(text) !== undefined;

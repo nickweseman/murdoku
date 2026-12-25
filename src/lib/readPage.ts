@@ -15,6 +15,7 @@ import {
   boardParts,
   buildRequest,
   READING_MARGIN,
+  readText,
   shrinkToFit,
   type Part,
 } from '../model/reading.ts';
@@ -136,14 +137,14 @@ function asSheets(pages: Pixels[]): string[] {
 }
 
 /** Remembers the last few boards, because every question about one needs the same picture. */
-function createPictures() {
+function createPictures(find: (id: string) => Promise<string | undefined> = findPage) {
   const boards = new Map<string, Promise<FlatBoard | undefined>>();
   const pages = new Map<string, Promise<Pixels | undefined>>();
   /** A page in even light. */
   const page = (id: string) => {
     const known =
       pages.get(id) ??
-      findPage(id).then(async (found) =>
+      find(id).then(async (found) =>
         found ? evenLight(await readPixels(found, 2400)) : undefined,
       );
     pages.set(id, known);
@@ -292,6 +293,30 @@ export async function askAll(
   };
   await Promise.all(Array.from({ length: AT_ONCE }, work));
   return job;
+}
+
+/**
+ * Asks for the people and clues on photos that aren't stored anywhere. One request, sent once. After
+ * `stop` the result means nothing.
+ */
+export async function askAboutPhotos(
+  /** Page photos by id, in order. */
+  photos: Record<string, string>,
+  model: string,
+  stop: AbortSignal,
+): Promise<{ text: string } | { problem: AskProblem }> {
+  let body: string | undefined;
+  try {
+    const pages = await createPictures(async (id) => photos[id]).pages(Object.keys(photos));
+    body = pages && buildRequest({ about: 'text', pages }, model);
+  } catch {
+    body = undefined;
+  }
+  if (!body) return { problem: 'no-page' };
+  // Closed while the photos were prepared, so the request can still be saved.
+  if (stop.aborted) return { problem: 'offline' };
+  const result = await send(body, stop);
+  return 'text' in result && !readText(result.text) ? { problem: 'unreadable' } : result;
 }
 
 async function makeRequest(

@@ -11,6 +11,8 @@ export function Sheet(props: {
   wide?: boolean;
   size?: 'medium';
   onClose: () => void;
+  /** At the moment it closes. With a long page behind it, the browser can report `onClose` a second later. */
+  onShut?: () => void;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -19,6 +21,14 @@ export function Sheet(props: {
     const element = dialog.current!;
     if (!element.open) element.showModal();
   }, []);
+  const { onShut } = props;
+  useEffect(() => {
+    if (!onShut) return;
+    const element = dialog.current!;
+    const observer = new MutationObserver(() => !element.open && onShut());
+    observer.observe(element, { attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, [onShut]);
   return (
     <dialog
       ref={dialog}

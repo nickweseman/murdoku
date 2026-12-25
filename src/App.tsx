@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Builder } from './components/Builder.tsx';
 import { CaseDetails } from './components/CaseDetails.tsx';
+import { FindByPhoto, type Photos } from './components/FindByPhoto.tsx';
 import { Icon } from './components/Icon.tsx';
 import { Library } from './components/Library.tsx';
 import { ReadPage } from './components/ReadPage.tsx';
@@ -13,11 +14,12 @@ import { Player } from './components/play/Player.tsx';
 import { PlayerPicker } from './components/PlayerPicker.tsx';
 import { Sheet, sheetOpen } from './components/Sheet.tsx';
 import { WhichCopy } from './components/WhichCopy.tsx';
-import { loadBoard } from './lib/draftStore.ts';
+import { loadBoard, savePages } from './lib/draftStore.ts';
 import { checkHealth } from './lib/health.ts';
 import { pagesArrived } from './lib/pages.ts';
 import { usePlayers } from './lib/players.ts';
 import { readPref, writePref } from './lib/prefs.ts';
+import { saveJob } from './lib/readPage.ts';
 import { useAssets } from './lib/useAssets.ts';
 import { useAttempt } from './lib/useAttempt.ts';
 import { useDraft } from './lib/useDraft.ts';
@@ -28,6 +30,7 @@ import { useUpdate } from './lib/useUpdate.ts';
 import { redoTarget, undoTarget } from './model/history.ts';
 import { puzzleTitle } from './model/library.ts';
 import { parseSquare } from './model/geometry.ts';
+import { jobWithText, readableGrids } from './model/pageReading.ts';
 import { hiddenByEdit } from './model/play.ts';
 import { playerOf } from './model/players.ts';
 import { createPuzzle, type Puzzle } from './model/puzzle.ts';
@@ -129,7 +132,7 @@ export function App() {
     'library' | 'new' | 'details' | 'people' | 'photos' | 'read'
   >();
   /** Boxes that open over the others. */
-  const [extra, setExtra] = useState<'settings' | 'help' | 'print'>();
+  const [extra, setExtra] = useState<'settings' | 'help' | 'print' | 'find'>();
   /** The person to open in the people list. */
   const [personId, setPersonId] = useState<string>();
   const assets = useAssets(setProblem);
@@ -211,6 +214,29 @@ export function App() {
       if (open === undefined || open === 'read') setDialog(complete ? undefined : 'read');
     },
   });
+  /** After a board was opened from Boards or found by a photo. */
+  const showOpened = (play?: boolean) => {
+    setExtra(undefined);
+    setDialog(undefined);
+    if (!play) return;
+    setMode('play');
+    writePref('mode', 'play');
+  };
+  /** A new board from photos that aren't stored yet, with what was already read from them. */
+  const importPhotos = async (photos: Photos, answer: string | undefined) => {
+    const ids = Object.keys(photos);
+    await library.create(6, 6, async (puzzle) => {
+      await savePages(photos);
+      // Without it the page is only asked about once more. It has to be there before the board opens.
+      if (answer !== undefined) await saveJob(jobWithText(puzzle, ids, answer)).catch(() => {});
+    });
+    editPuzzle((p) => addPages(p, ids));
+    setExtra(undefined);
+    setDialog('photos');
+  };
+  // Before the corners are set there is nothing to do with it yet.
+  const canUse =
+    reading.unused > 0 && draft !== undefined && readableGrids(draft.puzzle).length > 0;
   const puzzleKey = `${draft?.puzzle.id} ${reading.unused}`;
   const history = playing ? marks.attempt!.history : draft?.history;
   const undoHere = playing ? () => marks.change((a) => undoPlay(a)) : undo;
@@ -409,7 +435,7 @@ export function App() {
               </button>
             </p>
           )}
-          {!reading.busy && reading.unused > 0 && dialog !== 'read' && ignored !== puzzleKey && (
+          {!reading.busy && canUse && dialog !== 'read' && ignored !== puzzleKey && (
             <p>
               Something was read from the page and isn’t on the board yet.{' '}
               <button className="underline" onClick={() => setDialog('read')}>
@@ -557,15 +583,7 @@ export function App() {
                 : 'This replaces the board you’re working on. Undo brings it back.'
             }
             onClose={() => setDialog(undefined)}
-            onPhotos={
-              canSave
-                ? async (pages) => {
-                    await library.create(6, 6);
-                    editPuzzle((p) => addPages(p, pages));
-                    setDialog('photos');
-                  }
-                : undefined
-            }
+            onFind={canSave ? () => setExtra('find') : undefined}
             onCreate={(rows, columns) => {
               setDialog(undefined);
               if (canSave) {
@@ -590,15 +608,26 @@ export function App() {
             marks={marks}
             news={news}
             onNew={() => setDialog('new')}
+            onFind={() => setExtra('find')}
             onSettings={() => setExtra('settings')}
             onHelp={() => setExtra('help')}
-            onOpened={(play) => {
-              setDialog(undefined);
-              if (!play) return;
-              setMode('play');
-              writePref('mode', 'play');
-            }}
+            onOpened={showOpened}
             onClose={() => setDialog((now) => (now === 'library' ? undefined : now))}
+          />
+        )}
+        {extra === 'find' && (
+          <FindByPhoto
+            openId={draft?.puzzle.id}
+            actions={library}
+            player={player}
+            marks={marks}
+            onOpened={showOpened}
+            onBoards={() => {
+              setExtra(undefined);
+              setDialog('library');
+            }}
+            onImport={importPhotos}
+            onClose={() => setExtra(undefined)}
           />
         )}
         {extra === 'settings' && <SettingsSheet onClose={() => setExtra(undefined)} />}

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { MAX_PAGES } from '../model/tracing.ts';
-import { AddPages } from './Photos.tsx';
+import { Icon } from './Icon.tsx';
 import { Sheet } from './Sheet.tsx';
 
 const QUICK_SIZES = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
@@ -10,8 +9,8 @@ export function NewBoard(props: {
   title: string;
   note?: string;
   onCreate: (rows: number, columns: number) => void;
-  /** Starts from photos that were just saved. Missing where that isn't possible. */
-  onPhotos?: (pages: string[]) => Promise<void>;
+  /** Looks for a printed case by a photo. Missing where no boards can be kept. */
+  onFind?: () => void;
   onClose: () => void;
 }) {
   const [rows, setRows] = useState(6);
@@ -57,13 +56,15 @@ export function NewBoard(props: {
       <button className="button primary px-4" onClick={() => props.onCreate(rows, columns)}>
         Create {rows} × {columns}
       </button>
-      {props.onPhotos && (
+      {props.onFind && (
         <div className="flex flex-col gap-2 border-t border-(--border) pt-4">
           <p className="text-sm text-(--text-muted)">
-            Or draw over a photo of the page. If the board and the clues are on separate pages, take
-            up to four photos.
+            Is it a printed case? Then it is probably in Boards already. A photo of the page finds
+            it, and can start a new board if it isn’t there.
           </p>
-          <AddPages label="Start from a photo" room={MAX_PAGES} onAdd={props.onPhotos} />
+          <button className="button self-start px-3" onClick={props.onFind}>
+            <Icon name="photo" size={18} /> Find by photo
+          </button>
         </div>
       )}
     </Sheet>

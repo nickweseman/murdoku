@@ -45,7 +45,12 @@ export interface LibraryActions {
   }>;
   open: (id: string) => Promise<void>;
   /** A blank board is saved with its first change, so unused ones don't pile up. */
-  create: (rows: number, columns: number) => Promise<void>;
+  create: (
+    rows: number,
+    columns: number,
+    /** Stores what belongs to the new board before it is shown. If this fails, there is no new board. */
+    prepare?: (puzzle: Puzzle) => Promise<void>,
+  ) => Promise<void>;
   duplicate: (id: string) => Promise<void>;
   setArchived: (id: string, archived: boolean) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -90,8 +95,7 @@ export function useDraft(onProblem: (text: string) => void) {
     setDraft(next);
   }, []);
   const showBlank = useCallback(
-    (rows?: number, columns?: number) => {
-      const blank = createDraft(rows, columns);
+    (blank: Draft = createDraft()) => {
       blankId.current = blank.puzzle.id;
       show(blank);
     },
@@ -197,9 +201,11 @@ export function useDraft(onProblem: (text: string) => void) {
         await setOpenBoard(id);
         show(next);
       },
-      async create(rows, columns) {
+      async create(rows, columns, prepare) {
         await settle();
-        showBlank(rows, columns);
+        const blank = createDraft(rows, columns);
+        await prepare?.(blank.puzzle);
+        showBlank(blank);
       },
       async duplicate(id) {
         await settle();

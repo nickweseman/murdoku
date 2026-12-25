@@ -22,7 +22,7 @@ import type { AssetActions } from '../lib/useAssets.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { isPageId, pagesOf } from '../model/tracing.ts';
 import type { BoardState } from '../model/attempt.ts';
-import { markOpened, wasOpened } from '../lib/envelopes.ts';
+import { isNewCase, markOpened } from '../lib/envelopes.ts';
 import { useSettings } from '../lib/settings.ts';
 import { canAnimate } from '../lib/theme.ts';
 import { BoardMarks } from './play/BoardMarks.tsx';
@@ -115,8 +115,16 @@ function Envelope({ open }: { open: boolean }) {
   );
 }
 
+/** The case number and the book. */
+export function Origin({ source }: { source: Puzzle['source'] }) {
+  // The number first, because a long name of a book is cut off.
+  const parts = [source.caseNumber && `Case ${source.caseNumber}`, source.book].filter(Boolean);
+  if (parts.length === 0) return null;
+  return <span className="block truncate text-sm text-(--text-muted)">{parts.join(' · ')}</span>;
+}
+
 /** Short facts about a board. The colors only repeat what the words say. */
-function Badges(props: {
+export function Badges(props: {
   puzzle: Puzzle;
   isSealed: boolean;
   isOpen: boolean;
@@ -169,6 +177,7 @@ export function Library(props: {
   /** `play` when a new case came out of its envelope. */
   onOpened: (play?: boolean) => void;
   onNew: () => void;
+  onFind: () => void;
   onSettings: () => void;
   onHelp: () => void;
   onClose: () => void;
@@ -225,14 +234,8 @@ export function Library(props: {
     }
   };
 
-  const isSealed = ({ id, status, archived }: Puzzle) =>
-    envelopes &&
-    status === 'ready' &&
-    !archived &&
-    id !== props.openId &&
-    !progress.has(id) &&
-    !wasOpened('envelopes', id) &&
-    !wasOpened('opened', id);
+  const isSealed = (puzzle: Puzzle) =>
+    envelopes && puzzle.id !== props.openId && isNewCase(puzzle, progress.has(puzzle.id));
   const list = useRef<HTMLUListElement>(null);
   const open = async (puzzle: Puzzle) => {
     const sealed = isSealed(puzzle);
@@ -393,6 +396,9 @@ export function Library(props: {
           value={query.search}
           onChange={(event) => setQuery({ ...query, search: event.target.value })}
         />
+        <button className="button px-3" onClick={props.onFind}>
+          <Icon name="photo" size={18} /> Find by photo
+        </button>
         <select
           className="field"
           aria-label="Show"
@@ -493,17 +499,7 @@ export function Library(props: {
               )}
               <span className="min-w-0 flex-1">
                 <span className="library-title">{puzzleTitle(puzzle)}</span>
-                {(puzzle.source.book || puzzle.source.caseNumber) && (
-                  <span className="block truncate text-sm text-(--text-muted)">
-                    {[
-                      // The number first, because a long name of a book is cut off.
-                      puzzle.source.caseNumber && `Case ${puzzle.source.caseNumber}`,
-                      puzzle.source.book,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                )}
+                <Origin source={puzzle.source} />
                 <Badges
                   puzzle={puzzle}
                   isSealed={isSealed(puzzle)}
