@@ -90,6 +90,13 @@ written for photos 8220 to 8249, so copy and change them for the next batch. In 
 | `cases.txt` | The pages as short lines. `f` flavor, `m` map, `r` rooms, `o` objects, `w` windows, `p` person, `v` victim, `g` general clue, `s` special rule, `l` legend, `n` note |
 | `write.mjs <folder>` | `cases.txt` in that folder into data files. It keeps the corners and works out the page numbers (case n is on pages 2n + 6 and 2n + 7) |
 
+**The third batch of Volume 1** (30 photos) used changed copies of these scripts, kept in `test-pages/book/batch-3/`. Start from those next time:
+
+- `start.mjs` reads the corners from `corners.txt` and only updates the corners of a page that is already written out.
+- `write.mjs` also knows more objects, `d` lines for doors and `V` for a victim whose card has other words than usual, and it reports a map of the wrong size.
+- What the book prints is copied even when it looks like a slip, with a line in `notes`.
+- `boards.mjs` gives every board a new `createdAt` and `updatedAt`, so two versions of `boards.json` always differ there. Leave those out when comparing them.
+
 **What the check says about Volume 1, and what was behind it:**
 
 - “N lines differ from the small copy” was the pale copy every time, on six pages, once with 41 lines. The thick lines on the straightened board were clear.
@@ -189,3 +196,4 @@ two photos may not have the same number. If a new `IMG_8110` is another photo, r
 | 8197–8218 | Volume 1 | 1–20 | 20 boards made and each compared with its photo, 2026-12-24. 8197 and 8198 are rules pages. |
 | 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
+| 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Not imported by the owner yet. |

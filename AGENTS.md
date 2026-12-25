@@ -12,7 +12,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 ## Status (as of 2026-12-24)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
-wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 2 and cases 1 to 50 of Volume 1 are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
+wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1 and all 80 of Volume 2 are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
 published; the owner hasn’t tried it yet. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
@@ -48,9 +48,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
-it covers the photos, the data format, the checks, the import file and more than one book. Volume 1 goes on with case 51 (page 108), photos after 8250. Then the owner imports `test-pages/book/boards.json` in the app.
+it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete; the last photo used is 8280. Then the owner imports `test-pages/book/boards.json` in the app.
 
-The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 followed the same day.
+The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 followed the same day. Cases 51 to 80 are in the file and wait for the owner's import.
 
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
