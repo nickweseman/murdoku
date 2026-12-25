@@ -325,6 +325,16 @@ select.field::picker-icon {
 .segments .icon {
   display: none;
 }
+/* Otherwise a full header squeezes the pictures away and keeps the words. */
+.app-header .button .icon {
+  flex: none;
+}
+/* Words beside a picture that says enough where there is little room. */
+@media (width < 72rem) {
+  .roomy-only {
+    display: none;
+  }
+}
 /* Buttons that belong together share one outline. */
 .joined {
   display: flex;
@@ -794,9 +804,10 @@ button {
 .sheet.wide > .sheet-body:has(> .line-up) {
   height: 100%;
 }
+/* Under the box's own title, which stays in place too. */
 .page-panel {
   position: sticky;
-  top: 0;
+  top: 4.375rem;
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -1558,7 +1569,7 @@ select.field {
 }
 .clue-actions {
   display: grid;
-  grid-template-columns: 1fr auto 1fr 1fr;
+  grid-template-columns: repeat(4, auto);
   border-top: 1px solid var(--border);
   border-radius: 0 0 0.6875rem 0.6875rem;
   background: color-mix(in srgb, var(--surface) 78%, var(--paper));
@@ -1568,8 +1579,9 @@ select.field {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 0;
   min-height: 2.375rem;
-  padding: 0 0.375rem;
+  padding: 0 0.1875rem;
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 600;
@@ -1580,6 +1592,16 @@ select.field {
 .clue-action[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
+}
+/* 44 pixels to touch, or an equal share of a narrower card. */
+@media (width < 56rem), (pointer: coarse) {
+  .clue-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .clue-action {
+    min-height: 2.75rem;
+    padding: 0;
+  }
 }
 @media (hover: hover) {
   .clue-action:hover:not([aria-pressed='true']) {
@@ -1761,16 +1783,10 @@ select.field {
     font-size: 1rem;
     opacity: 0;
   }
-  .app-header .button {
-    min-width: 2.375rem;
-    min-height: 2.375rem;
-  }
   .segments {
     margin-right: 0.125rem;
   }
   .segments button {
-    min-width: 2.5rem;
-    min-height: 2.25rem;
     padding: 0 0.4375rem;
     font-size: 0.8125rem;
   }

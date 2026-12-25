@@ -8,6 +8,7 @@ import {
   shiftGrid,
 } from '../model/grids.ts';
 import { DIFFICULTIES } from '../model/library.ts';
+import { removeRow, rowsFor, saveRow, type LineRow } from '../model/lineRows.ts';
 import { addPeople, createPerson, missingFrom, parsePeople } from '../model/people.ts';
 import type { Puzzle } from '../model/puzzle.ts';
 import { Icon } from './Icon.tsx';
@@ -257,27 +258,32 @@ function LineList(props: {
 }) {
   const { title, lines, onChange } = props;
   const [adding, setAdding] = useState(false);
+  const [known, setKnown] = useState<LineRow[]>([]);
+  const rows = rowsFor(known, lines);
+  if (rows !== known) setKnown(rows);
+  const change = (next: LineRow[]) => {
+    setKnown(next);
+    onChange(next.map(({ text }) => text));
+  };
   return (
     <section className="flex flex-col gap-2">
       <h3 className="font-bold">{title}</h3>
-      {lines.map((line, i) => (
-        <div key={i} className="flex items-start gap-2">
+      {rows.map(({ key, text }, i) => (
+        <div key={key} className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <TextField
               label={`${title} ${i + 1}`}
               hideLabel
-              value={line}
+              value={text}
               max={2000}
               lines={2}
-              onSave={(value) =>
-                onChange(lines.map((l, j) => (j === i ? value : l)).filter(Boolean))
-              }
+              onSave={(value) => change(saveRow(rows, key, value))}
             />
           </div>
           <button
             className="button"
-            aria-label={`Remove: ${line.slice(0, 40)}`}
-            onClick={() => onChange(lines.filter((_, j) => j !== i))}
+            aria-label={`Remove: ${text.slice(0, 40)}`}
+            onClick={() => change(removeRow(rows, key))}
           >
             <Icon name="delete" size={18} />
           </button>

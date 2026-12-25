@@ -679,3 +679,17 @@ making and deleting a temporary database for the restore rehearsal.
   with marks, which stayed the same. The last ones on a 375-pixel screen.
 - **Not checked by Claude:** a real phone and its camera, Edge, the live site, and more than one real photo.
 - **Published and approved:** commit `39c3707`, 2026-12-24. The owner didn’t say what was tried or on which device.
+
+## Fourth bug fix record (2026-12-25)
+
+The owner asked for a bug hunt, then for all eight findings to be fixed. Each was reproduced first and tried again afterwards in the built-in Chromium.
+
+- **Boxes:** dragging a box's scroll bar or clicking empty space inside it closed it, because the browser reports both as the dialog itself. `Sheet.tsx` now
+  compares the press with the edges of the box (`outside.ts`).
+- **Clues:** emptying a general clue or special rule and then pressing its trash button also deleted the next one. Rows have their own keys now (`lineRows.ts`).
+- **From Change 7:** the pictures on People, Boards and New shrank to nothing at 1024 pixels, so below 72rem only the pictures show. The page photo's buttons were under the
+  box's fixed title. Header buttons on a phone were 38 pixels and are 44 again. "Note" on a clue card was cut off.
+- **Marking:** with squares chosen, tapping a person while looking at an earlier step marked squares that were out of sight. Now a message asks to close the step first.
+- **The price:** the title on a phone is shorter again, 59 pixels at 390 wide in Play and 28 at 360. On a 360-pixel phone the clue buttons are 41 wide.
+- **Left alone:** removing a custom row with marks and then clearing the board can add an undo step that changes nothing.
+- **Not checked:** a real phone, Edge and the live site.

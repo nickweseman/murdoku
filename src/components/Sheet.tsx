@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { isOutside } from '../lib/outside.ts';
 import { Icon } from './Icon.tsx';
 
 /** Shortcuts for the board must do nothing while any box covers it. */
@@ -35,7 +36,11 @@ export function Sheet(props: {
       aria-labelledby={titleId}
       className={`sheet ${props.wide ? 'wide' : (props.size ?? '')}`}
       onClose={(event) => event.target === dialog.current && props.onClose()}
-      onMouseDown={(event) => event.target === dialog.current && dialog.current.close()}
+      onMouseDown={(event) => {
+        const element = dialog.current!;
+        if (event.target !== element) return;
+        if (isOutside(event, element.getBoundingClientRect())) element.close();
+      }}
     >
       <div className="sheet-body">
         <div className="sheet-header">

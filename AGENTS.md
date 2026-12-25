@@ -36,7 +36,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 388/388. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 394/394. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -45,6 +45,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
   `docs/HISTORY.md`.
 - The visual polish ("Change 3" in `SPEC.md`) is recorded under "Visual polish record" in `docs/HISTORY.md`.
 - Three small layout fixes after the polish: "Layout fixes after the polish" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
+- Eight bugs found in a review on 2026-12-25 are fixed, four of them from Change 7: "Fourth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
@@ -123,6 +124,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - **Find by photo:** photos and the answer live only in `FindByPhoto.tsx` until “Use a photo anyway”. `importPhotos` in `App.tsx` stores the photos and the
   job before the new board is shown, because `useReading` loads the job only when the board’s id changes.
 - A closed dialog can report `onClose` a second late when a long list is behind it. `Sheet`’s `onShut` comes at once; use it to stop work.
+- A press on a dialog's scroll bar or empty space has the dialog as its target, just like the backdrop. Only `isOutside` tells them apart.
 - `AddPages` doesn’t store photos. Whoever uses it calls `savePages`.
 - Answers stay on the device as `reading <puzzleId>` in the `state` store until the board is deleted.
 - `/api/read` always answers 200, because it sends spaces while waiting; a refusal is in `error.code` (`answerText`).
@@ -158,10 +160,10 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `transcript.ts` (book pages written out as data, and boards from them); `findCase.ts` (which board a page belongs to, by its names); `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `lineRows.ts` (a list of clues while it is edited); `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `transcript.ts` (book pages written out as data, and boards from them); `findCase.ts` (which board a page belongs to, by its names); `draft.ts` (the
   saved board and its history).
 - `src/fonts/`: DM Sans and Fraunces (WOFF2, Latin, variable) with their licenses.
-- `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
+- `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `outside.ts` (whether a press was beside a box), `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
   the library's actions), `useAttempt.ts` (the player's attempt and earlier ones), `useAssets.ts`, `sync.ts` (the sync itself), `syncStore.ts` (its side of the device storage), `syncApi.ts` (requests), `useSync.ts` (when it runs, tabs), `pictures.ts` (crop and shrink), `prefs.ts` (small choices), `players.ts` (names and who is chosen), `files.ts` (share or download), `health.ts` (server and
   sign-in status).
 - `src/components/`: `Builder.tsx` (tools, options, shortcuts), `Board.tsx` (pointers and drawing for one

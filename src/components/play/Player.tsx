@@ -423,6 +423,8 @@ export function Player(props: {
 
   /** Does the same thing to every chosen square, as one step. */
   const markChosen = (action: MarkAction, name = '') => {
+    // The chosen squares and the marks on them are out of sight then.
+    if (looking) return setMessage('This is an earlier step. Close it to mark your squares.');
     let next = live;
     let count = 0;
     for (const g of puzzle.grids) {

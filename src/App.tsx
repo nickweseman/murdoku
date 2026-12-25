@@ -330,11 +330,13 @@ export function App() {
           </div>
           <button
             className="button ghost wide-only px-3"
+            aria-label="People"
+            title="People"
             disabled={!draft}
             onClick={() => setDialog('people')}
           >
             <Icon name="person" size={18} />
-            People
+            <span className="roomy-only">People</span>
           </button>
           <span className="header-sep wide-only" aria-hidden="true" />
           <div className="joined" role="group" aria-label="Steps">
@@ -376,15 +378,17 @@ export function App() {
             onClick={() => setDialog('library')}
           >
             <Icon name="library" size={18} />
-            <span className="wide-only">Boards</span>
+            <span className="roomy-only">Boards</span>
           </button>
           <button
             className="button ghost wide-only px-3"
+            aria-label="New"
+            title="New board"
             onClick={() => setDialog('new')}
             disabled={!draft}
           >
             <Icon name="new" size={18} />
-            New
+            <span className="roomy-only">New</span>
           </button>
           <span className="header-sep wide-only" aria-hidden="true" />
           <button
