@@ -31,6 +31,7 @@ def convert(photo: Path) -> str:
 if __name__ == "__main__":
     for folder in ("pages", "small", "data", "out"):
         (ROOT / "book" / folder).mkdir(parents=True, exist_ok=True)
+    (ROOT / "book-photos").mkdir(exist_ok=True)
     kinds = {".heic", ".jpg", ".jpeg", ".png"}
     files = [p for p in (ROOT / "book-photos").iterdir() if p.suffix.lower() in kinds]
     photos = sorted(p for p in files if p.name.startswith("IMG_"))

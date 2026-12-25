@@ -9,9 +9,8 @@ board that is already there and never makes a double.
 
 ## Starting a new batch
 
-1. **See what is new.** Everything listed under “Done so far” is finished. The screenshots and printables of finished sets are still in
-   `test-pages/book-photos/`; go by the file names and the dates. The owner deletes book photos after the import to save space and keeps
-   the originals offsite. `pages/` and `small/` have all 170 (8110 to 8280) as JPEG; ask for an original only if a word can’t be read there.
+1. **See what is new.** Everything listed under “Done so far” is finished. The owner deletes `test-pages/book-photos/` after an
+   import to save space, and keeps the originals offsite, so whatever is in it is normally new. `pages/` and `small/` have every finished page as JPEG; ask for an original only if a word can’t be read there.
 2. **See what it is:**
    - Photos of a book (`IMG_….HEIC`): “The steps”, from step 1. Other file names are skipped by `photos.py`; rename photos to `IMG_…` first.
    - Screenshots of puzzles from the site: “The online puzzles”. The next one is `W71`, case 71, in the book `Murdoku Online`.
