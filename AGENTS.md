@@ -30,9 +30,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Visual polish ("Change 3" in `SPEC.md`) | 2026-12-24 | `5b4664f` |
 | – | Two players ("Change 4" in `SPEC.md`) | Plan only, 2026-12-24 | `51e2074` |
 | – | Book pages ("Change 5" in `SPEC.md`) | Asked for 2026-12-24, not signed off | – |
-| – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | Built 2026-12-24, not signed off | – |
+| – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
 
-- The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
+- The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
 - `npm test` 388/388. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
@@ -48,8 +48,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
-**Waiting:** the owner’s look at “Change 6: a photo finds the board that is already there” in `SPEC.md`, on the phone and the computer (its “Done when”). It is built;
-“Find by photo record” in `docs/HISTORY.md` says what was checked. Run `git status` first: it may not be committed or published yet.
+**Change 6 (find by photo) is closed**, approved 2026-12-24; see “Find by photo record” in `docs/HISTORY.md`. No next change is planned.
 
 **The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`.
 

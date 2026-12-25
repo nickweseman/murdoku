@@ -661,4 +661,5 @@ making and deleting a temporary database for the restore rehearsal.
 - **Checked in the built-in Chromium, local site with all 238 boards:** one real photo (Volume 2) found its board in 7 seconds with one request, and nothing was stored. Going on with it
   anyway made a new board, and Read the page asked for 2 parts, not 3. With made-up answers: offline, daily limit, no names, several matches, closing while it looks, and opening a board
   with marks, which stayed the same. The last ones on a 375-pixel screen.
-- **Not checked:** a real phone and its camera, Edge, the live site, and more than one real photo.
+- **Not checked by Claude:** a real phone and its camera, Edge, the live site, and more than one real photo.
+- **Published and approved:** commit `39c3707`, 2026-12-24. The owner didn’t say what was tried or on which device.
