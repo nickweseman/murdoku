@@ -48,9 +48,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
-it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete; the last photo used is 8280. Then the owner imports `test-pages/book/boards.json` in the app.
+it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete; the last photo used is 8280. After new pages, the owner imports `test-pages/book/boards.json` in the app.
 
-The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 followed the same day. Cases 51 to 80 are in the file and wait for the owner's import.
+The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
 
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 

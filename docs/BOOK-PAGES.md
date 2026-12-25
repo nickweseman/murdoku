@@ -196,4 +196,4 @@ two photos may not have the same number. If a new `IMG_8110` is another photo, r
 | 8197–8218 | Volume 1 | 1–20 | 20 boards made and each compared with its photo, 2026-12-24. 8197 and 8198 are rules pages. |
 | 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
-| 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Not imported by the owner yet. |
+| 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
