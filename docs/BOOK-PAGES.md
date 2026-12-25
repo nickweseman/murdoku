@@ -10,7 +10,8 @@ board that is already there and never makes a double.
 ## Starting a new batch
 
 1. **See what is new.** Everything listed under “Done so far” is finished. The screenshots and printables of finished sets are still in
-   `test-pages/book-photos/`; go by the file names and the dates. The HEICs of 8110 to 8280 were no longer there on 2026-12-24, but `pages/` and `small/` have all 170 as JPEG.
+   `test-pages/book-photos/`; go by the file names and the dates. The owner deletes book photos after the import to save space and keeps
+   the originals offsite. `pages/` and `small/` have all 170 (8110 to 8280) as JPEG; ask for an original only if a word can’t be read there.
 2. **See what it is:**
    - Photos of a book (`IMG_….HEIC`): “The steps”, from step 1. Other file names are skipped by `photos.py`; rename photos to `IMG_…` first.
    - Screenshots of puzzles from the site: “The online puzzles”. The next one is `W71`, case 71, in the book `Murdoku Online`.
@@ -29,7 +30,7 @@ not in tests, documents or commit messages either.
 
 | Path | What |
 | --- | --- |
-| `test-pages/book-photos/` | The photos as they came, `IMG_8110.HEIC` and so on. Never changed |
+| `test-pages/book-photos/` | The photos as they came, `IMG_8110.HEIC` and so on. Never changed. The owner may delete them once their boards are imported |
 | `test-pages/book/book.json` | The name of the book, as it should be shown |
 | `test-pages/book/pages/`, `small/` | The photos as JPEG, 2400 and 1500 pixels on the longest side |
 | `test-pages/book/data/8110.json` | One page written out. **This is the source**; boards are made from it |
@@ -306,6 +307,6 @@ again without ids. For this batch that is `boards-online.json`.
 | 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
-| W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Not imported yet |
-| W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Not imported yet |
-| P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Not imported yet |
+| W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Imported by the owner |
+| W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Imported by the owner |
+| P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Imported by the owner |

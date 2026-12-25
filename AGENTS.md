@@ -55,8 +55,8 @@ it covers the photos, the data format, the checks, the import file and more than
 The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
 
 The first 45 online puzzles are written out too (“The online puzzles” in `docs/BOOK-PAGES.md`), alone in `test-pages/book/boards-online.json`. The next 25 and the 8 printables are
-alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. `boards.json` has all 238. The owner still has to import
-`boards-online.json` and `boards-new.json`; ask whether that is done before relying on it.
+alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. `boards.json` has all 238. The owner has imported
+both, so all 238 boards are in the app.
 
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
