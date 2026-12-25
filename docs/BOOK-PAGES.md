@@ -7,6 +7,21 @@ The boards are ordinary boards. They go through the app’s own **Import**, are 
 there is no second format and no separate catalog. A board’s id comes from its book and case number, so importing a page again finds the
 board that is already there and never makes a double.
 
+## Starting a new batch
+
+1. **See what is new.** Everything listed under “Done so far” is finished. The screenshots and printables of finished sets are still in
+   `test-pages/book-photos/`; go by the file names and the dates. The HEICs of 8110 to 8280 were no longer there on 2026-12-24, but `pages/` and `small/` have all 170 as JPEG.
+2. **See what it is:**
+   - Photos of a book (`IMG_….HEIC`): “The steps”, from step 1. Other file names are skipped by `photos.py`; rename photos to `IMG_…` first.
+   - Screenshots of puzzles from the site: “The online puzzles”. The next one is `W71`, case 71, in the book `Murdoku Online`.
+   - Printables from the site: the same section. The next one is `P09`, case 9, in the book `Murdoku Printables`.
+   - Anything else is another book with its own name and its own letter for the ids. Ask the owner if it isn’t clear.
+3. **Check for repeats** by title against the titles in `data/`.
+4. **Write a puzzle’s short lines into its `cases` file as soon as it is read**, not all of them at the end. Reading 33 puzzles filled a whole session, and what was only in the
+   conversation was nearly lost.
+5. Look early for objects the catalog lacks, because a new one must be live before the owner imports the boards.
+6. After the checks: the import files, the table under “Done so far”, `AGENTS.md`, a commit, and a push when the owner agrees. The puzzles themselves stay out of git.
+
 ## Where things are
 
 Everything about real pages is in `test-pages/`, which git ignores. **No photo, clue, title or board of the book may get into the repo**,
@@ -231,9 +246,7 @@ Use this section instead of steps 1 to 6 for screenshots. Steps 7 to 10 are the 
 | `write.mjs` | Those lines into data files, always all of them. It reports differences in walls and dark squares, unknown objects, two objects on a square and a wrong number of people |
 | `hue.mjs` | Squares whose color fits another room better. Most have an object or a highlight on them |
 
-**For another set of screenshots, change a copy:** the part of the picture searched for the board (`setup.mjs`, x from 625 to 1695), the sizes that aren’t 9×9 (`start.mjs`), the book’s name
-and the difficulties (`start.mjs`, `write.mjs`), and the numbers of the files and puzzles in the loops. Ids are the letter W and the first two characters of the file name, so a new set
-needs another letter, or it would run into these.
+**For another set, start from the second set’s scripts:** see “For a third set” below.
 
 **An import file with only the new boards** saves the owner questions about boards changed in the app since. Run `boards.mjs` with the new ids, copy `boards.json` to another name, and run it
 again without ids. For this batch that is `boards-online.json`.
@@ -255,7 +268,33 @@ again without ids. For this batch that is `boards-online.json`.
   advertisements that look like download buttons; never press them.
 - Two of the site’s puzzles are one board with other names. Both are kept.
 - The catalog lacked only crumbs (now `crumbs`).
-- After writing, compare every floor too: the sheets from `compare.mjs` show no floor patterns.
+- **The sheets from `compare.mjs` show no floor patterns**, so compare every floor with the picture separately. Six were wrong in this set, and nothing else reported them.
+- **The app’s own portraits are drawn at random.** For a clue about beards, caps or glasses, everybody in the case needs that part in `look`, also as `none`.
+- **Check the words once more by script** after writing: every clue, map and list of squares against the first reading. It takes seconds.
+- **Try the import once** in the local app (`npm run dev`, Boards, Import) and open the boards that have something new. In the built-in browser, give the file input a `File` made
+  from `/test-pages/book/boards-new.json`, which the dev server hands out.
+
+**What the reports mean.** `write.mjs` and `check.mjs` still print many lines when all is well. In this set every one was one of these:
+
+| Report | Harmless when |
+| --- | --- |
+| `open` line that looks thick | An object is drawn over it (a table, shelf, bed, car or puddle), or two objects touch |
+| `WALL` line that looks thin | There is a door in it, a room label or tree covers it, or the board is 16×16, where thick lines are only 3 to 5 pixels |
+| `light` blocked square | The object fills the square, or it is a printable: those aren’t darker where blocked |
+| `dark … EMPTY` | The floor has a pattern, or a label’s shadow falls on it |
+| Everything on one board | It is drawn in the dark, or it is a family page with gray lines |
+
+**For a third set** (screenshots or printables):
+
+1. Copy the folder `online-2` to `online-3`, delete the `cases` files, `areas.json`, `edges.txt` and `lisbon-board.jpg` in the copy, and change `online-2` to `online-3` inside the scripts.
+   Never run the scripts of a finished set again except `write.mjs`: `setup.mjs` overwrites `edges.txt`, where two boards were corrected by hand, and the pictures in `pages/`.
+2. `setup.mjs`: which files it takes (now all but `puzzle` and `suspects`; it must leave out both finished sets), the number added to the file number (now 45), and the part of
+   the picture searched for the board (x from 625 to 1695). Look at `titles.png` to see that every file got the right id.
+3. `start.mjs`: `size` for boards that aren’t 9×9, as rows and columns. It leaves data files alone that exist. A size corrected later must be changed in the data file too.
+4. `write.mjs`: the numbers of the `cases` files, and the ids, which allow only `P01` to `P09` now. It needs the data file from `start.mjs`, for the corners.
+5. For printables, `prints/start.py` has the corners in pixels of the original, found by eye. Run it with the Python in `venv`, from `test-pages/book`. Then `measure.mjs` works as for photos.
+6. Run `setup.mjs`, `start.mjs` and `zoom.mjs` from `test-pages/book`, and everything in `scripts/book/` from the top folder.
+7. Divide `compare.mjs` into parts of 12 pages and run them at once: 33 boards take well under a minute.
 
 ## Done so far
 
@@ -269,4 +308,4 @@ again without ids. For this batch that is `boards-online.json`.
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Not imported yet |
 | W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Not imported yet |
-| P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. One needs the app with crumbs. Not imported yet |
+| P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Not imported yet |
