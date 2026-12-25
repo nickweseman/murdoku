@@ -20,6 +20,6 @@ function getBuildSha(): string {
 export default defineConfig({
   plugins: [react(), tailwindcss(), offline()],
   define: { __BUILD_SHA__: JSON.stringify(getBuildSha()) },
-  server: { proxy: { '/api': 'http://localhost:8788' } },
+  server: { port: 5174, strictPort: true, proxy: { '/api': 'http://localhost:8788' } },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

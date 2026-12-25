@@ -270,7 +270,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   that process.
 - `npm run dev:cf` serves `dist/` on http://localhost:8788 with local D1 and R2 (`.wrangler/state`);
   run `npm run db:local` once first, and `npm run build` after changes.
-- For screen work, `npm run dev` alone is enough (http://localhost:5173). `/api/health` then answers 500
+- For screen work, `npm run dev` alone is enough (http://localhost:5174). `/api/health` then answers 500
   unless `npm run dev:cf` is also running; that is expected.
 - Built-in browser: take a screenshot before the first click by coordinates. To imitate touch, dispatch
   `PointerEvent`s with `pointerType: 'touch'` and replace `setPointerCapture` with an empty function
