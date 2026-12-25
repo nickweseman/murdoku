@@ -9,7 +9,7 @@ address and names because the repo is public. One phase at a time; stop at each 
 the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
-## Status (as of 2026-12-24)
+## Status (as of 2026-12-25)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
 wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
@@ -31,6 +31,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Two players ("Change 4" in `SPEC.md`) | Plan only, 2026-12-24 | `51e2074` |
 | – | Book pages ("Change 5" in `SPEC.md`) | Asked for 2026-12-24, not signed off | – |
 | – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
+| – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -48,7 +49,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
-**Change 6 (find by photo) is closed**, approved 2026-12-24; see “Find by photo record” in `docs/HISTORY.md`. No next change is planned.
+**Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
 **The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`.
 

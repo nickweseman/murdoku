@@ -16,6 +16,22 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 8, the second audit list and the visual polish (2026-12-24):** approved together, shortly after build `5b4664f` went live, without
   saying what was tried.
 
+### Interface polish pass record (2026-12-25)
+
+"Change 7" in `SPEC.md`, plan approved 2026-12-25 before code changes. No saved data, sync, print output or game rules changed.
+
+**What changed for the player**
+
+- *Form controls:* custom-styled dropdowns (`appearance: none`, `::picker-icon { display: none }`, single custom chevron via `--chevron` in both light and dark themes, true vertical centering via padding); tactile brass pill switches (`role="switch"`) for Settings booleans; custom range sliders with midpoint tick and tabular value readouts.
+- *Dialogs and Settings:* sticky dialog headers (`.sheet-header`) with a bottom divider while scrolling; grouped Settings sections in raised cards (`.settings-card`) with hairline dividers and uppercase section headings; duplicate Settings and Help buttons hidden in the Boards toolbar on desktop (`narrow-only`), kept on phones.
+- *Headers:* pill-shaped player picker and subtle vertical group dividers on desktop, plus a visible `Boards` label beside its icon; tighter phone header spacing (preserving 44px touch targets) and a dropdown chevron on the compact phone player badge.
+- *Workspaces:* 2-line clamped object labels in the Build palette (`.palette-label`), uppercase section micro-headers, wider sidebars at `>= 72rem`, docked 4-column action bar (`.clue-actions`) on selected Play clue cards, and subtle depth/hover polish on the owner strip and Play tabs.
+- *Board framing:* frosted status pill (`backdrop-filter: blur(8px)`) and 52px bottom fit clearance on narrow viewports in `useViewport.tsx` so the fitted board mat sits clear of the status pill and zoom buttons.
+
+**Checks:** 388/388 Vitest tests, typecheck, production build, Prettier format check. Visual verification in the built-in Chromium at `1440×900` and `390×844` in light and dark modes (Build, Play, Boards, Settings scrolled and unscrolled).
+
+**Not checked:** Edge on Windows, a real iPhone/Safari, or a real printer.
+
 ### Phase 8 record: several grids, and the check against murdoku.com (2026-12-24)
 
 Live since build `c5ef7a6`, signed off 2026-12-24. The plan, with its two changes to saved data, is "Change 2" in `SPEC.md`; the owner approved it

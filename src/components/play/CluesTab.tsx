@@ -153,24 +153,29 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
       {selected && !context.picking && (
         <div className="clue-actions">
           <button
-            className="chip"
+            className="clue-action"
             aria-pressed={marks.used}
             onClick={() => setMarks({ used: !marks.used })}
           >
             Used
           </button>
           <button
-            className="chip"
+            className="clue-action"
             aria-pressed={marks.highlighted}
             aria-label="Highlight this clue"
+            title="Highlight this clue"
             onClick={() => setMarks({ highlighted: !marks.highlighted })}
           >
-            <Icon name={marks.highlighted ? 'starred' : 'star'} size={16} />
+            <Icon name={marks.highlighted ? 'starred' : 'star'} size={15} />
           </button>
-          <button className="chip" aria-pressed={struck} onClick={() => context.toggleStruck(id)}>
-            Strike off
+          <button
+            className="clue-action"
+            aria-pressed={struck}
+            onClick={() => context.toggleStruck(id)}
+          >
+            Strike
           </button>
-          <button className="chip" onClick={() => context.openNote(id)}>
+          <button className="clue-action" onClick={() => context.openNote(id)}>
             Note
           </button>
         </div>

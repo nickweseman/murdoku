@@ -683,6 +683,18 @@ The app never opens, merges, changes or deletes a board by itself.
 - Two cases with the same number in different books are never mixed up.
 - Being offline or reaching the limit still leaves both ways open: searching Boards and importing.
 
+## Change 7: interface polish pass
+
+**Approved Dec 25, 2026.** Refine the visual finish and layout ergonomics across desktop and phone, light and dark, without changing saved data, sync, print output or game rules.
+
+- **Form controls:** custom-styled dropdowns (`appearance: none`, crisp chevron, true vertical centering), tactile brass toggle switches for Settings booleans, and custom range sliders with midpoint markers.
+- **Dialogs and Settings:** sticky dialog headers with a subtle divider while scrolling; grouped Settings sections in raised cards with hairline row dividers and uppercase section headers; Boards toolbar hides duplicate Settings/Help buttons on desktop where they are already in the top bar.
+- **Headers:** harmonized player picker shape and logical group dividers on desktop; tighter spacing on phones (preserving 44px touch targets) so the case title has room to breathe, plus a subtle dropdown chevron on the compact phone player badge.
+- **Workspaces:** 2-line object labels in the Build palette (no awkward mid-word truncation), micro-headers for palette sections, slightly wider desktop sidebars on wide screens, docked action bar on selected Play clue cards, and refined depth/hover states on the Play owner strip and tabs.
+- **Board framing:** frosted status pill and bottom fit padding on narrow screens so the board mat sits clear of the status pill and zoom buttons.
+
+**Done when:** tests, typecheck, build and format pass, and desktop + phone views in light and dark modes are verified.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -777,3 +789,4 @@ Neither of these blocks the build.
 - **2026-12-24: everything on murdoku.com can be built.** The owner asked that no object, floor, room or person of the official cases be missing. The art stays original.
 - **2026-12-24: visual polish (Change 3).** DM Sans and Fraunces are added to the public repo with their licenses. Brass is the accent, but selections on the board stay blue. On the phone, Settings and Help stay inside Boards. Nothing about saved data changes.
 - **2026-12-24: two players (Change 4).** Boards are shared and marks are separate. Marks from before belong to the first player. The names are in the private database, because the repo is public. Building and publishing were approved together.
+- **2026-12-25: interface polish pass (Change 7).** Custom-styled dropdowns, switches and sliders, sticky dialog headers, grouped Settings cards, cleaner desktop/phone header spacing, docked clue card actions, and unobstructed phone board framing. No saved data, sync, print or rule changes.

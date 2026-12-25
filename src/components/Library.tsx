@@ -368,10 +368,10 @@ export function Library(props: {
         >
           Export everything
         </button>
-        <button className="button px-3" onClick={props.onSettings}>
+        <button className="button narrow-only px-3" onClick={props.onSettings}>
           Settings
         </button>
-        <button className="button px-3" onClick={props.onHelp}>
+        <button className="button narrow-only px-3" onClick={props.onHelp}>
           Help
         </button>
         <input
@@ -390,7 +390,7 @@ export function Library(props: {
       <div className="flex flex-wrap gap-2">
         <input
           type="search"
-          className="field min-w-40 flex-1"
+          className="field library-search"
           placeholder="Search title, book or case"
           aria-label="Search boards"
           value={query.search}

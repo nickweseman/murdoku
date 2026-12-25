@@ -32,12 +32,15 @@ export function useViewport({ rows, columns }: GridSize, margin: number) {
   const fit = useCallback(() => {
     fitted.current = true;
     const { width, height } = frame.current!.getBoundingClientRect();
+    // On phones, leave room at the bottom for the status pill and zoom buttons so they don't cover the board.
+    const bottom = width < 720 ? 52 : 0;
+    const usableHeight = Math.max(80, height - bottom);
     const scale = Math.max(
       MIN_SCALE,
-      Math.min(110, (width - 2 * margin) / columns, (height - 2 * margin) / rows),
+      Math.min(110, (width - 2 * margin) / columns, (usableHeight - 2 * margin) / rows),
     );
     setSize({ width, height });
-    setView({ scale, x: (width - columns * scale) / 2, y: (height - rows * scale) / 2 });
+    setView({ scale, x: (width - columns * scale) / 2, y: (usableHeight - rows * scale) / 2 });
   }, [rows, columns, margin]);
 
   useLayoutEffect(() => {

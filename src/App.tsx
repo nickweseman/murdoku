@@ -336,6 +336,7 @@ export function App() {
             <Icon name="person" size={18} />
             People
           </button>
+          <span className="header-sep wide-only" aria-hidden="true" />
           <div className="joined" role="group" aria-label="Steps">
             <button
               className="button"
@@ -366,14 +367,16 @@ export function App() {
               <Icon name="tag" />
             </button>
           )}
+          <span className="header-sep wide-only" aria-hidden="true" />
           <button
-            className="button ghost"
+            className="button ghost px-2 min-[56rem]:px-3"
             aria-label="Boards"
             title="Boards"
             disabled={!canSave}
             onClick={() => setDialog('library')}
           >
-            <Icon name="library" />
+            <Icon name="library" size={18} />
+            <span className="wide-only">Boards</span>
           </button>
           <button
             className="button ghost wide-only px-3"
@@ -383,6 +386,7 @@ export function App() {
             <Icon name="new" size={18} />
             New
           </button>
+          <span className="header-sep wide-only" aria-hidden="true" />
           <button
             className="button ghost wide-only"
             aria-label="Settings"

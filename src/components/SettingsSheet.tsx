@@ -18,6 +18,8 @@ function Check(props: { name: KeyOf<boolean>; label: string; hint?: string; off?
       </span>
       <input
         type="checkbox"
+        role="switch"
+        className="toggle"
         checked={now[props.name]}
         disabled={props.off}
         onChange={(event) => changeSettings({ [props.name]: event.target.checked })}
@@ -52,28 +54,34 @@ function Pick<Key extends Exclude<KeyOf<string>, 'model'>>(props: {
 
 function Slide(props: { name: KeyOf<number>; label: string; off?: boolean; onDone?: () => void }) {
   const now = useSettings();
+  const value = now[props.name];
   return (
     <label className={`setting ${props.off ? 'opacity-50' : ''}`}>
       <span>{props.label}</span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        step={5}
-        value={now[props.name]}
-        disabled={props.off}
-        onChange={(event) => changeSettings({ [props.name]: Number(event.target.value) })}
-        onPointerUp={props.onDone}
-        onKeyUp={props.onDone}
-      />
+      <span className="slider-wrap">
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={value}
+          disabled={props.off}
+          onChange={(event) => changeSettings({ [props.name]: Number(event.target.value) })}
+          onPointerUp={props.onDone}
+          onKeyUp={props.onDone}
+        />
+        <span className="slider-value" aria-hidden="true">
+          {value}
+        </span>
+      </span>
     </label>
   );
 }
 
 const Group = (props: { title: string; children: ReactNode }) => (
-  <section className="flex flex-col gap-1">
-    <h3 className="font-bold">{props.title}</h3>
-    {props.children}
+  <section className="settings-group">
+    <h3 className="settings-heading">{props.title}</h3>
+    <div className="settings-card">{props.children}</div>
   </section>
 );
 

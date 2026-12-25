@@ -13,7 +13,17 @@ export function PlayerPicker(props: {
   return (
     <span className="player-picker" title={`Playing: ${current}`}>
       <span className="player-initial" aria-hidden="true">
-        {short}
+        <span>{short}</span>
+        <svg viewBox="0 0 10 10" width="8" height="8" className="player-caret">
+          <path
+            d="M2 3.5L5 6.8L8 3.5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </span>
       <select
         aria-label="Who is playing"

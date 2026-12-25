@@ -38,7 +38,7 @@ export function Sheet(props: {
       onMouseDown={(event) => event.target === dialog.current && dialog.current.close()}
     >
       <div className="sheet-body">
-        <div className="flex items-center justify-between gap-3">
+        <div className="sheet-header">
           <h2 id={titleId} className="sheet-title">
             {props.title}
           </h2>
