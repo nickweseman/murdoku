@@ -242,6 +242,7 @@ const ALSO: Record<string, string[]> = {
   clock: ['clock'],
   sign: ['signpost'],
   mud: ['puddle', 'mud'],
+  waterpuddle: ['puddle'],
   sandpatch: ['bunker', 'sand pit'],
   deepwater: ['water'],
   path: ['stepping stone'],

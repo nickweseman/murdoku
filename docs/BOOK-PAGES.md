@@ -187,6 +187,57 @@ book the photos are from, and ask the owner if that isn't clear.
 Never change the name of a book after its boards were imported: the ids would change, and every board would come twice. For the same reason
 two photos may not have the same number. If a new `IMG_8110` is another photo, rename it first, such as `IMG_V3-8110`.
 
+## The online puzzles
+
+The 45 puzzles of [murdoku.com/play](https://murdoku.com/play) came as the owner’s own screenshots, not photos. They are the book `Murdoku Online`, with ids
+`W01` to `W45` in place of photo numbers. The case number is the number in the owner’s file names, which follow the site’s order. Keep both as they are, because
+the boards’ ids are made from them. If the site gets more puzzles, number them on from 46, even if its order changes.
+
+Use this section instead of steps 1 to 6 for screenshots. Steps 7 to 10 are the same.
+
+**How screenshots differ from photos of the book:**
+
+| | Photos | Screenshots |
+| --- | --- | --- |
+| Shape | Tilted and curved; corners set by hand | Straight; the outer line is found by its color, so no corners to set and nothing to straighten |
+| Walls | The small copy, or by eye | Measured from the thickness of the lines. 34 of the 45 maps came out right without a change |
+| What blocks | Gray on the small copy (Volume 2), rules pages (Volume 1) | Blocked squares are printed darker on the board itself. There is no small copy and no rules page |
+| Hidden words | Under the fold or a finger | Under a tooltip, or a room label that hadn’t faded in |
+| Text | Read again, enlarged | Sharp; one look is enough |
+| Difficulty | Not in the data files so far | Known from the site’s order, and saved in `difficulty` |
+
+**What gets in the way, and what to do:**
+
+- **Trees, cars, buses, wagons and room labels are drawn over the thick lines.** Nearly every wall difference that `write.mjs` reports is one of these. Look at the picture before changing
+  a map. Where a whole row of trees hides a wall (W43), the color of the floor on both sides tells the rooms apart; `hue.mjs` measures it.
+- **Squares are blue where the site highlights them**, because the pointer was on a clue. They then look neither dark nor like their floor, so the reports on them mean nothing.
+- **A board that was still fading in** has paler colors, and some of its labels are missing or faint.
+- **What a tooltip or a missing label hides** can be read on the puzzle’s own page on the site. Give the page 7 to 15 seconds before taking a picture; after 4 it is sometimes empty.
+  Only look at the pages as a player does, and leave the site’s data files alone.
+- The site’s drawings face other ways than the app’s (beds, for example). That matters only when a clue speaks of a front or a back.
+- The only object the catalog lacked was a water puddle (now `waterpuddle`). A second floor inside one room, such as water or stone, is an `F` line.
+- Before writing data, look for every object that a clue names and the catalog lacks. A new one has to be deployed before the import, so it is best found early.
+
+**The scripts** are in `test-pages/book/online/` (git-ignored, because the `cases` files hold the puzzles’ words). Run the first three from `test-pages/book`:
+
+| Script | What it does |
+| --- | --- |
+| `setup.mjs <folder>` | The screenshots into `pages/` and `small/`, and the outer line of each board into `edges.txt` |
+| `start.mjs` | Data files that don’t exist yet, the measured areas (`areas.json`), and one sheet a puzzle in `out/online/`: the clues beside the board, with “row,column” in every square |
+| `zoom.mjs <id> x y width height scale` | One part of a screenshot, enlarged |
+| `cases-1.txt` to `cases-5.txt` | The puzzles as short lines, as in `batch/cases.txt`. An `m` line is needed only where the measured areas are wrong. **Correct a puzzle here, not in `data/`** |
+| `write.mjs` | Those lines into data files, always all of them. It reports differences in walls and dark squares, unknown objects, two objects on a square and a wrong number of people |
+| `hue.mjs` | Squares whose color fits another room better. Most have an object or a highlight on them |
+
+**For another set of screenshots, change a copy:** the part of the picture searched for the board (`setup.mjs`, x from 625 to 1695), the sizes that aren’t 9×9 (`start.mjs`), the book’s name
+and the difficulties (`start.mjs`, `write.mjs`), and the numbers of the files and puzzles in the loops. Ids are the letter W and the first two characters of the file name, so a new set
+needs another letter, or it would run into these.
+
+**An import file with only the new boards** saves the owner questions about boards changed in the app since. Run `boards.mjs` with the new ids, copy `boards.json` to another name, and run it
+again without ids. For this batch that is `boards-online.json`.
+
+**Commands:** `npm test`, the build and the format check can run at the same time, in about 20 seconds.
+
 ## Done so far
 
 | Photos | Book | Cases | State |
@@ -197,3 +248,4 @@ two photos may not have the same number. If a new `IMG_8110` is another photo, r
 | 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
+| W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Not imported yet |

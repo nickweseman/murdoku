@@ -366,6 +366,9 @@ export const OBJECT_TYPES: ObjectType[] = [
     ...shape,
     flat: true,
   }),
+  type('waterpuddle', 'Water puddle', '1x1+', 'Street, Garden', 'rain wet sidewalk road', {
+    flat: true,
+  }),
   type('deepwater', 'Deep water', '1x1', 'Beach, Zoo, Garden, Sports', 'lake sea river blocked', {
     ...shape,
     flat: true,
