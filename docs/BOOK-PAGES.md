@@ -34,10 +34,27 @@ not in tests, documents or commit messages either.
 | `test-pages/book/pages/`, `small/` | The photos as JPEG, 2400 and 1500 pixels on the longest side |
 | `test-pages/book/data/8110.json` | One page written out. **This is the source**; boards are made from it |
 | `test-pages/book/boards.json` | All boards in one file, to import. Made again at any time |
-| `test-pages/book/out/` | Pictures for checking. Can be deleted |
+| `test-pages/book/out/` | Pictures for checking. Can be deleted, see “Freeing space” |
 | `scripts/book/` | The tools, and `src/model/transcript.ts` the data format and the conversion |
 
 `data/` exists only on this computer and in its OneDrive. It is the result of the work, so never delete it.
+
+## Freeing space
+
+Sizes are from 2026-12-24, with 248 pages done. `out/` was deleted that day, which took `test-pages/book` from 630 to about 270 MB.
+
+| In `test-pages/` | Size | Can it go? |
+| --- | --- | --- |
+| `book/out/` | 359 MB | **Yes, once a batch is checked and imported.** `measure.mjs` and `compare.mjs` make the folder and their pictures again. Look first for scripts or notes a session left there: those can’t be remade |
+| `book-photos/` | empty | Yes, after the import. The owner keeps the originals offsite |
+| `book/venv/` | 60 MB | Only if no more iPhone photos are coming. “Setting up” makes it again |
+| `book/pages/` | 137 MB | No. The sharpest copies on this computer, and `measure.mjs`, `check.mjs` and `compare.mjs` read them |
+| `book/small/` | 69 MB | No. `photos.py` sees by it which photos are done, and corners are in its pixels |
+| `book/data/`, the `cases` files and scripts | a few MB | **Never.** They are the work itself |
+| `tools/` | 75 MB | No. The canvas library that the scripts need is in it |
+
+- Most of `out/` was 214 MB of `.raw` files from the first pages. Only old helper scripts in `book/` (`cache.mjs`, `load.mjs`) use them, not the steps below.
+- Everything here is in OneDrive, so a deletion reaches the cloud and the other computers too. Ask the owner before deleting.
 
 ## Setting up (once per computer)
 

@@ -623,6 +623,66 @@ Asked for by the owner on Dec 24, 2026: check photo import against 85 photograph
 
 - A list of names to choose from for “???” rooms, a mark for outlaw or not, and a piece to place on the board (the Ghost Frigate). Notes and rules hold these for now.
 
+## Change 6: a photo finds the board that is already there
+
+**Asked for by the owner on Dec 24, 2026, to be built in a new session.** Nearly every case is in the app already as a ready-made board. So a photo of a page is first of all a way to find that board. Making a new board from the photo is the last resort.
+
+### How it feels
+
+1. **Find by photo** is a button in Boards, beside the search, and in New board, where it takes the place of “Start from a photo”.
+2. After one or more photos are taken or chosen, the app starts looking at once. No corners are needed. Before the choice it says that the photos go to Google and that looking takes one request.
+3. **Found:** the board’s thumbnail, title, book, case number and the chosen player’s progress, with **Open it** as the main button. If several fit, all are shown, the best first. “None of these” goes on to step 4.
+4. **Not found:** “Are you sure?” says that the case is probably in Boards all the same, and that a photo always starts a separate new board which needs looking over. **Look in Boards** is the main button; **Use a photo anyway** starts the import as it is today, with the photos already taken.
+5. **Couldn’t look** (offline, signed out, daily limit, unreadable answer): it says which, and offers trying again and the same two buttons.
+
+The app never opens, merges, changes or deletes a board by itself.
+
+### How a case is recognized
+
+- **From the words, not the picture.** Gemini’s existing question about people and clues returns the names, title and case number.
+- **The names decide.** A board matches when the shared names are at least 80% of the larger of the two lists, compared without capitals, accents and punctuation.
+- **Title and case number** put matches in order. When the names don’t reach 80%, a board whose title and case number both match is offered as “This may be it”.
+- **The case number alone never matches,** because every book has a case 8. The page doesn’t say which book it is, so the book is shown for the player to check.
+- **Every board on the device counts:** archived ones and boards entered by hand too. If two copies of a case exist, both are shown.
+- **Tried on 2026-12-24:** among the 238 ready-made boards no two have the same people. The closest pair shares 6 of 9 names (67%), every other pair at most a third. Two boards share a title but no names. In five saved Gemini answers about Volume 2 photos every name, title and case number was right. That is a small sample.
+
+### What the photos do
+
+- They stay in memory while the app looks. Nothing is saved, synced or created until “Use a photo anyway”.
+- When a board is opened they are dropped, not added to it. The player can still add a page photo to an open board, which doesn’t ask or look.
+- When the import goes on, the answer goes with it, so **Read the page** doesn’t ask about people and clues again while the photos stay the same.
+
+### Limits
+
+- Looking takes a connection and one of the free daily requests. Typing the title or “case 8” into the search stays the quickest way, and works offline.
+- Photos without the clue cards have no names to compare.
+- No change to saved data, the server or the database, and no new question to Gemini.
+- Clues are not compared or interpreted.
+
+### Notes for building
+
+- **The comparison** is a new file in `src/model/` without DOM or React: a `TextReading` and the puzzles in, the matches in order out. `plain` in `assemble.ts` drops a final s and keeps accents, so it isn’t the right one for names.
+- **All boards** come from `listPuzzles` in `draftStore.ts`.
+- **Asking:** `makeRequest` in `readPage.ts` needs only the photos for the question `text`. But `createPictures` finds them by id through `findPage`, and `askAll` saves a job for a puzzle. Looking needs a way to ask with photos that aren’t stored.
+- **`AddPages`** in `Photos.tsx` saves the photos at once, and that also marks them to sync. It has to hand them over unsaved here.
+- **Carrying the answer over:** after `library.create` and `addPages`, save a `ReadingJob` for the new board with the answer under `text` and `about.text` as `currentJob` in `pageReading.ts` works it out. `useReading` loads the job when the board’s id changes, so the job has to be there by then or be loaded again.
+- **One request, sent once.** Never ask again without a tap. Closing the box stops the request, and a late answer does nothing.
+- **The “Are you sure?” box** was built and tried on 2026-12-24 in `NewBoard.tsx`, with small changes in `App.tsx` and `HelpSheet.tsx`. If git has no commit for it, it is still an uncommitted change on the owner’s computer; keep it and build on it.
+
+### Build order
+
+1. The comparison, with tests on made-up cases: the same case, one or two misread names, the same number in another book, the same title with other people, 6 of 9 names, too few names, archived boards and two copies.
+2. Asking with photos that aren’t saved, and carrying the answer over to a new board, with tests.
+3. The button, the three results and the last resort, on the phone and the computer. Then the help text.
+4. A try with real photos on the owner’s computer. Each photo takes one free request.
+
+### Done when
+
+- A photo of a case that is in Boards leads to that board on the phone and the computer, with the player’s marks untouched and no extra board or photo left behind.
+- A photo of a case that isn’t there leads to “Are you sure?”, and importing from there takes one request less for reading the page.
+- Two cases with the same number in different books are never mixed up.
+- Being offline or reaching the limit still leaves both ways open: searching Boards and importing.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.

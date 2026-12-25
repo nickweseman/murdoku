@@ -30,6 +30,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Visual polish ("Change 3" in `SPEC.md`) | 2026-12-24 | `5b4664f` |
 | – | Two players ("Change 4" in `SPEC.md`) | Plan only, 2026-12-24 | `51e2074` |
 | – | Book pages ("Change 5" in `SPEC.md`) | Asked for 2026-12-24, not signed off | – |
+| – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | Plan, asked for 2026-12-24; to be built next | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -46,6 +47,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
+
+**Next to build:** “Change 6: a photo finds the board that is already there” in `SPEC.md`. The owner asked on 2026-12-24 for it to be built in a new session. Start at its “Notes for building”
+and “Build order”. Run `git status` first: the “Are you sure?” box may still be an uncommitted change. Stop at “Done when” for the owner’s look.
 
 **The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`.
 
