@@ -58,7 +58,18 @@ not in tests, documents or commit messages either.
 **Working in parallel:** about 9 to 13 pages for one helper is a good size. Give each its own page numbers and its own folder in `out/`, this document, and one finished
 data file as an example. Helpers write only their data files, send nothing anywhere and never solve a case. One session does steps 7 to 10 for all.
 
-**Commands on many pages** take one to two seconds a page. Run them in three or four parts at once with the page numbers divided.
+**Commands on many pages** take one to two seconds a page. Run them in three or four parts at once with the page numbers divided. `compare.mjs` names each sheet after
+the first page on it, so parts don't overwrite each other.
+
+**What made the first batch of Volume 1 quick** (22 photos in one session, without helpers):
+
+- Look at all pages in `small/` first and note the corners of every grid while looking. Then write all starting files with one script and measure them together.
+- Put the straightened pictures from `out/` two to a sheet (about 1640 pixels wide). With “row,column” in each square, objects can be read off directly.
+- Write the data files with a throwaway script that takes short lines, such as `table 1,3 4,5+5,5` (`+` joins the squares of one object), and fills in names and
+  `canBeOccupied`. Keep that script outside the repo, because it holds the book's words.
+- **Read every clue beside the fold again, enlarged from the original HEIC.** A hidden word can turn a clue around, and no check finds it. Signs: part of a letter
+  at the edge, or a line that isn't centered like the others. If the word can't be told for certain, use `[?]`; if part of it shows and only one word
+  fits, write it, say so in `notes` and ask the owner to look in the book.
 
 ## The data format
 
@@ -119,6 +130,13 @@ data file as an example. Helpers write only their data files, send nothing anywh
 
 ## More than one book
 
+**Volume 1** needs `"book": "Murdoku Volume 1"` in every data file, rules pages too, because `book.json` names Volume 2. Its rules are in 8197 and 8198: chairs, carpets and beds
+can be occupied; tables, TVs, plants, shelves and boxes can't. New objects are explained on the page of the case (“cannot be occupied”). Windows are `openings`,
+on the outer line or between two squares. Little pictures that explain a word (corner, south of) go into `specialRules`; advice on solving goes into `notes`.
+
+Volume 1’s small copies never show gray, so “blocked, but not gray” from the check means nothing there. On pale copies the check can miss the thick lines too: compare
+those walls by eye.
+
 `book.json` names the book of every page that doesn't say otherwise. Pages of another book get `"book": "Murdoku Volume 3"` in their data
 file, spelled the same on each. So one `boards.json` holds all books. Look at the cover, the page headings or the case numbers to tell which
 book the photos are from, and ask the owner if that isn't clear.
@@ -132,3 +150,4 @@ two photos may not have the same number. If a new `IMG_8110` is another photo, r
 | --- | --- | --- | --- |
 | 8110–8194 | Volume 2 | 1–80, complete | 80 boards made and each compared with its photo, 2026-12-24 |
 | 8195, 8196 | Volume 2 | 35 and 37 again | Second photos, 2026-12-24. They gave the words a finger had hidden in 8146 and 8148, so no board is a draft now |
+| 8197–8218 | Volume 1 | 1–20 | 20 boards made and each compared with its photo, 2026-12-24. 8197 and 8198 are rules pages. In 8206 one word at the fold shows only its first stroke; see its `notes` |

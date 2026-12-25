@@ -12,7 +12,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 ## Status (as of 2026-12-24)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
-wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 2 are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
+wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 2 and cases 1 to 20 of Volume 1 are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
 published; the owner hasn’t tried it yet. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
@@ -48,9 +48,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
-it covers the photos, the data format, the checks, the import file and more than one book. Then the owner imports `test-pages/book/boards.json` in the app.
+it covers the photos, the data format, the checks, the import file and more than one book. Volume 1 goes on with case 21 (page 48), photos after 8218. Then the owner imports `test-pages/book/boards.json` in the app.
 
-Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
+Waiting: the owner’s look in the book at the one word in 8206 (its `notes` say which), and importing `boards.json` with the first 20 cases of Volume 1. Also the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
 **Small open ends, none urgent:**
 
