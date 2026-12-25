@@ -71,6 +71,42 @@ the first page on it, so parts don't overwrite each other.
   at the edge, or a line that isn't centered like the others. If the word can't be told for certain, use `[?]`; if part of it shows and only one word
   fits, write it, say so in `notes` and ask the owner to look in the book.
 
+**The second batch of Volume 1** (30 photos) went the same way. What helped more:
+
+- One text file for all pages, one short line for each room list, object kind, window and person, and a script that turns it into data files. Let that script also report two standing
+  objects on one square and a number of people that isn't the shorter side of the grid.
+- Cut the strip beside the fold out of every original HEIC at once, four strips to a sheet, and read all those clues in one go.
+- When a clue speaks of glasses, give **everybody** on that page a `look` with `glasses`, also `none`. Without it the app may draw glasses on somebody at random.
+- When a clue speaks of the back or front of a car, compare which way it faces. The app's cars face right, like those in the book so far.
+
+The scripts of that batch are kept in `test-pages/book/batch/` (git-ignored, because `cases.txt` holds the book's words). Page numbers, corners and folders in them are
+written for photos 8220 to 8249, so copy and change them for the next batch. In order:
+
+| Script | What it does |
+| --- | --- |
+| `start.mjs` | Starting files from one line a page: photo, rows, columns, four corners. It overwrites data files, so never run it on finished pages |
+| `sheet.mjs <folder>` | After `measure.mjs`: the straightened pictures, two to a sheet |
+| `fold.py <folder>` | The strips beside the fold, from the HEICs. It needs the x of the fold on each small picture. Run it with the Python in `venv` |
+| `cases.txt` | The pages as short lines. `f` flavor, `m` map, `r` rooms, `o` objects, `w` windows, `p` person, `v` victim, `g` general clue, `s` special rule, `l` legend, `n` note |
+| `write.mjs <folder>` | `cases.txt` in that folder into data files. It keeps the corners and works out the page numbers (case n is on pages 2n + 6 and 2n + 7) |
+
+**What the check says about Volume 1, and what was behind it:**
+
+- “N lines differ from the small copy” was the pale copy every time, on six pages, once with 41 lines. The thick lines on the straightened board were clear.
+- “The board (less sure)” with dozens of lines, all “open in the file”, came from a blurry photo (8234) whose small copy wasn't found. The areas of `measure.mjs` are useless
+  then; read the map from the picture.
+- One square “gray, but nothing blocks” near the bottom was a finger on the copy.
+- The measured areas can join rooms that are apart (8237, 8246), so compare the draft map with the picture before using it.
+
+**Choices made in this batch, to repeat:**
+
+- A thing without a drawing that no clue mentions gets the closest type and the book's word as its name (a barrel for the punching bag), and a line in `notes`. If a later clue
+  depends on it, add a real object.
+- Tables of every kind (chess, casino, workbench) are `table`, and screens of every kind are `television`, because the clues call them table and TV.
+- The Chief's yellow notes go into `specialRules` when they state a fact, such as how many rows or columns stay empty.
+- Boards aren't always square: people are as many as the shorter side. For a board with cut-away corners, work out the corners of the full rectangle from the height of the rows.
+- A room that nobody is said to enter or not (water beside a terrace) is left open, with a line in `notes`.
+
 ## The data format
 
 `transcriptSchema` in `src/model/transcript.ts` is the exact definition. Unknown fields are refused. Squares are `"row,column"`, counted from 1.
@@ -151,4 +187,5 @@ two photos may not have the same number. If a new `IMG_8110` is another photo, r
 | 8110–8194 | Volume 2 | 1–80, complete | 80 boards made and each compared with its photo, 2026-12-24 |
 | 8195, 8196 | Volume 2 | 35 and 37 again | Second photos, 2026-12-24. They gave the words a finger had hidden in 8146 and 8148, so no board is a draft now |
 | 8197–8218 | Volume 1 | 1–20 | 20 boards made and each compared with its photo, 2026-12-24. 8197 and 8198 are rules pages. |
+| 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
