@@ -243,6 +243,7 @@ const ALSO: Record<string, string[]> = {
   sign: ['signpost'],
   mud: ['puddle', 'mud'],
   waterpuddle: ['puddle'],
+  crumbs: ['crumb', 'cookie crumbs'],
   sandpatch: ['bunker', 'sand pit'],
   deepwater: ['water'],
   path: ['stepping stone'],

@@ -21,7 +21,7 @@ const OFFICIAL = `
   camera buffalo tombstone coal sack ox+ dynamite oldregister treasure goldvein minecart column
   stoneblock canopicjar anubis anubissymbol+ rasymbol+ papyrus raft+ timemachine something teddybear
   oilslick+ paintspill+ path+ drumset pyrofire portabletoilet+ speaker sign dumbbell deer casket clock
-  waterpuddle+ zebra jeep+ motorboat+ yacht+ bridge+ cauldron icehole waterbowl slotmachine cardtable barrier
+  waterpuddle+ crumbs+ zebra jeep+ motorboat+ yacht+ bridge+ cauldron icehole waterbowl slotmachine cardtable barrier
 `;
 const OFFICIAL_FLOORS = `
   wood tile smalltile diamond lozenge cracked ornate brick paving planks boards cobble stone concrete

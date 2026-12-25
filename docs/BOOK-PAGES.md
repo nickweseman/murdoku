@@ -150,10 +150,12 @@ written for photos 8220 to 8249, so copy and change them for the next batch. In 
 - **floor:** an id from `src/model/floors.ts`, or `plain`. Take the closest one.
 - **objects:** `type` is an id from `src/model/objectTypes.ts`, and `name` is the book’s word. `canBeOccupied` is always given: from the legend, or from the small copy, where
   gray is blocked. Things that lie on others (carpets) may share squares with them. A cat on the point where four squares meet covers those four.
+  `"flipped": true` mirrors the drawing, for when a clue depends on which way something faces (“ahead of”). The app’s horse faces left.
 - **squareMarks:** `hunter`, `fisher`, `toolmaker`, `gatherer`, `wolftamer`, `anubis`, `ra`. They belong to the framed square, not to the one the symbol sticks out to.
 - **openings:** doors and windows on a line. The line has to be a wall or the outside.
 - **people:** in the printed order, clues word for word. `group` is the word clues use for that kind of card, or empty. `look` only when a clue depends on how somebody
   looks, with parts from `src/model/portraits.ts`: `"look": { "beard": "full" }`.
+- **victimless:** `true` for a family puzzle, where nobody was killed. How to find the culprit goes into `specialRules`. Without it, a page must have exactly one victim.
 - **generalClues:** clues that aren’t on a card, counts and badges, each as its own text. A handwritten note only if it states a fact that helps.
 - **specialRules:** rules for this case, what its symbols mean, and lists of names to find out.
 - **[?]** stands for words that can’t be read. Such a board arrives as a draft with that place marked, and can be played after a look.
@@ -238,6 +240,23 @@ again without ids. For this batch that is `boards-online.json`.
 
 **Commands:** `npm test`, the build and the format check can run at the same time, in about 20 seconds.
 
+### The second set, and the printables
+
+25 more puzzles from the site are `W46` to `W70` (the owner’s file number + 45), in the same book. The 8 printables of [murdoku.com/print](https://murdoku.com/print) are the book
+`Murdoku Printables`, `P01` to `P08`, case numbers 1 to 8. Scripts and `cases-1.txt` to `cases-3.txt` for all 33 are in `test-pages/book/online-2/`; the corners of the printables come from
+`prints/start.py`. The import file with only these is `boards-new.json`.
+
+- **More kinds of lines** in this copy of `write.mjs`: `D` difficulty, `d` doors and windows (`door 5,3 left; window 2,1 left`), `s` special rule, `X` no victim, a `*` behind a square for a
+  mirrored object, and looks as the third part of a person (`beard=full,glasses=none`). Give every person the part a clue asks about, or the app’s chosen portraits mislead.
+- **Large boards (16×16) with doors** have to be read by eye: the measured areas leak through the doors. So do cut-away edges, the board drawn in the dark, and the family pages.
+- **Printables have a legend.** What it says goes before the usual rule for what blocks. Family pages have jokes in speech bubbles, which aren’t clues.
+- **A printed hint is left out**, because the app never gives hints. A note in the data file says that there was one.
+- **A puzzle can be missing on the official site.** One came from the case page on murdoku.fans instead, and its note says so. That site also shows room names that a screenshot lacks. It has
+  advertisements that look like download buttons; never press them.
+- Two of the site’s puzzles are one board with other names. Both are kept.
+- The catalog lacked only crumbs (now `crumbs`).
+- After writing, compare every floor too: the sheets from `compare.mjs` show no floor patterns.
+
 ## Done so far
 
 | Photos | Book | Cases | State |
@@ -249,3 +268,5 @@ again without ids. For this batch that is `boards-online.json`.
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Not imported yet |
+| W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Not imported yet |
+| P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. One needs the app with crumbs. Not imported yet |

@@ -81,6 +81,8 @@ const gridTranscript = z.strictObject({
         name: z.string(),
         squares: places,
         canBeOccupied: z.boolean(),
+        /** Mirrored, for when a clue depends on which way something faces. */
+        flipped: z.boolean().optional(),
       }),
     )
     .default([]),
@@ -105,6 +107,8 @@ export const transcriptSchema = z.strictObject({
   title: z.string().max(200).default(''),
   flavor: z.string().default(''),
   difficulty: z.string().max(40).optional(),
+  /** A family puzzle, where nobody was killed. Its rule for finding the culprit is a special rule. */
+  victimless: z.boolean().optional(),
   grids: z.array(gridTranscript).default([]),
   people: z
     .array(
@@ -152,7 +156,7 @@ export function findSlips(page: Transcript): string[] {
   if (!page.title) slips.push('The title is missing.');
   if (page.grids.length === 0) slips.push('There is no grid.');
   const victims = page.people.filter((person) => person.isVictim).length;
-  if (victims !== 1) slips.push(`There are ${victims} victims.`);
+  if (victims !== (page.victimless ? 0 : 1)) slips.push(`There are ${victims} victims.`);
   for (const { name, look = {} } of page.people) {
     for (const [part, choice] of Object.entries(look)) {
       const choices = (PORTRAIT_PARTS as Record<string, readonly string[]>)[part];
@@ -248,28 +252,30 @@ function drawGrid(page: GridTranscript, id: string): Grid {
   }
 
   // Marks come last, because some are printed on a carpet.
-  const things = [
+  const things: Omit<GridTranscript['objects'][number], 'name'>[] = [
     ...page.objects,
     ...page.squareMarks.flatMap(({ mark, squares }) =>
-      squares.map((at) => ({ type: MARKS[mark] as string, squares: [at], canBeOccupied: true })),
+      squares.map((at) => ({ type: MARKS[mark], squares: [at], canBeOccupied: true })),
     ),
   ];
-  const objects = things.map(({ type, squares, canBeOccupied }, i): BoardObject => {
-    const usual = objectType(type);
-    const at = squares.map(parseSquare);
-    const wide = new Set(at.map((s) => s.column)).size - new Set(at.map((s) => s.row)).size;
-    // Drawn one way round, so the art has to be turned to lie the other way.
-    const turned = wide !== 0 && Math.sign(wide) === -Math.sign(usual.width - usual.height);
-    return {
-      id: `${id}-object-${i + 1}`,
-      type,
-      squares: squares.map(fromOne),
-      rotation: turned ? 90 : 0,
-      flipped: false,
-      layer: usual.flat ? 0 : 1,
-      ...(canBeOccupied !== usual.canBeOccupied && { canBeOccupied }),
-    };
-  });
+  const objects = things.map(
+    ({ type, squares, canBeOccupied, flipped = false }, i): BoardObject => {
+      const usual = objectType(type);
+      const at = squares.map(parseSquare);
+      const wide = new Set(at.map((s) => s.column)).size - new Set(at.map((s) => s.row)).size;
+      // Drawn one way round, so the art has to be turned to lie the other way.
+      const turned = wide !== 0 && Math.sign(wide) === -Math.sign(usual.width - usual.height);
+      return {
+        id: `${id}-object-${i + 1}`,
+        type,
+        squares: squares.map(fromOne),
+        rotation: turned ? 90 : 0,
+        flipped,
+        layer: usual.flat ? 0 : 1,
+        ...(canBeOccupied !== usual.canBeOccupied && { canBeOccupied }),
+      };
+    },
+  );
   return { ...grid, objects };
 }
 

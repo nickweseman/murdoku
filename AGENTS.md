@@ -12,7 +12,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 ## Status (as of 2026-12-24)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
-wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2 and the 45 online puzzles are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
+wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
 published; the owner hasn’t tried it yet. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
@@ -34,7 +34,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes and the polish, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 373/373. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 375/375. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -52,8 +52,9 @@ it covers the photos, the data format, the checks, the import file and more than
 
 The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
 
-The 45 online puzzles are written out too (“The online puzzles” in `docs/BOOK-PAGES.md`), in `test-pages/book/boards.json` and alone in `boards-online.json`. The new object
-`waterpuddle` was published with them. The owner still has to import `boards-online.json`; ask whether that is done before relying on it.
+The first 45 online puzzles are written out too (“The online puzzles” in `docs/BOOK-PAGES.md`), alone in `test-pages/book/boards-online.json`. The next 25 and the 8 printables are
+alone in `boards-new.json`; one of them needs the new object `crumbs`, so the app must be published before that import. `boards.json` has all 238. The owner still has to import
+`boards-online.json` and `boards-new.json`; ask whether that is done before relying on it.
 
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
@@ -73,6 +74,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   (`hidden`) count as unknown. It is only believed when it goes together with the board (`BELIEVED`).
 - Two pieces of one room never share a wall. `nameRooms` relies on it, because models often take neighbors for one room.
 - `transcript.ts` makes boards from written-out pages. Ids come from the book, the case number, the letters on the map and the names, so don't change how they are made.
+- A board without a victim is allowed (family puzzles). Build then lists “The victim” as missing, which blocks nothing.
 - Marked squares (tasks, glyphs) are flat objects that people can stand on. `rug` has two drawings: a box, and one per square when it bends (`isBent`).
 - An attempt’s `player` is left out for the first player, so older marks and files belong to them. Always read it with `playerOf`. New
   attempts for the same person must carry it along (`createAttempt`, `restart`).

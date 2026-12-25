@@ -54,6 +54,20 @@ const read = (changes?: object) => transcriptSchema.parse(page(changes));
 const grid = (changes: object) => read({ grids: [{ ...page().grids[0], ...changes }] });
 
 describe('a page written out as data', () => {
+  it('may have no victim only when it says so', () => {
+    const people = page().people.filter((person) => !person.isVictim);
+    expect(findSlips(read({ people }))).toEqual(['There are 0 victims.']);
+    expect(findSlips(read({ people, victimless: true }))).toEqual([]);
+    expect(findSlips(read({ victimless: true }))).toEqual(['There are 1 victims.']);
+  });
+
+  it('can mirror an object', () => {
+    const horse = { type: 'horse', name: 'Horse', squares: ['3,3'], canBeOccupied: true };
+    const objects = [horse, { ...horse, squares: ['2,3'], flipped: true }];
+    const [board] = toPuzzle(grid({ objects, squareMarks: [] }), 'Test Book', now).grids;
+    expect(board!.objects.map((object) => object.flipped)).toEqual([false, true]);
+  });
+
   const puzzle = toPuzzle(read(), 'Test Book', now);
   const [board] = puzzle.grids;
 
