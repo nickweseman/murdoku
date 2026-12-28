@@ -56,6 +56,16 @@ describe('words in clues', () => {
     expect(room).toMatchObject({ rooms: ['judge'], objects: [] });
   });
 
+  it('tells containers apart by color, and knows them without one', () => {
+    const puzzle = setup();
+    let grid = addObject(puzzle.grids[0]!, 'redcontainer', ['3,0', '3,1'], 'red');
+    grid = addObject(grid, 'bluecontainer', ['5,0', '5,1'], 'blue');
+    const pointed = (clue: string) =>
+      clueSegments({ ...puzzle, grids: [grid] }, clue).flatMap((s) => s.objects);
+    expect(pointed('He was near a red container.')).toEqual(['red']);
+    expect(pointed('He was near a container.').sort()).toEqual(['blue', 'red']);
+  });
+
   it('knows names only with a capital letter', () => {
     expect(found(setup(), 'He rose and will sit in a chair')).toEqual(['chair']);
   });

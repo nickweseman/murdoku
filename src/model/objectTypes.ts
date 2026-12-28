@@ -369,6 +369,22 @@ export const OBJECT_TYPES: ObjectType[] = [
   type('waterpuddle', 'Water puddle', '1x1+', 'Street, Garden', 'rain wet sidewalk road', {
     flat: true,
   }),
+  type(
+    'redcontainer',
+    'Red container',
+    '2x1',
+    'Street, Shop',
+    'shipping cargo freight ship deck dock harbor port',
+    box,
+  ),
+  type(
+    'bluecontainer',
+    'Blue container',
+    '2x1',
+    'Street, Shop',
+    'shipping cargo freight ship deck dock harbor port',
+    box,
+  ),
   type('crumbs', 'Crumbs', '1x1+', 'Home', 'cookie biscuit cake kitchen floor', { flat: true }),
   type('deepwater', 'Deep water', '1x1', 'Beach, Zoo, Garden, Sports', 'lake sea river blocked', {
     ...shape,

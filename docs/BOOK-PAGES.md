@@ -214,6 +214,17 @@ on the outer line or between two squares. Little pictures that explain a word (c
 Volume 1’s small copies never show gray, so “blocked, but not gray” from the check means nothing there. On pale copies the check can miss the thick lines too: compare
 those walls by eye.
 
+**Volume 3** needs `"book": "Murdoku Volume 3"` in every data file. Its rules are in 8352 to 8355. What is different:
+
+- Case n is on pages 2n + 10 and 2n + 11. A round stamp names the place; it goes into `notes`.
+- Rooms are called areas. Beds, chairs, carpets, puddles, cars, boats and trucks can be occupied; tables, shelves, trees, shrubs, plants, trash cans and boulders can't.
+- New objects are explained on postage stamps under the board: a small green square means it can be occupied, a red one that it can't, one for each part of a large object.
+- The small copy shows gray again, but it is pale. A shadow on the page makes whole rows look gray to the check, so compare by eye.
+- With several grids, each has one person per row and one per column, unless the case says otherwise, and anybody can be on any grid. No such case has been photographed yet.
+- A red and a blue shipping container are two objects (`redcontainer`, `bluecontainer`), because clues tell them apart by color. Another color would need its own.
+- The scripts are in `test-pages/book/batch-4/`: `corners.txt`, `start.mjs`, `cases.txt` and `write.mjs`. For the next pages copy the folder and replace both text files.
+  `write.mjs` uses `protect.mjs`, which refuses to replace finished pages without `--force`, and then saves the old ones first. `rules.mjs` is done; don't run it again.
+
 `book.json` names the book of every page that doesn't say otherwise. Pages of another book get `"book": "Murdoku Volume 3"` in their data
 file, spelled the same on each. So one `boards.json` holds all books. Look at the cover, the page headings or the case numbers to tell which
 book the photos are from, and ask the owner if that isn't clear.
@@ -323,6 +334,7 @@ again without ids. For this batch that is `boards-online.json`.
 | 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
+| 8352–8361 | Volume 3 | 1–5 | 5 boards made and each compared with its photo, 2026-12-28. 8352 to 8355 are rules pages, 8356 is a first photo of case 1 with a finger on it. Not imported yet; the app with the containers must be live first |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Imported by the owner |
 | W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Imported by the owner |
 | P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Imported by the owner |

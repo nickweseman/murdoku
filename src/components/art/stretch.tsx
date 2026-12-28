@@ -29,6 +29,21 @@ const ship = (masts: number, hull: string, sail: string) => (w: number, h: numbe
     }),
   );
 
+/** A shipping container: a plain roof, and a ribbed side in a darker shade. */
+const container = (roof: string, side: string) => (w: number, h: number) =>
+  all(
+    r(0.07, 0.1, w - 0.14, h - 0.2, 0.03, side),
+    r(0.07, 0.1, w - 0.14, (h - 0.2) * 0.66, 0.03, roof),
+    ...across(Math.max(1, Math.round(w * 6) - 1), (i) =>
+      l(
+        `M${((i + 1) * w) / Math.round(w * 6)} ${0.18 + (h - 0.2) * 0.66}V${h - 0.16}`,
+        INK,
+        0.025,
+        0.5,
+      ),
+    ),
+  );
+
 /**
  * Objects that can be made longer or wider. They are drawn for the size they cover, before turning.
  */
@@ -94,6 +109,8 @@ export const BOXES: Record<string, (w: number, h: number) => ReactNode> = {
         ),
       c(w / 2, h / 2, 0.14, '#46798a', true),
     ),
+  redcontainer: container('#cf4f43', '#96352d'),
+  bluecontainer: container('#5f8fb8', '#3f6688'),
   desk: (w, h) =>
     all(
       r(0.06, 0.12, w - 0.12, h - 0.24, 0.05, '#a56d43'),

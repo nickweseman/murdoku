@@ -244,6 +244,8 @@ const ALSO: Record<string, string[]> = {
   mud: ['puddle', 'mud'],
   waterpuddle: ['puddle'],
   crumbs: ['crumb', 'cookie crumbs'],
+  redcontainer: ['container'],
+  bluecontainer: ['container'],
   sandpatch: ['bunker', 'sand pit'],
   deepwater: ['water'],
   path: ['stepping stone'],

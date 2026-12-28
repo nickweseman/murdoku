@@ -36,7 +36,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 403/403. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 404/404. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -48,22 +48,26 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Eight bugs found in a review on 2026-12-25 are fixed, four of them from Change 7: "Fourth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Eighteen bugs found in a second review on 2026-12-25 are fixed with regression tests: "Fifth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Print was checked and fixed on 2026-12-28 with all 238 boards: "Print check record" in `docs/HISTORY.md`. Not yet on real paper or from a real iPhone.
+- Volume 3 has begun: its rules pages and cases 1 to 5 are written out (2026-12-28), with two new objects, a red and a blue container. The owner hasn't imported them yet.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
-**The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`.
+**The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`,
+and Volume 3 goes on at case 6 (photos after 8361).
 
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
-it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete; the last photo used is 8280. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
+it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete, Volume 3 has cases 1 to 5; the last photo used is 8361. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
 
 The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
 
 The first 45 online puzzles are written out too (“The online puzzles” in `docs/BOOK-PAGES.md`), alone in `test-pages/book/boards-online.json`. The next 25 and the 8 printables are
-alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. `boards.json` has all 238. The owner has imported
-both, so all 238 boards are in the app.
+alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. The owner has imported
+both, so those 238 boards are in the app.
+
+**To import (2026-12-28):** `test-pages/book/boards-volume-3.json`, five new boards, once the build with the containers is live. `boards.json` has all 243.
 
 **Print fixes (2026-12-28)** are pushed (`e07cd36`, `99b1850`); the owner had no time to test them. Still to do: see that the page footer shows
 the last build, and print "Ice Age" (Volume 2, case 61) and a case that used to take two pages from the iPhone. Each should be one page. If
