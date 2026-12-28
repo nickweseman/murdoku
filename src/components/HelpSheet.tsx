@@ -76,6 +76,10 @@ const MARKING: [string, ReactNode][] = [
     'Clues',
     'Point at an underlined word, or tap it, to see what it means. Hold a person to strike them off the list.',
   ],
+  [
+    'Check',
+    'Check, above the clues, looks at rows and columns and at every clue whose wording it knows. It lists the others for you to look at. It never says where somebody belongs.',
+  ],
   ['Rules and notes', 'Write your own under Rules and Notes. The app doesn’t check them.'],
   [
     'History',

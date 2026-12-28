@@ -2,7 +2,7 @@ import type { BoardState, RuleTarget, SquareMarks, Symbol } from './attempt.ts';
 import { clueSegments } from './clueWords.ts';
 import { parseSquare, squareKey } from './geometry.ts';
 import { isOccupiable, objectType } from './objects.ts';
-import type { Grid, Puzzle } from './puzzle.ts';
+import type { Grid, Person, Puzzle } from './puzzle.ts';
 import { boardSquares, roomAt } from './rooms.ts';
 
 /**
@@ -285,11 +285,15 @@ export function placePerson(
   };
 }
 
+/** Whether rows and columns run on over the other grids. */
+const linesRun = ({ multiGridShading: run }: Puzzle) => ({
+  rows: run === 'rows' || run === 'continuous',
+  columns: run === 'columns' || run === 'continuous',
+});
+
 /** The rest of the row and column of a placed person, also on other grids when the lines run on. */
 function linesFrom(puzzle: Puzzle, place: BoardState['placements'][string]): GridSquares[] {
-  const { multiGridShading: run } = puzzle;
-  const rowsRun = run === 'rows' || run === 'continuous';
-  const columnsRun = run === 'columns' || run === 'continuous';
+  const { rows: rowsRun, columns: columnsRun } = linesRun(puzzle);
   const home = puzzle.grids.find((grid) => grid.id === place.gridId);
   if (!home) return [];
   const at = gridSquare(home, place.square);
@@ -331,6 +335,38 @@ export function crossLines(board: BoardState, puzzle: Puzzle, personId: string):
     count += done.count;
   }
   return { board: next, count };
+}
+
+export interface BasicCheck {
+  /** People who aren't on the board, or whose square was cut away. */
+  missing: Person[];
+  /** Rows and columns with more than one person, numbered from 1. `gridId` is missing when the line runs over all grids. */
+  shared: { line: 'row' | 'column'; number: number; gridId?: string; people: Person[] }[];
+}
+
+/** Whether everybody is placed, each in a row and column of their own. It knows no answers and reads no clues. */
+export function checkBasics(puzzle: Puzzle, board: BoardState): BasicCheck {
+  const run = linesRun(puzzle);
+  const missing: Person[] = [];
+  const lines = new Map<string, BasicCheck['shared'][number]>();
+  for (const person of puzzle.people) {
+    const place = board.placements[person.id];
+    const grid = puzzle.grids.find(({ id }) => id === place?.gridId);
+    const at = place && grid && gridSquare(grid, place.square);
+    if (!grid || !at || !openSquares(grid).has(at)) {
+      missing.push(person);
+      continue;
+    }
+    const square = parseSquare(at);
+    for (const line of ['row', 'column'] as const) {
+      const gridId = run[`${line}s`] ? undefined : grid.id;
+      const number = square[line] + 1;
+      const key = `${line} ${number} ${gridId ?? ''}`;
+      const people = [...(lines.get(key)?.people ?? []), person];
+      lines.set(key, { line, number, gridId, people });
+    }
+  }
+  return { missing, shared: [...lines.values()].filter(({ people }) => people.length > 1) };
 }
 
 // --- Several squares at once ----------------------------------------------------------------------

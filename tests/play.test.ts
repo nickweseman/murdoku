@@ -9,6 +9,7 @@ import {
 import { addObject, toggleOccupiable } from '../src/model/objects.ts';
 import {
   changePresent,
+  checkBasics,
   clearBoard,
   crossLines,
   fillSquares,
@@ -123,6 +124,54 @@ describe('X marks on the lines of a placed person', () => {
     const { board } = placePerson(emptyBoard(), grid, andy, '3,3');
     expect(crossLines(board, both, andy).count).toBe(10);
     expect(crossLines(board, { ...both, multiGridShading: 'rows' }, andy).count).toBe(16);
+  });
+});
+
+describe('checking the basics', () => {
+  const people = addPeople(createPuzzle(4, 4), parsePeople('Ann\nBob\nCid')).people;
+  const [ann, bob, cid] = people.map(({ id }) => id) as [string, string, string];
+  const grid = createGrid(4, 4);
+  const puzzle: Puzzle = { ...createPuzzle(4, 4), grids: [grid], people };
+  const placed = (...places: [string, string, Grid?][]) =>
+    places.reduce(
+      (board, [id, square, on]) => placePerson(board, on ?? grid, id, square).board,
+      emptyBoard(),
+    );
+  const names = (list: { name: string }[]) => list.map(({ name }) => name);
+
+  it('is content when everybody has a row and column, also with empty lines left', () => {
+    const board = placed([ann, '0,0'], [bob, '1,1'], [cid, '3,2']);
+    expect(checkBasics(puzzle, board)).toEqual({ missing: [], shared: [] });
+  });
+
+  it('names who is missing and who shares a line, counting from 1', () => {
+    const { missing, shared } = checkBasics(puzzle, placed([ann, '2,0'], [bob, '2,3']));
+    expect(names(missing)).toEqual(['Cid']);
+    expect(shared).toHaveLength(1);
+    expect(shared[0]).toMatchObject({ line: 'row', number: 3, gridId: grid.id });
+    expect(names(shared[0]!.people)).toEqual(['Ann', 'Bob']);
+    const three = checkBasics(puzzle, placed([ann, '0,1'], [bob, '2,1'], [cid, '3,1']));
+    expect(three.shared.map(({ line, number, people }) => [line, number, people.length])).toEqual([
+      ['column', 2, 3],
+    ]);
+  });
+
+  it('counts somebody whose square was cut away as missing', () => {
+    const board = placed([ann, '0,0'], [bob, '1,1'], [cid, '3,2']);
+    const cut = { ...puzzle, grids: [cutSquares(grid, ['3,2'], true, context())] };
+    expect(names(checkBasics(cut, board).missing)).toEqual(['Cid']);
+  });
+
+  it('looks across grids only along lines that run on', () => {
+    const second = createGrid(4, 4);
+    const both: Puzzle = { ...puzzle, grids: [grid, second] };
+    const board = placed([ann, '0,0'], [bob, '0,0', second], [cid, '1,1']);
+    const lines = (multiGridShading: Puzzle['multiGridShading']) =>
+      checkBasics({ ...both, multiGridShading }, board).shared.map(({ line }) => line);
+    expect(lines('separate')).toEqual([]);
+    expect(lines('rows')).toEqual(['row']);
+    expect(lines('columns')).toEqual(['column']);
+    expect(lines('continuous')).toEqual(['row', 'column']);
   });
 });
 

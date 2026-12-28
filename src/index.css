@@ -1409,6 +1409,29 @@ select.field {
 [data-theme='dark'] .case-progress[data-complete='true'] span {
   color: #8fd0ac;
 }
+.check-result {
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+.check-result > * + * {
+  margin-top: 0.375rem;
+}
+.check-result li + li {
+  margin-top: 0.25rem;
+}
+.check-result summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.check-result details ul {
+  margin-top: 0.375rem;
+}
+.check-result[data-good='true'] {
+  border-left-color: #3f9168;
+}
 /* Notes grow with what is written, so all of it can be read beside the clues. */
 .note-field {
   display: block;

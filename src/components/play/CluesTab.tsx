@@ -1,6 +1,8 @@
-import type { CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { Attempt } from '../../model/attempt.ts';
 import { roomTitle, whichGrid } from '../../model/grids.ts';
+import { checkClues, type Sentence } from '../../model/clueCheck.ts';
+import { checkBasics } from '../../model/play.ts';
 import type { Person } from '../../model/puzzle.ts';
 import { annotate } from '../../model/session.ts';
 import { useHold } from '../../lib/useHold.ts';
@@ -31,6 +33,9 @@ export function CluesTab({ context }: { context: PlayContext }) {
   const { notes, status } = attempt;
   const placed = puzzle.people.filter(({ id }) => attempt.board.placements[id]).length;
   const isComplete = status === 'finished';
+  // A result belongs to the board it was made from, so any change takes it away.
+  const [checked, setChecked] = useState<{ board: unknown; puzzle: unknown }>();
+  const showCheck = checked?.board === attempt.board && checked.puzzle === puzzle;
   const notedRooms = roomsOf(puzzle).filter(({ id }) => notes.rooms[id]?.trim());
   return (
     <>
@@ -38,6 +43,15 @@ export function CluesTab({ context }: { context: PlayContext }) {
         <span className="min-w-0 flex-1">
           {isComplete ? '✓ Complete' : `${placed} of ${puzzle.people.length} placed`}
         </span>
+        {puzzle.people.length > 0 && (
+          <button
+            className="button px-3"
+            title="Check rows, columns and the clues the app can read"
+            onClick={() => setChecked({ board: attempt.board, puzzle })}
+          >
+            Check
+          </button>
+        )}
         <button
           className={`button px-3 ${!isComplete && placed === puzzle.people.length && placed > 0 ? 'primary' : ''}`}
           onClick={() => context.setComplete(!isComplete)}
@@ -45,6 +59,7 @@ export function CluesTab({ context }: { context: PlayContext }) {
           {isComplete ? 'Open again' : 'Mark complete'}
         </button>
       </div>
+      <div role="status">{showCheck && <CheckResult context={context} />}</div>
       {pinned.length > 0 && (
         <ul className="pinned">
           {pinned.map(({ kind, text }, i) => (
@@ -114,6 +129,78 @@ export function CluesTab({ context }: { context: PlayContext }) {
         ))}
       </div>
     </>
+  );
+}
+
+const list = new Intl.ListFormat('en', { type: 'conjunction' });
+const namesOf = (people: Person[]) =>
+  list.format(people.map(({ name, initial }) => name || initial || 'Someone without a name'));
+
+function CheckResult({ context }: { context: PlayContext }) {
+  const { puzzle, attempt } = context;
+  const { board } = attempt;
+  const { missing, shared } = useMemo(() => checkBasics(puzzle, board), [puzzle, board]);
+  const clues = useMemo(() => checkClues(puzzle, board), [puzzle, board]);
+  const { broken, fits, waiting, unread } = clues;
+  const isGood = !missing.length && !shared.length && !broken.length;
+  const clueList = (sentences: Sentence[]) =>
+    sentences.map(({ person, text }, i) => (
+      <li key={i}>
+        {person && <b>{namesOf([person])}: </b>}
+        <ClueText puzzle={puzzle} assets={context.assets} text={text} onPoint={context.pointAt} />
+      </li>
+    ));
+  return (
+    <div className="check-result" data-good={isGood}>
+      {isGood ? (
+        <p>
+          <b>{unread.length || waiting.length ? 'Nothing is wrong so far.' : 'Everything fits.'}</b>{' '}
+          Everybody is placed, and nobody shares a row or column.
+        </p>
+      ) : (
+        <ul>
+          {missing.length > 0 && (
+            <li>
+              <b>Not placed:</b> {namesOf(missing)}
+            </li>
+          )}
+          {shared.map(({ line, number, gridId, people }) => {
+            const where = gridId && whichGrid(puzzle, gridId);
+            return (
+              <li key={`${line} ${number} ${gridId}`}>
+                <b>
+                  Same {line} ({number}
+                  {where && `, ${where}`}):
+                </b>{' '}
+                {namesOf(people)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {shared.length > 0 && <p>Sharing is fine if this case’s own rules allow it.</p>}
+      {broken.length > 0 && (
+        <>
+          <p>
+            <b>{broken.length === 1 ? 'This clue doesn’t fit:' : 'These clues don’t fit:'}</b>
+          </p>
+          <ul className="broken-clues">{clueList(broken)}</ul>
+        </>
+      )}
+      <p>
+        {fits} {fits === 1 ? 'clue fits' : 'clues fit'}
+        {waiting.length > 0 && `, ${waiting.length} can’t be judged until more people are placed`}.
+      </p>
+      {unread.length > 0 && (
+        <details>
+          <summary>
+            {unread.length === 1 ? '1 clue' : `${unread.length} clues`} not checked: look at{' '}
+            {unread.length === 1 ? 'it' : 'these'} yourself
+          </summary>
+          <ul>{clueList(unread)}</ul>
+        </details>
+      )}
+    </div>
   );
 }
 

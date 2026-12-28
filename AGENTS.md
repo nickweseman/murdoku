@@ -32,12 +32,13 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Book pages ("Change 5" in `SPEC.md`) | Asked for 2026-12-24, not signed off | – |
 | – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
-| – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; built, awaiting sign-off | – |
+| – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
+| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; built, awaiting sign-off | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 415/415. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 461/461. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -55,8 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is built, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**One question is open:** the owner wants to check a puzzle at the end. Only the basics, or against real answers? Build nothing before they choose. Real answers
-would need a change to the rules below, and an answer for each board.
+**Change 9 (Check)** is built and waits for the same; see “Change 9 record” there. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
@@ -135,6 +135,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - `Room.labelLook` (font, size) is optional. An app from before 2026-12-28 can't read a board that has it, until it is updated.
 - Letters on the board come from `fonts.ts`: two fonts of the app, the rest from the device. Marks are drawn in lowercase and placed people in
   capitals only on screen; the saved initial doesn't change. `placedLook` replaced the setting `placedAs`, so everybody starts with capitals.
+- `clueCheck.ts` turns each clue sentence into a test of the placements. Wording it doesn't know must stay unread (`test` missing), never half read. After a
+  change there, repeat the check with all boards described under "Change 9 record" in `docs/HISTORY.md`: every case must still have an arrangement that fits.
 - `crossLines` in `play.ts` puts X marks on the lines `shadedSquares` shades. The question of "Ask me" waits for the finger to be up (`afterRelease`).
 - Printing with the browser's own command prints the same page as Print, through `PrintAnyway`. The dark colors are only for screens.
 - Objects may overlap and cross walls. Nothing warns about it.
@@ -182,7 +184,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   suggestions); `customObjects.ts` and `assets.ts` (own objects and pictures); `objects.ts` (placing, turning,
   stretching); `selection.ts` (several things at once); `labels.ts`; `people.ts` (pasting,
   initials, checklist); `play.ts` (marking, placing, shading, filling), `session.ts` (steps, labels, branches,
-  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `lineRows.ts` (a list of clues while it is edited); `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `printLayout.ts` (how a case is spread over paper); `fonts.ts` (letters to choose from); `transcript.ts` (book pages written out as data, and boards from them); `findCase.ts` (which board a page belongs to, by its names); `draft.ts` (the
+  tries, restart), `lists.ts`, `rules.ts`, `straighten.ts` (corners, projection, size guess), `tracing.ts` (page photos and where grids are on them), `initials.ts` (typing an initial), `reading.ts` (what Gemini is asked and what is taken from its answer), `walls.ts` (measuring printed walls), `pageReading.ts`, `assemble.ts` and `review.ts` (a page onto the board, and looking it over); `clueWords.ts` (terms, and names in clues); `clueCheck.ts` (whether placements fit the clues); `portraits.ts`; `grids.ts` (grids, and names with their location); `floors.ts`; `lineRows.ts` (a list of clues while it is edited); `players.ts` (who can play, and whose marks they are); `worksheet.ts` (the small printed copy); `printLayout.ts` (how a case is spread over paper); `fonts.ts` (letters to choose from); `transcript.ts` (book pages written out as data, and boards from them); `findCase.ts` (which board a page belongs to, by its names); `draft.ts` (the
   saved board and its history).
 - `src/fonts/`: DM Sans and Fraunces (WOFF2, Latin, variable) with their licenses.
 - `src/lib/`: `settings.ts` (choices kept on this device), `theme.ts`, `outside.ts` (whether a press was beside a box), `feedback.ts` (sound, vibration), `useHold.ts`, `envelopes.ts`, `readPage.ts` and `useReading.ts` (asking Gemini), `pages.ts` (page photos: shrinking, finding, straightening), `draftStore.ts` (IndexedDB; its header lists the stores), `useDraft.ts` (the open board and
@@ -215,8 +217,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   has the same code as the one per minute; only the message says "per day".
 - Never put the list of object types in Gemini's answer format; Google refuses it. Ids are in the question and checked here.
 - Finding a board by a photo goes by names, never by the case number alone, and never opens, changes or makes a board without a tap.
-- Clue words are matched by name only. Never interpret a clue, and never add a mark from one.
-- The app never solves, hints or checks answers. It adds a mark only through `crossLines`, when the player chose that in Settings. No field may hold a solution; the
+- Clue words are matched by name only. Only `clueCheck.ts` interprets clues, only when the player taps Check, and never to add a mark or to say where somebody belongs.
+- The app never solves or hints, and compares with no stored answers. It adds a mark only through `crossLines`, when the player chose that in Settings. No field may hold a solution; the
   schemas reject unknown fields, so keep them strict.
 - The players’ names are never in the repo, not even in tests or commit messages. Choosing a player is no protection; Access is.
 - Shading is worked out on screen and never saved.
@@ -326,6 +328,6 @@ Created 2026-12-23 through the Cloudflare connector (free plan). Names and setti
 ## Decided: do not raise again
 
 - PC hosting or a tunnel — rejected 2026-12-23 — the spec requires Cloudflare only.
-- Solver and hints — rejected 2026-12-23 — the player does it all. (Automatic X marks became a setting, and checking is an open question, both 2026-12-28.)
+- Solver and hints — rejected 2026-12-23 — the player does it all. (Automatic X marks became a setting, and Check came with Change 9, both 2026-12-28.)
 - Claude connector (MCP server) — rejected 2026-12-23 — photo import happens inside the app.
 

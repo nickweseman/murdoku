@@ -12,7 +12,7 @@ Three things set it apart from the official game:
 2. **Boards can start from a photo.** A picture of a book page becomes an editable board with its people, clues, rooms and objects.
 3. **The player controls every mark.** Squares start empty, as in the official game. Unlike the official game, the app adds no X marks unless the player turns that on (Change 8), and eliminated people stay visible.
 
-The app manages the board. It never knows the answer or judges a placement. Out of scope: solving, hints, answer checking, suggesting moves, interpreting clues, generating puzzles, public sharing.
+The app manages the board. It never knows the answer. It judges placements only when the player taps Check (Change 9). Out of scope: solving, hints, comparing with stored answers, suggesting moves, generating puzzles, public sharing.
 
 **Project conventions:** Claude Code should use the owner’s usual project setup for stack, repo layout, database, deployment, backups and tests. The Hosting section overrides them: this app runs on Cloudflare, not on the owner’s PC. For any other conflict, ask the owner before choosing.
 
@@ -249,7 +249,7 @@ A drag does one thing for the whole stroke, set by the first square touched. One
 - Two different people in the same row or column is allowed without comment, because some cases permit it.
 - The same person can’t be placed twice, because placing them again moves them. No error check is needed.
 - Blocking objects and missing squares don’t accept people. Changing the object’s occupancy lifts this.
-- Mark finished is the player’s own button and checks nothing.
+- Mark complete is the player’s own button and checks nothing. Check is a separate button (Change 9).
 
 ### People and clues
 
@@ -708,9 +708,23 @@ The app never opens, merges, changes or deletes a board by itself.
 - **Notes:** the case note, room notes and each person’s note are readable beside the clues, and the case and person notes can be written there. They are printed too, unless switched off.
 - **Complete:** Mark complete is at the top of the clues. It checks nothing.
 
-**Not decided: checking the puzzle.** The owner asked for a check at the end. It would either look only at the basics (everybody placed, no shared rows or columns), or compare with real answers, which no board has and which the rules for this app forbid until the owner changes them.
+Checking the puzzle was asked for as well: see Change 9.
 
 **Done when:** the owner has tried it on the computer and the phone, and printed a page.
+
+## Change 9: checking the puzzle
+
+**Asked for by the owner on Dec 28, 2026:** check the basics and whether the board is legal by its clues. No official answers.
+
+- **Check** is above the clues in Play and works at any time, also before everybody is placed. Its result goes away when the board changes.
+- **Basics:** who isn’t placed, and which rows and columns hold more than one person. Lines run over several grids when the case says so.
+- **Clues:** each sentence is read as a whole or not at all. The result lists clues that don’t fit, counts those that do, and counts those that wait for somebody to be placed.
+- **Not checked:** every sentence in other words is listed for the player to judge. The app never guesses at one.
+- **Royal areas:** where areas have a crown, nobles must be in one and villagers can’t be. This is the books’ rule, printed with one case of Volume 2.
+- **Cases with something to find out**, such as which cave is which: clues can fit, but none is called wrong, because the board isn’t the whole truth there.
+- It never says where somebody belongs, and changes nothing on the board. No answers are stored.
+
+**Done when:** the owner has checked a solved case and one with a mistake.
 
 ## Build phases
 
@@ -770,7 +784,7 @@ Report accuracy separately for grid size, walls, objects, occupancy, room names 
 | Photo reading | In the app, with the owner’s free Google AI Studio key |
 | Row and column after placing | Light shading; the player adds every X |
 | Eliminated people | Stay visible, struck through |
-| Checking | None; no rule warnings and no answers stored |
+| Checking | Only on request (Change 9); no warnings while playing and no answers stored |
 | Hints | Left out |
 | Devices | Phone and computer equally, for playing and building |
 | Solvers | Two, chosen from a dropdown, without passwords (Change 4) |
@@ -810,3 +824,4 @@ None of these blocks the build.
 - **2026-12-28: print fixes.** The owner asked for print to be checked. Paper now shows each person’s group and traits, cases with up to 13 people and one grid fit one page, and larger ones have all their clues on a page of their own. On a phone the board shrinks when the clues are long, to leave room for wide margins.
 - **2026-12-28: boards from 2 squares a side.** The smallest was 4. Volume 3 has grids of 2 by 2 and 2 by 3, which couldn’t be made otherwise.
 - **2026-12-28: requests after playing (Change 8).** The owner asked for X marks on the row and column of a placed person as a setting, which replaces the rejection of automatic X marks from 2026-12-23; it stays off until chosen. The printed board takes the whole page, which replaces “one page for up to 13 people” from the print fixes of the same day. `Room.labelLook` is a new optional field in saved boards.
+- **2026-12-28: checking the puzzle (Change 9).** The owner asked for the basics and the clues, without official answers. This replaces the rules that the app never judges a placement and never interprets a clue, but only for the Check button.
