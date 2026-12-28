@@ -10,7 +10,7 @@ Three things set it apart from the official game:
 
 1. **Building the board is the main event.** A graph-paper builder with wall drawing and draggable objects makes recreating a crime scene fun.
 2. **Boards can start from a photo.** A picture of a book page becomes an editable board with its people, clues, rooms and objects.
-3. **The player controls every mark.** Squares start empty, as in the official game. Unlike the official game, the app never adds X marks, and eliminated people stay visible.
+3. **The player controls every mark.** Squares start empty, as in the official game. Unlike the official game, the app adds no X marks unless the player turns that on (Change 8), and eliminated people stay visible.
 
 The app manages the board. It never knows the answer or judges a placement. Out of scope: solving, hints, answer checking, suggesting moves, interpreting clues, generating puzzles, public sharing.
 
@@ -120,7 +120,7 @@ Checked Dec 24, 2026: the site’s list of objects, 65 of its case files and the
 
 - **Hints and solution videos:** The app has no solver and no stored solutions.
 - **Submit and right-or-wrong results:** Replaced by a Mark finished button.
-- **Automatic X marks:** The player manages the board.
+- **Automatic X marks:** Off unless the player turns them on (Change 8).
 - **Share link, news, other languages and official cases:** Not needed for a private app.
 
 ## Board builder
@@ -210,19 +210,19 @@ Targets to test, not promises: a new user draws and furnishes a 6×6 board in fi
 
 ## Play mode
 
-The player does all the board management. The app never adds, removes or changes a mark; it only shades.
+The player does all the board management. The app never adds, removes or changes a mark by itself; it only shades. The one exception is the setting for X marks in Change 8.
 
 ### What a square can hold
 
 | State | Set by | Looks like |
 | --- | --- | --- |
 | Empty | Default for every open square | Blank |
-| Possible person | Player | Person’s initial in their color |
+| Possible person | Player | Person’s initial in their color, small and lowercase |
 | Eliminated person | Player | Same initial, faded and struck through |
 | X | Player | Large X: no remaining person can go here |
-| Placed person | Player | Large portrait or initial |
+| Placed person | Player | Large bold capital, or a portrait |
 | In a placed person’s row or column | App, display only | Light tint; every mark stays visible and editable |
-| Blocked | Board setup | Object art; can’t be marked |
+| Blocked | Board setup | Object art; takes only an X, drawn lighter |
 
 ### Marking tools
 
@@ -230,7 +230,7 @@ The player does all the board management. The app never adds, removes or changes
 - **Square first:** Select one or more squares, then tap people to add or remove them.
 - **Eliminate:** Tap or drag over the selected person’s initials to strike them out. Repeat to restore them.
 - **X:** Tap or drag to cross out squares, so a whole row takes one stroke. Initials underneath are kept and return when the X is removed.
-- **Place:** Long press, or use the Place button. Placing changes no other square.
+- **Place:** Long press, or use the Place button. Placing changes no other square, unless the player chose X marks for the row and column (Change 8).
 - **Erase:** Clear one person’s mark or everything the player added to the square.
 - **Fill:** Add the selected person to every open square in a room, row or column, only when the player asks.
 - **Symbols:** Optional triangle, circle, square and star notes that don’t stand for a person.
@@ -540,7 +540,7 @@ Lines match by their number on the board as it is now: row 3 continues in row 3.
 - **Reading a page:** The question about rooms also asks for the heading printed at that board. It fills in the name only if it is empty and there are several grids. A heading that is the same as the case title or a room’s name is left out.
 - **Eight pages:** The question about rooms sends only the page its board is on. The other questions send all pages, made smaller when together they would pass the 12 MB limit of the app’s server. Full exports get larger with every page.
 - **Library:** A card says how many grids a case has, such as “3 grids”.
-- **Print:** The name is printed above each grid and stays with it. A grid never splits over two pages. Two small grids fit on one page.
+- **Print:** The name is printed above each grid and stays with it. A grid never splits over two pages. Tiny grids share a page (Change 8).
 
 ### Limits
 
@@ -695,6 +695,23 @@ The app never opens, merges, changes or deletes a board by itself.
 
 **Done when:** tests, typecheck, build and format pass, and desktop + phone views in light and dark modes are verified.
 
+## Change 8: requests after playing
+
+**Asked for by the owner on Dec 28, 2026**, in two messages, and built the same day.
+
+- **X on furniture:** always possible, on any object. An X on an object is half as strong, so the object shows through.
+- **Print:** the board is as large as the page allows, even when the people then go to a second page. They stay together, below the board only if all of them fit. A Print button is in the top bar on a computer.
+- **X the row and column:** a setting with On, Off and Ask me. It follows the lines that are shaded, includes furniture, and leaves other people’s squares alone. Off at first. With On, one undo takes back the placement and its X marks.
+- **Letters:** possible people are small, thin and lowercase. Placed people are a large bold capital; the portrait is an option. Font, size and color of both can be set, and each person can have any color.
+- **Floors:** each floor can be lighter, darker, warmer or cooler, with a finer or bolder pattern, turned or not.
+- **Room names:** a font for all of them, and a font and size for one room.
+- **Notes:** the case note, room notes and each person’s note are readable beside the clues, and the case and person notes can be written there. They are printed too, unless switched off.
+- **Complete:** Mark complete is at the top of the clues. It checks nothing.
+
+**Not decided: checking the puzzle.** The owner asked for a check at the end. It would either look only at the basics (everybody placed, no shared rows or columns), or compare with real answers, which no board has and which the rules for this app forbid until the owner changes them.
+
+**Done when:** the owner has tried it on the computer and the phone, and printed a page.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -792,3 +809,4 @@ None of these blocks the build.
 - **2026-12-25: interface polish pass (Change 7).** Custom-styled dropdowns, switches and sliders, sticky dialog headers, grouped Settings cards, cleaner desktop/phone header spacing, docked clue card actions, and unobstructed phone board framing. No saved data, sync, print or rule changes.
 - **2026-12-28: print fixes.** The owner asked for print to be checked. Paper now shows each person’s group and traits, cases with up to 13 people and one grid fit one page, and larger ones have all their clues on a page of their own. On a phone the board shrinks when the clues are long, to leave room for wide margins.
 - **2026-12-28: boards from 2 squares a side.** The smallest was 4. Volume 3 has grids of 2 by 2 and 2 by 3, which couldn’t be made otherwise.
+- **2026-12-28: requests after playing (Change 8).** The owner asked for X marks on the row and column of a placed person as a setting, which replaces the rejection of automatic X marks from 2026-12-23; it stays off until chosen. The printed board takes the whole page, which replaces “one page for up to 13 people” from the print fixes of the same day. `Room.labelLook` is a new optional field in saved boards.

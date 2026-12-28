@@ -1,5 +1,5 @@
 import { parseSquare } from './geometry.ts';
-import type { Grid } from './puzzle.ts';
+import type { Grid, Room } from './puzzle.ts';
 import { openRegions } from './rooms.ts';
 import type { Point } from './strokes.ts';
 
@@ -16,6 +16,8 @@ export interface RoomLabel {
   width: number;
   height: number;
   fontSize: number;
+  /** Its own font, instead of the one for all names. */
+  font?: string;
 }
 
 /** Boxes that only ask for a name are smaller, so they don't cover a small room. */
@@ -41,8 +43,16 @@ export function nearestInside(squares: string[], { x, y }: Point): Point {
 }
 
 /** Puts the box along the top of the room's widest run of squares. */
-function place(squares: string[], text: string, grid: Grid, named: boolean, label?: Point) {
+function place(
+  squares: string[],
+  text: string,
+  grid: Grid,
+  named: boolean,
+  own?: Pick<Room, 'label' | 'labelLook'>,
+) {
+  const label = own?.label;
   const look = named ? NAMED : UNNAMED;
+  const size = (named && own?.labelLook?.size) || 1;
   const taken = new Set(squares);
   let best = { row: 0, column: 0, length: 0 };
   for (const square of squares) {
@@ -57,15 +67,17 @@ function place(squares: string[], text: string, grid: Grid, named: boolean, labe
   const room = Math.max(best.length - 0.16, MIN_ROOM);
   // Letters average a bit over half the font size wide.
   const fontSize = Math.min(look.font, (room - 0.16) / (text.length * 0.56));
-  const width = Math.min(room, text.length * fontSize * 0.56 + look.padding);
+  // A size of its own grows the whole box, also past the walls.
+  const width = size * Math.min(room, text.length * fontSize * 0.56 + look.padding);
+  const height = size * look.height;
   const dragged = label && nearestInside(squares, label);
   const x = dragged?.x ?? best.column + best.length / 2;
   return {
     x: Math.min(grid.columns - width / 2, Math.max(width / 2, x)),
-    y: dragged?.y ?? best.row + 0.06 + look.height / 2,
+    y: dragged?.y ?? best.row + 0.06 + height / 2,
     width,
-    height: look.height,
-    fontSize,
+    height,
+    fontSize: size * fontSize,
   };
 }
 
@@ -77,7 +89,8 @@ export function roomLabels(grid: Grid): RoomLabel[] {
       squares: room.squares,
       text,
       named: room.name !== '',
-      ...place(room.squares, text, grid, room.name !== '', room.label),
+      font: room.labelLook?.font,
+      ...place(room.squares, text, grid, room.name !== '', room),
     };
   });
   // On a blank board there is nothing to name yet.

@@ -16,6 +16,22 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 8, the second audit list and the visual polish (2026-12-24):** approved together, shortly after build `5b4664f` went live, without
   saying what was tried.
 
+### Change 8 record: requests after playing (2026-12-28)
+
+What was asked for is "Change 8" in `SPEC.md`. No migration; `Room.labelLook` is new and optional, and a varied floor is still one text.
+
+- **X on furniture:** the setting "Allow X on objects" is gone, because it is always allowed. Squares can also choose furniture, for "X them".
+- **Print:** a 9×9 board is 203 mm wide on Letter instead of about 122. `phoneBoardHeight`, the tighter text and the half pages are gone.
+- **Marks:** the usual size of possible letters is smaller, and struck ones are still faded.
+- **Clues tab:** progress and Mark complete at the top, then the case note and room notes. Each card shows that person’s note under the clue.
+- "Finished" is now called "Complete" where the player reads it. The stored status is still `finished`.
+
+**How it was checked:** 415/415 tests, typecheck, build, format. PDFs of all 318 boards on Letter in headless Edge: with one grid, 25 take one
+page and 278 take two; with several, two to five. In the built-in Chromium at computer size, dark: X on furniture, Ask me with Yes and No, On with one
+undo, holding to place, notes, Mark complete, a varied floor, a room name in another font, Settings. At phone size only the Play screen.
+
+**Not checked:** the owner’s Edge, a real iPhone, real paper, light mode, iPhone fonts, and syncing a varied board between devices.
+
 ### Print check record (2026-12-28)
 
 The owner asked for examples to be printed and checked for the computer and the iPhone.

@@ -385,13 +385,16 @@ export function renameRoom(grid: Grid, id: string, name: string): Grid {
 export function changeRoom(
   grid: Grid,
   id: string,
-  fields: Partial<Pick<Room, 'name' | 'type' | 'tint' | 'label'>>,
+  fields: Partial<Pick<Room, 'name' | 'type' | 'tint' | 'label' | 'labelLook'>>,
 ): Grid {
   const room = grid.rooms.find((r) => r.id === id);
   if (!room) return grid;
   const next = { ...room, ...fields };
   if (!next.type) delete next.type;
   if (!next.label) delete next.label;
+  const { font, size } = next.labelLook ?? {};
+  if (font || size) next.labelLook = { ...(font && { font }), ...(size && { size }) };
+  else delete next.labelLook;
   if (diff(room, next).length === 0) return grid;
   return { ...grid, rooms: grid.rooms.map((r) => (r === room ? next : r)) };
 }

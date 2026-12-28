@@ -30,6 +30,10 @@ export const roomSchema = z.strictObject({
   squares: z.array(squareSchema),
   /** Where the label was dragged to, in square units from the top left. */
   label: z.strictObject({ x: z.number(), y: z.number() }).optional(),
+  /** How its name is written, when that differs from the other rooms. A size of 1 is the usual one. */
+  labelLook: z
+    .strictObject({ font: text(40).optional(), size: z.number().min(0.4).max(3).optional() })
+    .optional(),
 });
 
 export const boardObjectSchema = z.strictObject({

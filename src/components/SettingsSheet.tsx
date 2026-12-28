@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { snap } from '../lib/feedback.ts';
 import { changeSettings, resetSettings, useSettings, type Settings } from '../lib/settings.ts';
+import { FONTS } from '../model/fonts.ts';
+import { ColorField } from './ColorField.tsx';
 import { ModelChoice } from './ReadPage.tsx';
 import { Sheet } from './Sheet.tsx';
 
@@ -78,6 +80,37 @@ function Slide(props: { name: KeyOf<number>; label: string; off?: boolean; onDon
   );
 }
 
+const FONT_OPTIONS = FONTS.map(({ id, name }): [string, string] => [id, name]);
+
+/** Everybody's own color, or one for all. */
+function LetterColor({ name, label }: { name: 'markColor' | 'placedColor'; label: string }) {
+  const now = useSettings();
+  return (
+    <>
+      <label className="setting">
+        <span>{label}</span>
+        <select
+          className="field"
+          value={now[name] === 'own' ? 'own' : 'one'}
+          onChange={(event) =>
+            changeSettings({ [name]: event.target.value === 'own' ? 'own' : '#221e27' })
+          }
+        >
+          <option value="own">Each person’s own</option>
+          <option value="one">One for everybody</option>
+        </select>
+      </label>
+      {now[name] !== 'own' && (
+        <ColorField
+          label="Which color"
+          value={now[name]}
+          onSave={(color) => changeSettings({ [name]: color })}
+        />
+      )}
+    </>
+  );
+}
+
 const Group = (props: { title: string; children: ReactNode }) => (
   <section className="settings-group">
     <h3 className="settings-heading">{props.title}</h3>
@@ -102,11 +135,37 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         />
         <Check name="lineNumbers" label="Row and column numbers" />
         <Slide name="labelSize" label="Room names" />
+        <Pick name="labelFont" label="Letters of room names" options={FONT_OPTIONS} />
         <Slide name="objectSize" label="Objects" />
         <Slide name="wallSize" label="Walls" />
         <Slide name="xSize" label="X marks" />
         <Slide name="texture" label="Floor texture" />
         <Slide name="shadow" label="Shadows" />
+      </Group>
+      <Group title="Letters on the board">
+        <Pick name="markFont" label="Possible: letters" options={FONT_OPTIONS} />
+        <Slide name="markSize" label="Possible: size" />
+        <Pick
+          name="markWeight"
+          label="Possible: thickness"
+          options={[
+            ['light', 'Thin'],
+            ['normal', 'Usual'],
+            ['bold', 'Bold'],
+          ]}
+        />
+        <LetterColor name="markColor" label="Possible: color" />
+        <Pick
+          name="placedLook"
+          label="Placed people"
+          options={[
+            ['letter', 'Large capital'],
+            ['portrait', 'Portrait with initial'],
+          ]}
+        />
+        <Pick name="placedFont" label="Placed: letters" options={FONT_OPTIONS} />
+        <Slide name="placedSize" label="Placed: size" />
+        <LetterColor name="placedColor" label="Placed: color" />
       </Group>
       <Group title="Playing">
         <Pick
@@ -126,19 +185,20 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           ]}
         />
         <Pick
-          name="placedAs"
-          label="Placed people"
-          options={[
-            ['portrait', 'Portrait with initial'],
-            ['letter', 'Large initial'],
-          ]}
-        />
-        <Pick
           name="struckAs"
           label="Struck out initials"
           options={[
             ['struck', 'Show struck through'],
             ['hidden', 'Hide'],
+          ]}
+        />
+        <Pick
+          name="crossLines"
+          label="X the row and column when you place someone"
+          options={[
+            ['on', 'On'],
+            ['off', 'Off'],
+            ['ask', 'Ask me'],
           ]}
         />
         <Check name="shade" label="Shade the row and column of placed people" />
@@ -148,7 +208,6 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           hint="Objects where nobody can be"
           off={!now.shade}
         />
-        <Check name="xOnObjects" label="Allow X on objects" hint="On squares where nobody can be" />
         <Check name="symbols" label="Symbols tool" hint="Triangle, circle, square and star" />
         <Check name="holdToStrike" label="Hold a person to strike them off the list" />
         <Check name="timer" label="Timer" />
@@ -193,7 +252,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       </Group>
       <Group title="Boards list">
         <Check name="envelopes" label="New cases come in an envelope" />
-        <Check name="hideFinishedMarks" label="Hide the marks on finished boards" />
+        <Check name="hideFinishedMarks" label="Hide the marks on completed boards" />
       </Group>
       <button className="button self-start px-3" onClick={resetSettings}>
         Use the original settings

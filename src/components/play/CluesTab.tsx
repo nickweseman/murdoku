@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { whichGrid } from '../../model/grids.ts';
+import type { Attempt } from '../../model/attempt.ts';
+import { roomTitle, whichGrid } from '../../model/grids.ts';
 import type { Person } from '../../model/puzzle.ts';
 import { annotate } from '../../model/session.ts';
 import { useHold } from '../../lib/useHold.ts';
@@ -7,7 +8,7 @@ import { useSettings } from '../../lib/settings.ts';
 import { ClueText } from './ClueText.tsx';
 import { Icon } from '../Icon.tsx';
 import { Initial, Portrait } from '../Portrait.tsx';
-import type { PlayContext } from './context.ts';
+import { roomsOf, type PlayContext } from './context.ts';
 
 export function CluesTab({ context }: { context: PlayContext }) {
   const { puzzle, attempt } = context;
@@ -27,8 +28,23 @@ export function CluesTab({ context }: { context: PlayContext }) {
   const people = puzzle.people.filter(
     ({ group }) => heading === undefined || (group ?? '') === heading,
   );
+  const { notes, status } = attempt;
+  const placed = puzzle.people.filter(({ id }) => attempt.board.placements[id]).length;
+  const isComplete = status === 'finished';
+  const notedRooms = roomsOf(puzzle).filter(({ id }) => notes.rooms[id]?.trim());
   return (
     <>
+      <div className="case-progress" data-complete={isComplete}>
+        <span className="min-w-0 flex-1">
+          {isComplete ? '✓ Complete' : `${placed} of ${puzzle.people.length} placed`}
+        </span>
+        <button
+          className={`button px-3 ${!isComplete && placed === puzzle.people.length && placed > 0 ? 'primary' : ''}`}
+          onClick={() => context.setComplete(!isComplete)}
+        >
+          {isComplete ? 'Open again' : 'Mark complete'}
+        </button>
+      </div>
       {pinned.length > 0 && (
         <ul className="pinned">
           {pinned.map(({ kind, text }, i) => (
@@ -40,6 +56,22 @@ export function CluesTab({ context }: { context: PlayContext }) {
                 text={text}
                 onPoint={context.pointAt}
               />
+            </li>
+          ))}
+        </ul>
+      )}
+      <NoteField
+        label="Notes about the case"
+        value={notes.general}
+        onChange={(general) => changeNotes(context, (now) => ({ ...now, general }))}
+      />
+      {notedRooms.length > 0 && (
+        <ul className="room-notes" aria-label="Notes about rooms">
+          {notedRooms.map((room) => (
+            <li key={room.id}>
+              <button title="Change this note" onClick={() => context.openNote(room.id)}>
+                <b>{roomTitle(puzzle, room)}:</b> {notes.rooms[room.id]}
+              </button>
             </li>
           ))}
         </ul>
@@ -85,6 +117,22 @@ export function CluesTab({ context }: { context: PlayContext }) {
   );
 }
 
+const changeNotes = (context: PlayContext, update: (now: Attempt['notes']) => Attempt['notes']) =>
+  context.change((a) => annotate(a, { notes: update(a.notes) }));
+
+/** A note that is written where it is read. */
+const NoteField = (props: { label: string; value: string; onChange: (text: string) => void }) => (
+  <textarea
+    className="note-field"
+    aria-label={props.label}
+    placeholder={`${props.label}…`}
+    rows={1}
+    maxLength={10000}
+    value={props.value}
+    onChange={(event) => props.onChange(event.target.value)}
+  />
+);
+
 function ClueCard({ person, context }: { person: Person; context: PlayContext }) {
   const { attempt, change } = context;
   const { id } = person;
@@ -100,6 +148,7 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
   const marks = attempt.clueMarks[id] ?? { used: false, highlighted: false };
   const struck = attempt.struckPeople.includes(id);
   const asCard = peopleAs === 'cards';
+  const note = attempt.notes.people[id] ?? '';
   const setMarks = (fields: Partial<typeof marks>) =>
     change((a) => annotate(a, { clueMarks: { ...a.clueMarks, [id]: { ...marks, ...fields } } }));
   return (
@@ -143,7 +192,6 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
                 .join(' · ')}
             </span>
           </span>
-          {attempt.notes.people[id] && <span className="note-dot" title="Has a note" />}
         </span>
         {person.clue && (
           <span className="clue-body" {...clueHold}>
@@ -157,6 +205,15 @@ function ClueCard({ person, context }: { person: Person; context: PlayContext })
           </span>
         )}
       </button>
+      {(selected || note.trim()) && (
+        <NoteField
+          label={`Notes about ${person.name || 'them'}`}
+          value={note}
+          onChange={(text) =>
+            changeNotes(context, (now) => ({ ...now, people: { ...now.people, [id]: text } }))
+          }
+        />
+      )}
       {selected && !context.picking && (
         <div className="clue-actions">
           <button

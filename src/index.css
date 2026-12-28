@@ -1391,6 +1391,65 @@ select.field {
 .panel-divider {
   display: none;
 }
+.case-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.case-progress[data-complete='true'] span {
+  color: #2a6548;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .case-progress[data-complete='true'] span {
+    color: #8fd0ac;
+  }
+}
+[data-theme='dark'] .case-progress[data-complete='true'] span {
+  color: #8fd0ac;
+}
+/* Notes grow with what is written, so all of it can be read beside the clues. */
+.note-field {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  max-height: 14rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  field-sizing: content;
+  resize: vertical;
+}
+.clue-card .note-field {
+  width: calc(100% - 0.75rem);
+  margin: 0 0.375rem 0.375rem;
+}
+.room-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+.room-notes button {
+  width: 100%;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.color-field {
+  width: 3.5rem;
+  height: 2.5rem;
+  padding: 0.125rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  cursor: pointer;
+}
 /* Stays in view above the clues. Long rules scroll by themselves, so the clues keep some space. */
 .pinned {
   position: sticky;
@@ -1557,14 +1616,6 @@ select.field {
 .as-cards .clue-body {
   padding: 0.5rem 0.625rem 0.625rem;
 }
-.as-cards .note-dot {
-  position: absolute;
-  top: 0.625rem;
-  left: 0.625rem;
-  border: 2px solid #fffefb;
-  width: 0.875rem;
-  height: 0.875rem;
-}
 .clue-text {
   font-size: 0.875rem;
   line-height: 1.35;
@@ -1621,14 +1672,6 @@ select.field {
   gap: 0.5rem;
   min-height: 2.75rem;
   padding: 0.375rem;
-}
-.note-dot {
-  flex: none;
-  width: 0.625rem;
-  height: 0.625rem;
-  margin-left: auto;
-  border-radius: 999px;
-  background: #d2553f;
 }
 .note {
   display: flex;
@@ -2001,8 +2044,9 @@ select.field {
   display: none;
 }
 @media print {
+  /* About the least that home printers can do. */
   @page {
-    margin: 10mm;
+    margin: 6.5mm;
   }
   /* The dark colors are only for screens, so everything is light here. */
   :root {
@@ -2050,44 +2094,28 @@ select.field {
     font-weight: 800;
   }
   .print-page figure {
-    margin: 4mm 0;
+    margin: 3mm auto;
     break-inside: avoid;
   }
+  /* As wide as the page. The height leaves room for the title, also on Letter, which is shorter than A4. */
   .print-page figure > svg {
     display: block;
     width: 100%;
-    max-height: 215mm;
-  }
-  .print-page[data-clues='true'] figure > svg {
-    max-height: var(--print-board, 135mm);
-  }
-  /* Room for twelve people under the board, also on Letter. */
-  .print-page[data-clues='true'][data-tight='true'] figure > svg {
-    max-height: var(--print-board, 122mm);
-  }
-  .print-page[data-tight='true'] {
-    font-size: 10pt;
-    line-height: 1.25;
-  }
-  .print-page[data-tight='true'] figure {
-    margin: 3mm 0;
-  }
-  .print-page[data-tight='true'] li {
-    margin-bottom: 1.5mm;
-  }
-  .print-page .print-apart {
-    break-before: page;
-  }
-  /* Also on Letter, which is shorter than A4. */
-  .print-page figure[data-half='true'] > svg {
-    max-height: 98mm;
+    max-height: 238mm;
   }
   /* A phone may use wide margins of its own. */
-  .print-page[data-phone='true'][data-clues='false'] figure > svg {
+  .print-page[data-phone='true'] figure > svg {
     max-height: 190mm;
   }
-  .print-page[data-phone='true'][data-clues] figure[data-half='true'] > svg {
-    max-height: 85mm;
+  @media (orientation: landscape) {
+    .print-page figure > svg,
+    .print-page[data-phone='true'] figure > svg {
+      max-height: 176mm;
+    }
+  }
+  /* Together below the board if all of them fit there, or else on the next page. */
+  .print-page .print-clues {
+    break-inside: avoid;
   }
   .print-page figcaption {
     margin-bottom: 1mm;
@@ -2099,6 +2127,14 @@ select.field {
   .print-page .print-line {
     margin: 1mm 0;
     font-weight: 700;
+  }
+  .print-page .print-note {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-style: italic;
+  }
+  .print-page .print-notes {
+    margin-top: 2mm;
   }
   .print-page ul {
     columns: 2;
@@ -2115,14 +2151,6 @@ select.field {
     flex: none;
     width: 11mm;
     height: 11mm;
-  }
-  .print-page[data-tight='true'] .portrait {
-    width: 9mm;
-    height: 9mm;
-  }
-  .print-page[data-tight='true'] .initial {
-    width: 7mm;
-    height: 7mm;
   }
 }
 

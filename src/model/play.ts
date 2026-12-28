@@ -7,7 +7,8 @@ import { boardSquares, roomAt } from './rooms.ts';
 
 /**
  * What the player does on the board. Every function changes only the squares it is given: nothing here
- * adds a mark by itself, checks a mark or draws a conclusion from one.
+ * checks a mark or draws a conclusion from one. Only `crossLines` puts down marks nobody drew, and only
+ * for a player who chose that in Settings.
  */
 
 const originOf = (grid: Grid) => grid.origin ?? { row: 0, column: 0 };
@@ -48,15 +49,17 @@ export const marksAt = (
   square: string,
 ): SquareMarks | undefined => board.marks[grid.id]?.[markKey(grid, square)];
 
-/** The marks to draw. Only an X can be on an object, while that is allowed. */
+/** Squares with something on them, where an X is drawn lighter so it can still be seen. */
+export const furnishedSquares = (grid: Grid): Set<string> =>
+  new Set(grid.objects.flatMap((object) => object.squares));
+
+/** The marks to draw. Only an X can be on an object that keeps people off. */
 export function shownMarks(
   board: Pick<BoardState, 'marks'>,
   grid: Grid,
-  xOnObjects: boolean,
 ): { square: string; marks: SquareMarks }[] {
   const open = openSquares(grid);
-  const blocked = xOnObjects ? blockedSquares(grid).keys() : [];
-  return [...open, ...blocked].flatMap((square) => {
+  return [...open, ...blockedSquares(grid).keys()].flatMap((square) => {
     const marks = marksAt(board, grid, square);
     if (!marks) return [];
     if (open.has(square)) return [{ square, marks }];
@@ -113,8 +116,8 @@ export type MarkAction =
   | { tool: 'erase'; ownerId?: string };
 
 /** Squares a tool can do something on. */
-const markable = (grid: Grid, tool: MarkTool, xOnObjects = false) =>
-  tool === 'x' && xOnObjects ? new Set(boardSquares(grid)) : openSquares(grid);
+const markable = (grid: Grid, tool: MarkTool) =>
+  tool === 'x' ? new Set(boardSquares(grid)) : openSquares(grid);
 
 /** Decided by the first square touched. Undefined while nothing there says what to do. */
 export function startAction(
@@ -127,11 +130,10 @@ export function startAction(
     symbol?: Symbol;
     /** Erase nothing at all while nobody is chosen, instead of everything. */
     onlyOwner?: boolean;
-    /** An X may go on blocking objects. */ xOnObjects?: boolean;
   },
 ): MarkAction | undefined {
   const { ownerId, symbol } = options;
-  const usable = markable(grid, tool, options.xOnObjects);
+  const usable = markable(grid, tool);
   // Only squares that show their marks can decide or change.
   if (tool !== 'erase' && (placedAt(board, grid, square) || !usable.has(square))) {
     return undefined;
@@ -212,9 +214,8 @@ export function markSquares(
   grid: Grid,
   squares: Iterable<string>,
   action: MarkAction,
-  xOnObjects = false,
 ): MarkResult {
-  const open = markable(grid, action.tool, xOnObjects);
+  const open = markable(grid, action.tool);
   const onGrid = { ...board.marks[grid.id] };
   let placements = board.placements;
   let count = 0;
@@ -284,33 +285,52 @@ export function placePerson(
   };
 }
 
-/** The rest of the row and column of everybody placed, by grid. For display only. */
-export function shadedSquares(puzzle: Puzzle, board: BoardState): Map<string, Set<string>> {
-  const shaded = new Map(puzzle.grids.map((grid) => [grid.id, new Set<string>()]));
+/** The rest of the row and column of a placed person, also on other grids when the lines run on. */
+function linesFrom(puzzle: Puzzle, place: BoardState['placements'][string]): GridSquares[] {
   const { multiGridShading: run } = puzzle;
   const rowsRun = run === 'rows' || run === 'continuous';
   const columnsRun = run === 'columns' || run === 'continuous';
-  for (const { gridId, square: key } of Object.values(withoutAbsent(puzzle, board).placements)) {
-    const home = puzzle.grids.find((grid) => grid.id === gridId);
-    if (!home) continue;
-    const at = gridSquare(home, key);
-    // Somebody whose square was cut away doesn't show, so their lines don't either.
-    if (!openSquares(home).has(at)) continue;
-    const { row, column } = parseSquare(at);
-    // Lines match by their number on the grids as they are now, also after a resize.
-    for (const grid of puzzle.grids) {
-      const inRow = grid === home || rowsRun;
-      const inColumn = grid === home || columnsRun;
-      if (!inRow && !inColumn) continue;
-      for (const square of boardSquares(grid)) {
-        const here = parseSquare(square);
-        if (!(inRow && here.row === row) && !(inColumn && here.column === column)) continue;
-        if (grid === home && square === at) continue;
-        shaded.get(grid.id)!.add(square);
-      }
+  const home = puzzle.grids.find((grid) => grid.id === place.gridId);
+  if (!home) return [];
+  const at = gridSquare(home, place.square);
+  // Somebody whose square was cut away doesn't show, so their lines don't either.
+  if (!openSquares(home).has(at)) return [];
+  const { row, column } = parseSquare(at);
+  // Lines match by their number on the grids as they are now, also after a resize.
+  return puzzle.grids.flatMap((grid) => {
+    const inRow = grid === home || rowsRun;
+    const inColumn = grid === home || columnsRun;
+    const squares = boardSquares(grid).filter((square) => {
+      const here = parseSquare(square);
+      if (!(inRow && here.row === row) && !(inColumn && here.column === column)) return false;
+      return grid !== home || square !== at;
+    });
+    return squares.length ? [{ grid, squares }] : [];
+  });
+}
+
+/** The rest of the row and column of everybody placed, by grid. For display only. */
+export function shadedSquares(puzzle: Puzzle, board: BoardState): Map<string, Set<string>> {
+  const shaded = new Map(puzzle.grids.map((grid) => [grid.id, new Set<string>()]));
+  for (const place of Object.values(withoutAbsent(puzzle, board).placements)) {
+    for (const { grid, squares } of linesFrom(puzzle, place)) {
+      for (const square of squares) shaded.get(grid.id)!.add(square);
     }
   }
   return shaded;
+}
+
+/** Puts an X on the rest of a placed person's row and column. Squares with other people stay as they are. */
+export function crossLines(board: BoardState, puzzle: Puzzle, personId: string): MarkResult {
+  const place = board.placements[personId];
+  let next = board;
+  let count = 0;
+  for (const { grid, squares } of place ? linesFrom(puzzle, place) : []) {
+    const done = markSquares(next, grid, squares, { tool: 'x', on: true });
+    next = done.board;
+    count += done.count;
+  }
+  return { board: next, count };
 }
 
 // --- Several squares at once ----------------------------------------------------------------------

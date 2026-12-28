@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CustomObject } from '../model/customObjects.ts';
 import { currentGrid, rememberedRooms, type Draft } from '../model/draft.ts';
-import { FLOORS, floorType } from '../model/floors.ts';
+import { floorType } from '../model/floors.ts';
 import { neighborGrid } from '../model/grids.ts';
 import {
   addObject,
@@ -33,7 +33,7 @@ import { snap } from '../lib/feedback.ts';
 import { useSettings } from '../lib/settings.ts';
 import { readPref, writePref } from '../lib/prefs.ts';
 import { Board, type BoardHandle, type QuickAction, type Tool } from './Board.tsx';
-import { FloorSwatch } from './BoardArt.tsx';
+import { FloorPicker } from './FloorPicker.tsx';
 import { GridSlot, GridTabs, useGridView } from './GridTabs.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import { Palette } from './Palette.tsx';
@@ -507,19 +507,11 @@ export function Builder(props: {
           {(tool === 'brush' || tool === 'rectangle') &&
             chips('Fill', FILLS, options.fill, (fill) => setOptions({ ...options, fill }))}
           {(tool === 'brush' || tool === 'rectangle') && options.fill === 'floor' && (
-            <div className="floor-row" role="group" aria-label="Floor">
-              {[{ id: '', name: 'Plain' }, ...FLOORS].map(({ id, name }) => (
-                <button
-                  key={id}
-                  className="floor-button"
-                  aria-pressed={options.floor === id}
-                  onClick={() => setOptions({ ...options, floor: id })}
-                >
-                  <FloorSwatch id={id} />
-                  {name}
-                </button>
-              ))}
-            </div>
+            <FloorPicker
+              className="floor-row"
+              value={options.floor}
+              onChange={(floor) => setOptions({ ...options, floor })}
+            />
           )}
         </div>
         <div className="tool-row">

@@ -153,7 +153,7 @@ export function Badges(props: {
       )}
       {progress === 'finished' && (
         <span className="badge" data-level="done">
-          Finished
+          ✓ Complete
         </span>
       )}
       {props.isOpen && (
@@ -410,7 +410,7 @@ export function Library(props: {
           <option value="draft">Drafts</option>
           <option value="ready">Ready</option>
           <option value="in-progress">In progress</option>
-          <option value="finished">Finished</option>
+          <option value="finished">Complete</option>
           <option value="archived">Archived</option>
         </select>
         {difficulties.length > 0 && (
@@ -466,7 +466,7 @@ export function Library(props: {
 
       {kept.length > 0 && (
         <p className="text-sm text-(--text-muted)">
-          {count(kept.length)} · {howFar('in-progress')} in progress · {howFar('finished')} finished
+          {count(kept.length)} · {howFar('in-progress')} in progress · {howFar('finished')} complete
         </p>
       )}
       {puzzles && shown.length === 0 && (

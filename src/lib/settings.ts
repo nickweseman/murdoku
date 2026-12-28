@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { FONT_IDS } from '../model/fonts.ts';
 import { READING_MODELS } from '../model/reading.ts';
 import { readPref, writePref } from './prefs.ts';
 
@@ -6,10 +7,21 @@ import { readPref, writePref } from './prefs.ts';
 const DEFAULTS = {
   shade: true,
   shadeObjects: true,
-  xOnObjects: false,
+  /** An X on the rest of the row and column of somebody who is placed. */
+  crossLines: 'off',
   style: 'person',
   struckAs: 'struck',
-  placedAs: 'portrait',
+  /** Used to be `placedAs`, with portraits as the usual choice. */
+  placedLook: 'letter',
+  /** Letters for who might be on a square, and for who is placed. A color is `own`, or one for everybody. */
+  markFont: 'sans',
+  markSize: 50,
+  markWeight: 'normal',
+  markColor: 'own',
+  placedFont: 'sans',
+  placedSize: 50,
+  placedColor: 'own',
+  labelFont: 'sans',
   peopleAs: 'cards',
   lineNumbers: false,
   symbols: false,
@@ -49,11 +61,21 @@ const DEFAULTS = {
 
 export type Settings = Omit<
   typeof DEFAULTS,
-  'style' | 'struckAs' | 'placedAs' | 'peopleAs' | 'theme' | 'opening' | 'model'
+  | 'crossLines'
+  | 'style'
+  | 'struckAs'
+  | 'placedLook'
+  | 'markWeight'
+  | 'peopleAs'
+  | 'theme'
+  | 'opening'
+  | 'model'
 > & {
+  crossLines: 'on' | 'off' | 'ask';
   style: 'person' | 'squares';
   struckAs: 'struck' | 'hidden';
-  placedAs: 'portrait' | 'letter';
+  placedLook: 'portrait' | 'letter';
+  markWeight: 'light' | 'normal' | 'bold';
   peopleAs: 'cards' | 'list';
   theme: 'device' | 'light' | 'dark';
   opening: 'pop' | 'falling' | 'none';
@@ -61,9 +83,14 @@ export type Settings = Omit<
 };
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
+  crossLines: ['on', 'off', 'ask'],
   style: ['person', 'squares'],
   struckAs: ['struck', 'hidden'],
-  placedAs: ['portrait', 'letter'],
+  placedLook: ['portrait', 'letter'],
+  markWeight: ['light', 'normal', 'bold'],
+  markFont: FONT_IDS,
+  placedFont: FONT_IDS,
+  labelFont: FONT_IDS,
   peopleAs: ['cards', 'list'],
   theme: ['device', 'light', 'dark'],
   opening: ['pop', 'falling', 'none'],
@@ -82,6 +109,7 @@ export function readSettings(saved: unknown): Settings {
     if (typeof value !== typeof normal) continue;
     const choices = CHOICES[key as keyof Settings];
     if (choices && !choices.includes(value as string)) continue;
+    if (key.endsWith('Color') && !/^(own|#[0-9a-f]{6})$/i.test(value as string)) continue;
     if (typeof value === 'number' && !(value >= 0 && value <= 100)) continue;
     next[key] = value;
   }

@@ -6,6 +6,7 @@ import { labelAt, roomLabels, type RoomLabel } from '../../model/labels.ts';
 import { objectBounds, stackedObjects } from '../../model/objects.ts';
 import {
   blockedSquares,
+  furnishedSquares,
   gridSquare,
   marginTexts,
   markSquares,
@@ -32,6 +33,7 @@ import {
   LineNumbers,
 } from '../BoardArt.tsx';
 import { factor, useSettings } from '../../lib/settings.ts';
+import { fontCss } from '../../model/fonts.ts';
 import { PlacedArt } from '../ObjectArt.tsx';
 import { PortraitArt } from '../Portrait.tsx';
 import { useViewport, ZoomButtons, type Pinch, type View } from '../useViewport.tsx';
@@ -153,14 +155,12 @@ export function PlayBoard(props: Props) {
   const labels = useMemo(() => roomLabels(grid).filter((label) => label.named), [grid]);
   const open = useMemo(() => openSquares(grid), [grid, assets]);
   const blocked = useMemo(() => blockedSquares(grid), [grid, assets]);
+  const furnished = useMemo(() => furnishedSquares(grid), [grid]);
 
   // During a stroke this is the board as it would be on release.
   const shown = useMemo(
-    () =>
-      stroke?.action
-        ? markSquares(board, grid, stroke.squares, stroke.action, look.xOnObjects).board
-        : board,
-    [board, grid, stroke, assets, look.xOnObjects],
+    () => (stroke?.action ? markSquares(board, grid, stroke.squares, stroke.action).board : board),
+    [board, grid, stroke, assets],
   );
 
   const squareOf = (x: number, y: number) => {
@@ -181,7 +181,6 @@ export function PlayBoard(props: Props) {
       ownerId: markTool === 'erase' && !props.eraseOwner ? undefined : ownerId,
       onlyOwner: props.eraseOwner,
       symbol: props.symbol,
-      xOnObjects: look.xOnObjects,
     };
     return startAction(board, grid, square, markTool, options);
   };
@@ -317,8 +316,8 @@ export function PlayBoard(props: Props) {
         if (!done) return;
         const [first] = done.squares;
         const name = blocked.get(first!);
-        const takesX = current.tool === 'x' && look.xOnObjects;
-        if (name && done.squares.length === 1 && current.tool !== 'erase' && !takesX) {
+        const reachesObjects = current.tool === 'x' || current.tool === 'erase';
+        if (name && done.squares.length === 1 && !reachesObjects) {
           return props.onBlocked?.(name);
         }
         if (done.action) props.onMark?.(done.squares, done.action);
@@ -351,9 +350,9 @@ export function PlayBoard(props: Props) {
     const there = placed.find((place) => place.square === square)?.owner;
     if (there) return ghost === 'erase' && (!props.eraseOwner || there.id === ownerId);
     if (open.has(square)) return true;
-    return look.xOnObjects && blocked.has(square) && (ghost === 'x' || ghost === 'erase');
+    return blocked.has(square) && (ghost === 'x' || ghost === 'erase' || ghost === 'squares');
   };
-  const marked = shownMarks(shown, grid, look.xOnObjects);
+  const marked = shownMarks(shown, grid);
   const mine = ownerId ? owners.get(ownerId) : undefined;
   const possible = mine
     ? marked
@@ -439,11 +438,18 @@ export function PlayBoard(props: Props) {
           {marked.map(({ square, marks }) =>
             // A person covers what is on their square. It shows again when they leave.
             placedSquares.has(square) ? null : (
-              <Marks key={square} square={square} marks={marks} owners={owners} ownerId={ownerId} />
+              <Marks
+                key={square}
+                square={square}
+                marks={marks}
+                owners={owners}
+                ownerId={ownerId}
+                lightX={furnished.has(square)}
+              />
             ),
           )}
           {placed.map(({ square, owner }) =>
-            look.placedAs === 'letter' ? (
+            look.placedLook === 'letter' ? (
               <Letter key={owner.id} square={square} owner={owner} chosen={ownerId} />
             ) : (
               <Face key={owner.id} square={square} owner={owner} chosen={ownerId} clip={clip} />
@@ -516,28 +522,37 @@ const Scenery = memo(function Scenery(props: {
   );
 });
 
+const WEIGHTS = { light: 350, normal: 500, bold: 700 };
+
 export function Marks(props: {
   square: string;
   marks: SquareMarks;
   owners: Map<string, Owner>;
   ownerId?: string;
+  /** Lets the object under an X show through. */
+  lightX?: boolean;
 }) {
   const { marks, owners, ownerId } = props;
   const { row, column } = parseSquare(props.square);
   // In the order of the list, so everybody keeps their place from square to square.
-  const { struckAs, xSize } = useSettings();
+  const look = useSettings();
+  const { struckAs, xSize } = look;
   const crossSize = factor(xSize, 0.55, 1.45);
   const shows = (id: string) =>
     marks.owners[id] && (struckAs === 'struck' || marks.owners[id] === 'possible');
   const shown = marks.x ? [] : [...owners.values()].filter(({ id }) => shows(id));
   const across = shown.length < 2 ? 1 : shown.length < 5 ? 2 : shown.length < 10 ? 3 : 4;
   const down = Math.max(1, Math.ceil(shown.length / across));
-  const size = [0, 0.56, 0.4, 0.3, 0.23][across]!;
+  // Small letters, because these are only possible. Whoever is placed gets a large capital.
+  const size = [0, 0.46, 0.37, 0.29, 0.23][across]! * factor(look.markSize, 0.65, 1.5);
   const room = marks.symbols.length ? 0.76 : 0.94;
   return (
     <g transform={`translate(${column} ${row})`}>
       {marks.x && (
-        <g transform={`translate(.5 .5) scale(${crossSize}) translate(-.5 -.5)`}>
+        <g
+          transform={`translate(.5 .5) scale(${crossSize}) translate(-.5 -.5)`}
+          opacity={props.lightX ? 0.5 : undefined}
+        >
           <path
             d="M.22 .22L.78 .78M.78 .22L.22 .78"
             stroke="#fff"
@@ -565,14 +580,15 @@ export function Marks(props: {
               dy=".35em"
               textAnchor="middle"
               fontSize={fontSize}
-              fontWeight={owner.id === ownerId ? 900 : 700}
-              fill={owner.color}
+              fontFamily={fontCss(look.markFont)}
+              fontWeight={WEIGHTS[look.markWeight] + (owner.id === ownerId ? 200 : 0)}
+              fill={look.markColor === 'own' ? owner.color : look.markColor}
               stroke="#fff"
               strokeWidth={size * 0.2}
               strokeLinejoin="round"
               paintOrder="stroke"
             >
-              {owner.mark}
+              {owner.mark.toLowerCase()}
             </text>
             {gone && (
               <path
@@ -637,7 +653,7 @@ export function Face(props: { square: string; owner: Owner; chosen?: string; cli
   );
 }
 
-/** A placed person as a large initial. */
+/** A placed person as a large capital. */
 export function Letter(props: {
   square: string;
   owner: Pick<Owner, 'mark' | 'color' | 'id'>;
@@ -645,15 +661,16 @@ export function Letter(props: {
 }) {
   const { owner } = props;
   const { row, column } = parseSquare(props.square);
+  const { placedFont, placedSize, placedColor } = useSettings();
   return (
     <g transform={`translate(${column} ${row})`}>
       <rect
-        x=".1"
-        y=".1"
-        width=".8"
-        height=".8"
-        rx=".18"
-        fill={owner.color}
+        x=".06"
+        y=".06"
+        width=".88"
+        height=".88"
+        rx=".16"
+        fill={placedColor === 'own' ? owner.color : placedColor}
         stroke={owner.id === props.chosen ? '#f0a500' : '#fff'}
         strokeWidth=".05"
       />
@@ -662,11 +679,12 @@ export function Letter(props: {
         y=".5"
         dy=".35em"
         textAnchor="middle"
-        fontSize={owner.mark.length > 1 ? 0.42 : 0.58}
-        fontWeight="800"
+        fontFamily={fontCss(placedFont)}
+        fontSize={(owner.mark.length > 1 ? 0.52 : 0.78) * factor(placedSize, 0.6, 1.2)}
+        fontWeight="900"
         fill="#fff"
       >
-        {owner.mark}
+        {owner.mark.toUpperCase()}
       </text>
     </g>
   );
@@ -701,7 +719,16 @@ function Ghost(props: {
 }) {
   const { tool, owner } = props;
   const { row, column } = parseSquare(props.square);
-  const text = tool === 'x' ? '×' : tool === 'mark' || tool === 'place' ? owner?.mark : undefined;
+  const { markFont, placedFont } = useSettings();
+  const text =
+    tool === 'x'
+      ? '×'
+      : tool === 'mark'
+        ? owner?.mark.toLowerCase()
+        : tool === 'place'
+          ? owner?.mark.toUpperCase()
+          : undefined;
+  const size = tool === 'x' ? 0.9 : tool === 'mark' ? 0.46 : text && text.length > 1 ? 0.52 : 0.78;
   return (
     <g transform={`translate(${column} ${row})`} opacity=".4" pointerEvents="none">
       {text ? (
@@ -710,8 +737,9 @@ function Ghost(props: {
           y=".5"
           dy=".35em"
           textAnchor="middle"
-          fontSize={tool === 'x' ? 0.9 : text.length > 1 ? 0.42 : 0.6}
-          fontWeight="700"
+          fontFamily={tool === 'x' ? undefined : fontCss(tool === 'mark' ? markFont : placedFont)}
+          fontSize={size}
+          fontWeight={tool === 'mark' ? 500 : 800}
           fill={tool === 'x' ? '#b3261e' : owner!.color}
         >
           {text}

@@ -10,6 +10,7 @@ import {
 } from '../model/people.ts';
 import { PART_NAMES, partsOf, PORTRAIT_PARTS } from '../model/portraits.ts';
 import type { Person, Puzzle } from '../model/puzzle.ts';
+import { ColorField } from './ColorField.tsx';
 import { PicturePicker } from './PicturePicker.tsx';
 import { Portrait } from './Portrait.tsx';
 import { TextField } from './TextField.tsx';
@@ -96,6 +97,11 @@ export function PersonForm(props: {
             />
           ))}
         </div>
+        <ColorField
+          label="Any other color"
+          value={person.color}
+          onSave={(color) => set({ color })}
+        />
       </fieldset>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField

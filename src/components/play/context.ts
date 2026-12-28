@@ -43,6 +43,8 @@ export interface PlayContext {
   shownRule?: string;
   showRule: (id: string | undefined) => void;
   openNote: (key: string) => void;
+  /** Marks the case complete, or opens it again. It checks nothing. */
+  setComplete: (on: boolean) => void;
   /** Strikes a person off the list, or brings them back. */
   toggleStruck: (id: string) => void;
   /** Explains a word of a clue and lights up what it names. */

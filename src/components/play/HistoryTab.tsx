@@ -3,7 +3,6 @@ import type { Attempt } from '../../model/attempt.ts';
 import { pathTo } from '../../model/history.ts';
 import {
   addTry,
-  annotate,
   cleanCopy,
   otherBranches,
   removeTry,
@@ -31,7 +30,6 @@ export function HistoryTab(props: {
   earlier: Attempt[];
   onReopen: (id: string) => void;
   onStartOver: () => void;
-  onFinish: () => void;
   timer: boolean;
   onTimer: (on: boolean) => void;
 }) {
@@ -115,7 +113,7 @@ export function HistoryTab(props: {
   const visible = labelsOnly ? newestFirst : newestFirst.slice(0, limit);
   const summary = (item: Attempt) => {
     const placed = Object.keys(item.board.placements).length;
-    return `${time(item.updatedAt)} · ${placed} placed${item.status === 'finished' ? ' · finished' : ''}`;
+    return `${time(item.updatedAt)} · ${placed} placed${item.status === 'finished' ? ' · complete' : ''}`;
   };
 
   return (
@@ -238,15 +236,12 @@ export function HistoryTab(props: {
         <h3>This attempt</h3>
         <div className="chips">
           {attempt.status === 'finished' ? (
-            <button
-              className="button px-3"
-              onClick={() => change((a) => annotate(a, { status: 'in-progress' }))}
-            >
-              Not finished after all
+            <button className="button px-3" onClick={() => context.setComplete(false)}>
+              Not complete after all
             </button>
           ) : (
-            <button className="button primary px-3" onClick={props.onFinish}>
-              Mark finished
+            <button className="button primary px-3" onClick={() => context.setComplete(true)}>
+              Mark complete
             </button>
           )}
           <button className="button px-3" onClick={props.onStartOver}>

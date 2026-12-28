@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factor } from '../src/lib/settings.ts';
+import { factor, readSettings } from '../src/lib/settings.ts';
 import {
   clueSegments,
   plainDirections,
@@ -127,7 +127,7 @@ describe('words in clues', () => {
 });
 
 describe('an X on an object', () => {
-  it('is only possible when it is allowed, and never on a cut-away square', () => {
+  it('is possible, unlike other marks, and never on a cut-away square', () => {
     const puzzle = setup();
     const grid = cutSquares(puzzle.grids[0]!, ['5,0'], true, {
       newId: () => crypto.randomUUID(),
@@ -135,14 +135,16 @@ describe('an X on an object', () => {
     });
     const { board } = createAttempt(puzzle);
     const x = { tool: 'x', on: true } as const;
-    expect(startAction(board, grid, '0,0', 'x', {})).toBeUndefined();
-    expect(startAction(board, grid, '0,0', 'x', { xOnObjects: true })).toEqual(x);
-    expect(startAction(board, grid, '0,0', 'mark', { ownerId: 'p', xOnObjects: true })).toBe(
-      undefined,
-    );
-    expect(markSquares(board, grid, ['0,0', '0,1', '5,0'], x).count).toBe(1);
-    expect(markSquares(board, grid, ['0,0', '0,1', '5,0'], x, true).count).toBe(2);
+    expect(startAction(board, grid, '0,0', 'x', {})).toEqual(x);
+    expect(startAction(board, grid, '0,0', 'mark', { ownerId: 'p' })).toBeUndefined();
+    expect(markSquares(board, grid, ['0,0', '0,1', '5,0'], x).count).toBe(2);
   });
+});
+
+it('reads the choice about X marks, and starts with none', () => {
+  expect(readSettings({ crossLines: 'ask' }).crossLines).toBe('ask');
+  expect(readSettings({ crossLines: 'sometimes', xOnObjects: false })).toEqual(readSettings({}));
+  expect(readSettings({}).crossLines).toBe('off');
 });
 
 it('turns a strength into a factor', () => {

@@ -11,6 +11,7 @@ import {
   changePresent,
   clearBoard,
   columnTarget,
+  crossLines,
   fillSquares,
   marginTexts,
   markKey,
@@ -127,11 +128,23 @@ const HOLD_ERASER_MS = 600;
 type Dialog =
   | { kind: 'room'; roomId: string }
   | { kind: 'margin'; gridId: string; side: 'rows' | 'columns'; line: number }
+  | { kind: 'cross'; personId: string }
   | { kind: 'clear' | 'restart' };
 
 /** Everybody a mark can belong to: the people, and the custom rows of the board that is shown. */
 function useOwners(people: Person[], custom: BoardState['lists']['custom']): Map<string, Owner> {
   return useMemo(() => ownersOf(people, custom), [people, custom]);
+}
+
+/** Calls back once the finger or button is up, or that release could press a button in a new box. */
+function afterRelease(work: () => void) {
+  const stop = new AbortController();
+  const go = () => {
+    stop.abort();
+    setTimeout(work, 50);
+  };
+  window.addEventListener('pointerup', go, { signal: stop.signal });
+  window.addEventListener('pointercancel', go, { signal: stop.signal });
 }
 
 /** Play mode: the player marks the board by hand. Nothing here adds a mark they didn't ask for. */
@@ -333,12 +346,13 @@ export function Player(props: {
   };
 
   const mark = (on: Grid, squares: string[], action: MarkAction) => {
-    const { board: next, count } = markSquares(live, on, squares, action, look.xOnObjects);
+    const { board: next, count } = markSquares(live, on, squares, action);
     const name = 'ownerId' in action ? (owners.get(action.ownerId ?? '')?.name ?? '') : '';
     if (count) step(() => next, describe(action, count, name));
   };
 
-  const place = (on: Grid, square: string) => {
+  /** `held` while the square is still being pressed. */
+  const place = (on: Grid, square: string, held = false) => {
     if (!owner) return setMessage('Choose a person first.');
     if (!owner.person) return setMessage('Your own rows can be marked, but not placed.');
     const { board: next, result } = placePerson(live, on, owner.id, square);
@@ -347,14 +361,19 @@ export function Player(props: {
       return setMessage(`${there} is on that square.`);
     }
     if (result === 'blocked') return setMessage('Nobody can be on that square.');
+    if (result === 'removed') return step(() => next, `Took ${owner.name} off the board`);
     const at: RuleTarget = { kind: 'square', gridId: on.id, square: markKey(on, square) };
-    step(
-      () => next,
-      result === 'removed'
-        ? `Took ${owner.name} off the board`
-        : `Placed ${owner.name} in ${targetName(puzzle, at)}`,
-    );
-    if (result !== 'placed') return;
+    const text = `Placed ${owner.name} in ${targetName(puzzle, at)}`;
+    const crossed = crossLines(next, puzzle, owner.id);
+    // Together with the X marks it is one step, so one undo takes all of it back.
+    if (look.crossLines === 'on' && crossed.count) {
+      step(() => crossed.board, `${text}, with X on ${squaresText(crossed.count)}`);
+    } else step(() => next, text);
+    if (look.crossLines === 'ask' && crossed.count) {
+      const ask = () => setDialog({ kind: 'cross', personId: owner.id });
+      if (held) afterRelease(ask);
+      else ask();
+    }
     snap();
     // They're done, so the next tap shouldn't mark them somewhere else.
     setOwnerId(undefined);
@@ -383,7 +402,6 @@ export function Player(props: {
       ownerId: markTool === 'erase' && !eraseOwner ? undefined : ownerId,
       onlyOwner: eraseOwner,
       symbol,
-      xOnObjects: look.xOnObjects,
     });
     if (action) mark(on, [square], action);
     else if (!ownerId && markTool !== 'x' && markTool !== 'symbol') {
@@ -541,10 +559,11 @@ export function Player(props: {
   }, []);
 
   const choose = (on: Grid, squares: string[], add: boolean) => {
-    const open = openSquares(on);
+    // Also the ones with objects, which can take an X.
+    const there = new Set(boardSquares(on));
     const next = new Set(chosen.get(on.id));
     for (const square of squares) {
-      if (add && open.has(square)) next.add(square);
+      if (add && there.has(square)) next.add(square);
       if (!add) next.delete(square);
     }
     setChosen(new Map(chosen).set(on.id, next));
@@ -622,6 +641,12 @@ export function Player(props: {
     shownRule,
     showRule,
     openNote,
+    setComplete: (on) => {
+      state.change((a) => annotate(a, { status: on ? 'finished' : 'in-progress' }));
+      if (!on) return;
+      setCelebrating(true);
+      celebrate();
+    },
     toggleStruck: (id) =>
       state.change((a) => {
         const struck = a.struckPeople.includes(id);
@@ -697,7 +722,7 @@ export function Player(props: {
               setMessage('Choose a person first.');
             }
           }}
-          onHold={(square) => place(g, square)}
+          onHold={(square) => place(g, square, true)}
           onBlocked={(name) => setMessage(`${name}: nobody can be here.`)}
           onRoom={(roomId, shift) => {
             if (picking || shift) pick({ kind: 'room', roomId });
@@ -860,11 +885,6 @@ export function Player(props: {
                 state.reopen(id);
               }}
               onStartOver={() => setDialog({ kind: 'restart' })}
-              onFinish={() => {
-                state.change((a) => annotate(a, { status: 'finished' }));
-                setCelebrating(true);
-                celebrate();
-              }}
               timer={timer}
               onTimer={(on) => changeSettings({ timer: on })}
             />
@@ -1003,6 +1023,34 @@ export function Player(props: {
             )
           );
         })()}
+      {dialog?.kind === 'cross' && (
+        <Sheet title="X the row and column?" onClose={() => setDialog(undefined)}>
+          <p>
+            This puts an X on {squaresText(crossLines(live, puzzle, dialog.personId).count)} in{' '}
+            {owners.get(dialog.personId)?.name}’s row and column. Undo takes them off again.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button className="button px-4" onClick={() => setDialog(undefined)}>
+              No
+            </button>
+            <button
+              className="button primary px-4"
+              onClick={() => {
+                const { personId } = dialog;
+                const { count } = crossLines(live, puzzle, personId);
+                const name = owners.get(personId)?.name ?? '';
+                step(
+                  (now) => crossLines(now, puzzle, personId).board,
+                  `X on ${squaresText(count)} in ${name}’s row and column`,
+                );
+                setDialog(undefined);
+              }}
+            >
+              Yes
+            </button>
+          </div>
+        </Sheet>
+      )}
       {(dialog?.kind === 'clear' || dialog?.kind === 'restart') && (
         <Sheet
           title={dialog.kind === 'clear' ? 'Clear the board?' : 'Start over?'}

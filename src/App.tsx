@@ -392,6 +392,16 @@ export function App() {
           </button>
           <span className="header-sep wide-only" aria-hidden="true" />
           <button
+            className="button ghost wide-only px-3"
+            aria-label="Print"
+            title="Print this board"
+            onClick={() => setExtra('print')}
+            disabled={!draft}
+          >
+            <Icon name="print" size={18} />
+            <span className="roomy-only">Print</span>
+          </button>
+          <button
             className="button ghost wide-only"
             aria-label="Settings"
             title="Settings"
@@ -641,12 +651,17 @@ export function App() {
         {extra === 'settings' && <SettingsSheet onClose={() => setExtra(undefined)} />}
         {extra === 'help' && <HelpSheet onClose={() => setExtra(undefined)} />}
         {extra !== 'print' && draft && (
-          <PrintAnyway puzzle={draft.puzzle} board={playing ? marks.attempt?.board : undefined} />
+          <PrintAnyway
+            puzzle={draft.puzzle}
+            board={playing ? marks.attempt?.board : undefined}
+            notes={playing ? marks.attempt?.notes : undefined}
+          />
         )}
         {extra === 'print' && draft && (
           <PrintSheet
             puzzle={draft.puzzle}
             board={marks.attempt?.board}
+            notes={marks.attempt?.notes}
             onClose={() => setExtra(undefined)}
           />
         )}

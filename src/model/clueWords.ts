@@ -1,3 +1,4 @@
+import { readFloor } from './floors.ts';
 import { parseSquare, squareKey } from './geometry.ts';
 import { objectType } from './objects.ts';
 import type { Person, Puzzle } from './puzzle.ts';
@@ -500,7 +501,7 @@ export function termSquares(puzzle: Puzzle, term: string): Map<string, Set<strin
       }
       if (term === 'water') {
         for (const [square, floor] of Object.entries(grid.floors)) {
-          if (floor === 'water' || floor === 'waves') found.add(square);
+          if (['water', 'waves'].includes(readFloor(floor).base)) found.add(square);
         }
       }
       return [grid.id, found];

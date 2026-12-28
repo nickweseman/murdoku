@@ -65,11 +65,11 @@ const MARKING: [string, ReactNode][] = [
   ['Strike', 'Drag over their initials to cross them out, and again to bring them back.'],
   [
     'X',
-    'Nobody else can be there. Initials come back when the X goes. The right mouse button does the same.',
+    'Nobody else can be there. It can go on furniture too, where it is lighter. Initials come back when the X goes. The right mouse button does the same.',
   ],
   [
     'Place',
-    'Hold a square still, or use Place. Their row and column are shaded; you put every X yourself.',
+    'Hold a square still, or use Place. Their row and column are shaded. Settings can also X those squares for you, always or after asking.',
   ],
   ['Squares', 'Choose squares first, then tap people to add or remove them.'],
   [
@@ -82,6 +82,10 @@ const MARKING: [string, ReactNode][] = [
     'Label an important moment. Later you can look at it or go back, and the path you left stays available.',
   ],
   ['Try it both ways', 'Under History, try two ideas side by side.'],
+  [
+    'Print',
+    'Use the printer at the top, or tap the title and then Print. Turning the paper sideways makes a wide board larger.',
+  ],
   [
     'Keys',
     'A person’s letter chooses them, X the X tool, arrows move, Space marks, Enter places, Delete clears, [ and ] switch grids, Ctrl+Z undoes.',

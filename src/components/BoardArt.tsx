@@ -1,7 +1,8 @@
-import { memo, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { memo, useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 import { parseSquare } from '../model/geometry.ts';
 import { factor, useSettings } from '../lib/settings.ts';
-import { floorType, FLOORS } from '../model/floors.ts';
+import { floorTransform, floorType, FLOORS, readFloor } from '../model/floors.ts';
+import { fontCss } from '../model/fonts.ts';
 import type { RoomLabel } from '../model/labels.ts';
 import { stackedObjects } from '../model/objects.ts';
 import type { Grid } from '../model/puzzle.ts';
@@ -319,6 +320,9 @@ function floorAreas(grid: Grid) {
   return [...areas].map(([floor, squares]) => ({
     ...floorType(floor),
     path: squaresPath(squares),
+    transform: floorTransform(floor),
+    /** Ends the name of its pattern. One that isn't scaled or turned uses that of the type. */
+    pattern: floorTransform(floor) ? floor.replace('~', '-') : readFloor(floor).base,
   }));
 }
 
@@ -357,8 +361,15 @@ export function Floor(props: { grid: Grid; defs: string; tints?: boolean; onPape
           </g>
         );
       })}
-      {floors.map(({ id, path, color, tinted }) => (
+      {floors.map(({ id, path, color, tinted, transform, pattern }) => (
         <g key={id}>
+          {transform && (
+            <pattern
+              id={`${defs}-floor-${pattern}`}
+              href={`#${defs}-floor-${readFloor(id).base}`}
+              patternTransform={transform}
+            />
+          )}
           <path
             d={path}
             fill={color}
@@ -366,7 +377,7 @@ export function Floor(props: { grid: Grid; defs: string; tints?: boolean; onPape
             stroke={color}
             strokeWidth={tinted ? 0 : 0.02}
           />
-          <Texture d={path} pattern={`${defs}-floor-${id}`} strength={strength} />
+          <Texture d={path} pattern={`${defs}-floor-${pattern}`} strength={strength} />
         </g>
       ))}
       <path
@@ -382,10 +393,20 @@ export function Floor(props: { grid: Grid; defs: string; tints?: boolean; onPape
 
 /** Squares of a floor type, for its button. */
 export function FloorSwatch({ id }: { id: string }) {
+  const pattern = useId();
   return (
     <svg viewBox="0 0 1 1" className="h-9 w-9 rounded-md" aria-hidden="true">
       <rect width="1" height="1" fill={id ? floorType(id).color : '#fffdf6'} />
-      {TEXTURES[id]}
+      <pattern
+        id={pattern}
+        width="1"
+        height="1"
+        patternUnits="userSpaceOnUse"
+        patternTransform={floorTransform(id) || undefined}
+      >
+        {TEXTURES[readFloor(id).base]}
+      </pattern>
+      <rect width="1" height="1" fill={`url(#${pattern})`} />
       <rect
         width="1"
         height="1"
@@ -481,7 +502,9 @@ export function NameBox(props: {
 }) {
   const { label, lit = false } = props;
   const { x, y, width, height } = label;
-  const size = factor(useSettings().labelSize, 0.6, 1.5);
+  const look = useSettings();
+  const size = factor(look.labelSize, 0.6, 1.5);
+  const font = label.font ?? look.labelFont;
   return (
     <g transform={`translate(${x} ${y}) scale(${size}) translate(${-x} ${-y})`}>
       <g className={label.named ? undefined : 'name-hint'}>
@@ -503,6 +526,10 @@ export function NameBox(props: {
           dy=".35em"
           textAnchor="middle"
           fontSize={label.fontSize}
+          fontFamily={fontCss(font)}
+          // Wider letters than the box was measured for are squeezed into it.
+          textLength={font === 'sans' ? undefined : label.text.length * label.fontSize * 0.54}
+          lengthAdjust="spacingAndGlyphs"
           fontWeight={label.named ? 700 : 500}
           letterSpacing={label.named ? '-.012em' : undefined}
           fill={label.named ? INK : '#6b6272'}

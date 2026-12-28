@@ -1,9 +1,18 @@
-import { FLOORS } from '../model/floors.ts';
-import type { Grid } from '../model/puzzle.ts';
+import { FONTS } from '../model/fonts.ts';
+import type { Grid, Room } from '../model/puzzle.ts';
 import { areasOfRoom, changeRoom, paintFloor, ROOM_TINTS, separateAreas } from '../model/rooms.ts';
-import { FloorSwatch } from './BoardArt.tsx';
+import { FloorPicker } from './FloorPicker.tsx';
 import { Sheet } from './Sheet.tsx';
 import { TextField } from './TextField.tsx';
+
+const LABEL_SIZES: [number, string][] = [
+  [0.6, 'Tiny'],
+  [0.8, 'Small'],
+  [1, 'Usual'],
+  [1.25, 'Large'],
+  [1.6, 'Larger'],
+  [2, 'Huge'],
+];
 
 /** Everything about one room besides its name: color, floor, type and joined areas. */
 export function RoomMenu(props: {
@@ -20,6 +29,8 @@ export function RoomMenu(props: {
   const types = [...new Set(grid.rooms.flatMap((r) => r.type ?? []))];
   const floors = new Set(room.squares.map((square) => grid.floors[square] ?? ''));
   const areas = areasOfRoom(grid, roomId).length;
+  const setLook = (look: Room['labelLook']) =>
+    onEdit((g) => changeRoom(g, roomId, { labelLook: { ...room.labelLook, ...look } }));
 
   return (
     <Sheet title={room.name || 'Room'} onClose={props.onClose}>
@@ -41,6 +52,40 @@ export function RoomMenu(props: {
           <option key={type} value={type} />
         ))}
       </datalist>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-(--text-muted)">Letters of the name</span>
+          <select
+            className="field"
+            value={room.labelLook?.font ?? ''}
+            onChange={(event) => setLook({ font: event.target.value || undefined })}
+          >
+            <option value="">As in Settings</option>
+            {FONTS.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-sm text-(--text-muted)">Size of the name</span>
+          <select
+            className="field"
+            value={room.labelLook?.size ?? 1}
+            onChange={(event) => {
+              const size = Number(event.target.value);
+              setLook({ size: size === 1 ? undefined : size });
+            }}
+          >
+            {LABEL_SIZES.map(([size, name]) => (
+              <option key={size} value={size}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <fieldset>
         <legend className="mb-1 text-sm text-(--text-muted)">Color</legend>
         <div className="grid grid-cols-6 gap-2">
@@ -58,19 +103,11 @@ export function RoomMenu(props: {
       </fieldset>
       <fieldset>
         <legend className="mb-1 text-sm text-(--text-muted)">Floor</legend>
-        <div className="grid grid-cols-4 gap-2">
-          {[{ id: '', name: 'Plain' }, ...FLOORS].map(({ id, name }) => (
-            <button
-              key={id}
-              className="floor-button"
-              aria-pressed={floors.size === 1 && floors.has(id)}
-              onClick={() => onEdit((g) => paintFloor(g, room.squares, id || undefined))}
-            >
-              <FloorSwatch id={id} />
-              {name}
-            </button>
-          ))}
-        </div>
+        <FloorPicker
+          className="grid grid-cols-4 gap-2"
+          value={floors.size === 1 ? [...floors][0] : undefined}
+          onChange={(floor) => onEdit((g) => paintFloor(g, room.squares, floor || undefined))}
+        />
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <button className="button px-3" onClick={props.onSelect}>

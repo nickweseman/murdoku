@@ -1,7 +1,12 @@
 import { useId, useMemo } from 'react';
-import { useSettings } from '../../lib/settings.ts';
 import type { BoardState } from '../../model/attempt.ts';
-import { gridSquare, openSquares, shownMarks, withoutAbsent } from '../../model/play.ts';
+import {
+  furnishedSquares,
+  gridSquare,
+  openSquares,
+  shownMarks,
+  withoutAbsent,
+} from '../../model/play.ts';
 import type { Grid, Puzzle } from '../../model/puzzle.ts';
 import { Face, FaceClip, Letter, Marks, ownersOf } from './PlayBoard.tsx';
 
@@ -14,7 +19,6 @@ export function BoardMarks(props: {
   faces?: boolean;
 }) {
   const { puzzle, grid } = props;
-  const { xOnObjects } = useSettings();
   const clip = useId();
   const board = useMemo(() => withoutAbsent(puzzle, props.board), [puzzle, props.board]);
   const owners = useMemo(
@@ -22,6 +26,7 @@ export function BoardMarks(props: {
     [puzzle.people, board.lists.custom],
   );
   const open = openSquares(grid);
+  const furnished = furnishedSquares(grid);
   const placed = Object.entries(board.placements).flatMap(([id, place]) => {
     const square = gridSquare(grid, place.square);
     const owner = owners.get(id);
@@ -30,9 +35,15 @@ export function BoardMarks(props: {
   const taken = new Set(placed.map(({ square }) => square));
   return (
     <>
-      {shownMarks(board, grid, xOnObjects).map(({ square, marks }) =>
+      {shownMarks(board, grid).map(({ square, marks }) =>
         taken.has(square) ? null : (
-          <Marks key={square} square={square} marks={marks} owners={owners} />
+          <Marks
+            key={square}
+            square={square}
+            marks={marks}
+            owners={owners}
+            lightX={furnished.has(square)}
+          />
         ),
       )}
       {props.faces && <FaceClip id={clip} />}

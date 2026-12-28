@@ -10,6 +10,7 @@ import { addObject, toggleOccupiable } from '../src/model/objects.ts';
 import {
   changePresent,
   clearBoard,
+  crossLines,
   fillSquares,
   hiddenByEdit,
   marginTexts,
@@ -55,12 +56,11 @@ let ids = 0;
 const context = () => ({ newId: () => `r${ids++}`, remembered: [] });
 
 describe('marks on a still or open board', () => {
-  it('shows only the X on an object, and only while that is allowed', () => {
+  it('shows only the X on an object', () => {
     const grid = addObject(createGrid(6, 6), 'lamp', ['1,1'], 'lamp');
     const marks = { owners: { ann: 'possible' as const }, x: true, symbols: ['star' as const] };
     const board = { marks: { [grid.id]: { '1,1': marks, '2,2': marks } } };
-    expect(shownMarks(board, grid, false)).toEqual([{ square: '2,2', marks }]);
-    expect(shownMarks(board, grid, true)).toEqual([
+    expect(shownMarks(board, grid)).toEqual([
       { square: '2,2', marks },
       { square: '1,1', marks: { ...marks, symbols: [] } },
     ]);
@@ -95,6 +95,37 @@ const stroke = (
 };
 const row = (n: number) => Array.from({ length: 6 }, (_, c) => `${n},${c}`);
 
+describe('X marks on the lines of a placed person', () => {
+  it('covers furniture and keeps initials, and leaves other people alone', () => {
+    const { puzzle, grid, andy, irene } = setup();
+    let board = stroke(emptyBoard(), grid, ['1,3'], 'mark', { ownerId: andy });
+    board = placePerson(board, grid, irene, '4,0').board;
+    board = placePerson(board, grid, andy, '1,0').board;
+    const { board: crossed, count } = crossLines(board, puzzle, andy);
+    // Five more in the row, one of them a table, and five in the column less the one that is taken.
+    expect(count).toBe(9);
+    expect(marksAt(crossed, grid, '1,1')!.x).toBe(true);
+    expect(marksAt(crossed, grid, '1,3')).toMatchObject({
+      x: true,
+      owners: { [andy]: 'possible' },
+    });
+    expect(marksAt(crossed, grid, '1,0')).toBeUndefined();
+    expect(marksAt(crossed, grid, '4,0')).toBeUndefined();
+    expect(crossed.placements).toEqual(board.placements);
+    expect(crossLines(crossed, puzzle, andy)).toEqual({ board: crossed, count: 0 });
+  });
+
+  it('does nothing for somebody who isn’t placed, and follows lines onto other grids', () => {
+    const { puzzle, grid, andy } = setup();
+    expect(crossLines(emptyBoard(), puzzle, andy).count).toBe(0);
+    const second = createGrid(6, 6);
+    const both = { ...puzzle, grids: [grid, second] };
+    const { board } = placePerson(emptyBoard(), grid, andy, '3,3');
+    expect(crossLines(board, both, andy).count).toBe(10);
+    expect(crossLines(board, { ...both, multiGridShading: 'rows' }, andy).count).toBe(16);
+  });
+});
+
 describe('marking', () => {
   it('adds ten marks in one drag, and one undo removes them all', () => {
     const { puzzle, grid, andy } = setup();
@@ -124,7 +155,7 @@ describe('marking', () => {
     expect(marksAt(restored, grid, '3,0')!.owners[andy]).toBe('possible');
   });
 
-  it('keeps initials under an X and refuses marks on blocking objects', () => {
+  it('keeps initials under an X, and lets only an X onto blocking objects', () => {
     const { grid, andy } = setup();
     let board = stroke(emptyBoard(), grid, row(1), 'mark', { ownerId: andy });
     expect(marksAt(board, grid, '1,1')).toBeUndefined();
@@ -135,7 +166,7 @@ describe('marking', () => {
       x: true,
       symbols: [],
     });
-    expect(marksAt(board, grid, '1,1')).toBeUndefined();
+    expect(marksAt(board, grid, '1,1')).toEqual({ owners: {}, x: true, symbols: [] });
     expect(stroke(board, grid, row(1), 'x')).toEqual(before);
   });
 
