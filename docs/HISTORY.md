@@ -16,6 +16,24 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 8, the second audit list and the visual polish (2026-12-24):** approved together, shortly after build `5b4664f` went live, without
   saying what was tried.
 
+### Print check record (2026-12-28)
+
+The owner asked for examples to be printed and checked for the computer and the iPhone.
+
+- **Groups were missing on paper.** 21 boards have clues about knights, guards and so on, but print didn't say who is one. A person's group
+  and traits now stand behind the name (`printedFacts`).
+- **One or two people alone on a second page.** At 10 mm margins 26 of the 238 boards ran over a Letter page. From nine people on, the board
+  is at most 122 mm high instead of 135 and the text is 10 pt instead of 11. Every board with up to 13 people and one grid now fits.
+- **16×16 boards** need two pages anyway: the board now fills the first, and all clues are on the second. The train case with four grids
+  keeps its clues together on the third page.
+- `@page` sets margins of 10 mm, so they don't depend on the device where the browser follows it.
+
+**How it was checked:** the printed height of all 238 boards in headless Edge on Letter (10 mm, 0.5 and 0.75 inch) and A4 (10 mm); PDFs of
+hard cases; the Print dialog at 390×844 in dark mode, in color, black and white, and without clues. At 0.75 inch, which stands for a browser
+that ignores `@page`, five boards still run over by 1 to 7 mm.
+
+**Not checked:** a real iPhone, whose Safari lays out pages by itself, a real printer, and a marked board.
+
 ### Interface polish pass record (2026-12-25)
 
 "Change 7" in `SPEC.md`, plan approved 2026-12-25 before code changes. No saved data, sync, print output or game rules changed.

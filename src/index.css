@@ -2001,6 +2001,9 @@ select.field {
   display: none;
 }
 @media print {
+  @page {
+    margin: 10mm;
+  }
   /* The dark colors are only for screens, so everything is light here. */
   :root {
     color-scheme: light;
@@ -2058,6 +2061,23 @@ select.field {
   .print-page[data-clues='true'] figure > svg {
     max-height: 135mm;
   }
+  /* Room for twelve people under the board, also on Letter. */
+  .print-page[data-clues='true'][data-tight='true'] figure > svg {
+    max-height: 122mm;
+  }
+  .print-page[data-tight='true'] {
+    font-size: 10pt;
+    line-height: 1.25;
+  }
+  .print-page[data-tight='true'] figure {
+    margin: 3mm 0;
+  }
+  .print-page[data-tight='true'] li {
+    margin-bottom: 1.5mm;
+  }
+  .print-page .print-apart {
+    break-before: page;
+  }
   /* Also on Letter, which is shorter than A4. */
   .print-page figure[data-half='true'] > svg {
     max-height: 98mm;
@@ -2088,6 +2108,14 @@ select.field {
     flex: none;
     width: 11mm;
     height: 11mm;
+  }
+  .print-page[data-tight='true'] .portrait {
+    width: 9mm;
+    height: 9mm;
+  }
+  .print-page[data-tight='true'] .initial {
+    width: 7mm;
+    height: 7mm;
   }
 }
 

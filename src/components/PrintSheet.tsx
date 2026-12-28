@@ -6,6 +6,7 @@ import { gridTitle } from '../model/grids.ts';
 import { roomLabels } from '../model/labels.ts';
 import { puzzleTitle } from '../model/library.ts';
 import { stackedObjects } from '../model/objects.ts';
+import { printedFacts, printLayout } from '../model/printLayout.ts';
 import type { Grid, Puzzle } from '../model/puzzle.ts';
 import { BoardDefs, Floor, LineNumbers, NameBox, Walls } from './BoardArt.tsx';
 import { PlacedArt } from './ObjectArt.tsx';
@@ -83,6 +84,7 @@ export function PrintAnyway({ puzzle, board }: { puzzle: Puzzle; board?: BoardSt
 function PrintedCase(props: { puzzle: Puzzle; board?: BoardState; choices: Choices }) {
   const { puzzle, board, choices } = props;
   const { source } = puzzle;
+  const { tight, cluesApart, halves } = printLayout(puzzle);
   const about = [
     source.book,
     source.caseNumber && `Case ${source.caseNumber}`,
@@ -90,17 +92,21 @@ function PrintedCase(props: { puzzle: Puzzle; board?: BoardState; choices: Choic
     puzzle.difficulty,
   ].filter(Boolean);
   return (
-    <div className={`print-page ${choices.color ? '' : 'plain'}`} data-clues={choices.clues}>
+    <div
+      className={`print-page ${choices.color ? '' : 'plain'}`}
+      data-clues={choices.clues && !cluesApart}
+      data-tight={tight}
+    >
       <h1>{puzzleTitle(puzzle)}</h1>
       {about.length > 0 && <p>{about.join(' · ')}</p>}
       {puzzle.grids.map((grid, i) => (
-        <figure key={grid.id} data-half={puzzle.grids.length > 1 && grid.rows <= 9}>
+        <figure key={grid.id} data-half={halves.includes(grid.id)}>
           {puzzle.grids.length > 1 && <figcaption>{gridTitle(grid, i)}</figcaption>}
           <StillBoard puzzle={puzzle} grid={grid} board={board} plain={!choices.color} />
         </figure>
       ))}
       {choices.clues && (
-        <>
+        <div className={cluesApart ? 'print-apart' : undefined}>
           {[...puzzle.generalClues, ...puzzle.specialRules].map((text, i) => (
             <p key={i} className="print-line">
               {text}
@@ -113,14 +119,14 @@ function PrintedCase(props: { puzzle: Puzzle; board?: BoardState; choices: Choic
                 <Initial person={person} />
                 <span>
                   <b>{person.name}</b>
-                  {person.isVictim && ' (victim)'}
+                  {printedFacts(person)}
                   <br />
                   {person.clue}
                 </span>
               </li>
             ))}
           </ul>
-        </>
+        </div>
       )}
     </div>
   );
