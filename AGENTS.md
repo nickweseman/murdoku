@@ -65,6 +65,10 @@ The first 45 online puzzles are written out too (“The online puzzles” in `do
 alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. `boards.json` has all 238. The owner has imported
 both, so all 238 boards are in the app.
 
+**Print fixes (2026-12-28)** are pushed (`e07cd36`, `99b1850`); the owner had no time to test them. Still to do: see that the page footer shows
+the last build, and print "Ice Age" (Volume 2, case 61) and a case that used to take two pages from the iPhone. Each should be one page. If
+not, ask for a screenshot of the preview: that wide margins were the cause is a guess.
+
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
 **Small open ends, none urgent:**
