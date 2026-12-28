@@ -37,7 +37,8 @@ not in tests, documents or commit messages either.
 | `test-pages/book/out/` | Pictures for checking. Can be deleted, see “Freeing space” |
 | `scripts/book/` | The tools, and `src/model/transcript.ts` the data format and the conversion |
 
-`data/` exists only on this computer and in its OneDrive. It is the result of the work, so never delete it.
+`data/` and the `batch…` folders are the result of the work, so never delete them. They are in `C:\dev\murdoku` on the laptop and in its nightly backup, which leaves out
+`pages/` and `small/`. The old copy of this project in OneDrive ends before Volume 3; don't work there.
 
 ## Freeing space
 
@@ -54,7 +55,9 @@ Sizes are from 2026-12-24, with 248 pages done. `out/` was deleted that day, whi
 | `tools/` | 75 MB | No. The canvas library that the scripts need is in it |
 
 - Most of `out/` was 214 MB of `.raw` files from the first pages. Only old helper scripts in `book/` (`cache.mjs`, `load.mjs`) use them, not the steps below.
-- Everything here is in OneDrive, so a deletion reaches the cloud and the other computers too. Ask the owner before deleting.
+- Ask the owner before deleting.
+- **The nightly backup stops when `C:\dev` would pass 500 MB.** 88 iPhone photos are 240 MB, and `out/` grew by 106 MB with Volume 3, so clear both once a batch is imported.
+- `photos.py` reads only `book-photos/`. When the owner puts photos in `test-pages/` itself, move them there. Copying them, as was done for Volume 3, keeps everything twice.
 
 ## Setting up (once per computer)
 
@@ -109,7 +112,7 @@ the first page on it, so parts don't overwrite each other.
   objects on one square and a number of people that isn't the shorter side of the grid.
 - Cut the strip beside the fold out of every original HEIC at once, four strips to a sheet, and read all those clues in one go.
 - When a clue speaks of glasses, give **everybody** on that page a `look` with `glasses`, also `none`. Without it the app may draw glasses on somebody at random.
-- When a clue speaks of the back or front of a car, compare which way it faces. The app's cars face right, like those in the book so far.
+- When a clue speaks of the back or front of a car, compare which way it faces. The app's cars and buses face right, and `*` (`flipped`) turns them. In Volume 3 they face both ways.
 
 The scripts of that batch are kept in `test-pages/book/batch/` (git-ignored, because `cases.txt` holds the book's words). Page numbers, corners and folders in them are
 written for photos 8220 to 8249, so copy and change them for the next batch. In order:
@@ -221,7 +224,8 @@ those walls by eye.
 - New objects are explained on postage stamps under the board: a small green square means it can be occupied, a red one that it can't, one for each part of a large object.
 - The small copy shows gray again, but it is pale. A shadow on the page makes whole rows look gray to the check, so compare by eye.
 - With several grids, each has one person per row and one per column, unless the case says otherwise, and anybody can be on any grid.
-  Cases 8, 11, 17, 20, 36 and 39 have two to six grids, some only 2 by 2. Case 20 has fewer people, by its own rule.
+  Cases 8, 11, 17, 20, 36, 39, 43, 51, 54, 56, 75, 78, 79 and 80 have two to six grids, some only 2 by 2. Case 20 has fewer people, by its own rule. In case 51 only one
+  of four small grids counts, and case 45 has more suspects than places, so the warnings about the number of people are expected there.
 - A red and a blue shipping container are two objects (`redcontainer`, `bluecontainer`), because clues tell them apart by color. Another color would need its own.
 - A truck is a `jeep` named Truck, always drawn in one color. Its front is on the right; `*` after the object in `cases.txt` turns it around. Where
   clues need the colors (case 33), a rule in our own words says which truck stands where.
@@ -239,10 +243,24 @@ those walls by eye.
   `write.mjs` uses `protect.mjs`, which refuses to replace finished pages without `--force`, and then saves the old ones first. `rules.mjs` is done; don't run it again.
 - **Cases 35 and 43 to 80:** in `test-pages/book/batch-6/`, `people.txt` (words and people) and `boards.txt` (maps and objects) go through `finish.mjs` (floors and
   corrections) into `cases.txt`, and `write.mjs` makes the data files. Correct a page in `finish.mjs` or `boards.txt`, then run from the top folder
-  `node test-pages/book/batch-6/finish.mjs` and `node test-pages/book/batch-6/write.mjs test-pages/book/batch-6 --force`. For the next pages copy this folder.
-- **Cases 41 and 42:** `test-pages/book/batch-7/`, where `cases.txt` is written by hand. For a few pages that is the shorter way.
+  `node test-pages/book/batch-6/finish.mjs` and `node test-pages/book/batch-6/write.mjs test-pages/book/batch-6 --force`.
+- **Cases 41 and 42:** `test-pages/book/batch-7/`, where `cases.txt` is written by hand. **For the next pages copy this folder**: it is the simplest, and its `write.mjs` knows all objects so far.
 - **Look at the walls with `overlay.py`** (same folder, Python from `venv`): it draws the walls of the data files in red over the straightened photos, as `out/o0.jpg` and on.
   Together with the small copy it found the two mistakes that the check only hinted at.
+
+**Lessons from Volume 3** (80 boards in one day, without helpers):
+
+1. **List the missing objects first.** Look at every page and its stamps before writing data, then add all new objects in one go. They have to be live before the import, so
+   each batch with new ones costs a push and a wait. Try the closest object first; the last two cases needed none.
+2. **Look at the walls three ways:** the check, the red lines of `overlay.py` and the small copy. The check alone gives so many harmless lines on curved pages that two real
+   mistakes (cases 70 and 79) were easy to miss among them. “Differs from the small copy” deserves a look every time; “less sure” seldom means anything.
+3. **Ask of every clue what it needs from the drawing:** a color, a front or a back, seats, glasses or caps. Then check that the app's drawing shows it. If it can't, turn the
+   object, add a type, or write a rule in our own words, and tell the owner about the rule.
+4. **A floor must not look like an object in a clue** (carpet, water, path).
+5. **Open the boards with new drawings in the app once.** The comparison sheets don't show floor patterns, portraits or how names cover things.
+6. **Compare the new `boards.json` with the last one** (`batch-6/same.mjs`, after copying the old file to `out/old-boards.json`). All older boards must be unchanged.
+7. **Check the case numbers for gaps** before saying that a book is complete. Three pages had no photo at first.
+8. **The trial import:** start Vite from this folder on 5174 and open it by address, because `preview_start` by name may serve another copy of the project.
 
 `book.json` names the book of every page that doesn't say otherwise. Pages of another book get `"book": "Murdoku Volume 3"` in their data
 file, spelled the same on each. So one `boards.json` holds all books. Look at the cover, the page headings or the case numbers to tell which
@@ -356,7 +374,7 @@ again without ids. For this batch that is `boards-online.json`.
 | 8352–8361 | Volume 3 | 1–5 | 5 boards made and each compared with its photo, 2026-12-28. 8352 to 8355 are rules pages, 8356 is a first photo of case 1 with a finger on it. Imported by the owner the same day |
 | 8362–8398 | Volume 3 | 6–34, 36–40 | 34 boards made and each compared with its photo, 2026-12-28. 8390 is a second photo of case 32. There are no photos 8377 and 8393, and none of case 35, which came later as 8441. Imported by the owner the same day |
 | 8401–8441 | Volume 3 | 35, 43–80 | 39 boards made and each compared with its photo, 2026-12-28. 8441 is case 35. 8437 and 8439 are the first spreads of cases 79 and 80. Imported by the owner the same day, with cases 1 to 40 |
-| 8442, 8443 | Volume 3 | 41, 42, complete | 2 boards made and each compared with its photo, 2026-12-28. No new objects. Not imported yet |
+| 8442, 8443 | Volume 3 | 41, 42, complete | 2 boards made and each compared with its photo, 2026-12-28. No new objects. Imported by the owner the same day |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Imported by the owner |
 | W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Imported by the owner |
 | P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Imported by the owner |

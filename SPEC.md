@@ -761,9 +761,9 @@ Report accuracy separately for grid size, walls, objects, occupancy, room names 
 
 ## Known unknowns
 
-Neither of these blocks the build.
+None of these blocks the build.
 
-- The official site doesn’t say how rows and columns work in Volume 3 multi-grid cases. The builder setting covers both possibilities.
+- Answered on 2026-12-28 by the rules pages of Volume 3: each grid has its own rows and columns, unless a case says otherwise. The ready-made boards use that setting; the builder still offers both.
 - Real book pages haven’t been tested with photo import. Printed and photographed official printables stand in for them.
 
 ## Sources

@@ -726,3 +726,26 @@ A full codebase audit found 18 bugs across sync/storage, play mode, builder/mode
 - **Photo and reading:** `useStraightened` reference-counts active consumers before evicting `blob:` URLs from the cache. `findPortraits` matches pre-existing people with `plain(...)` like `addText`. `useReading.draw` guards `onDone` and `onProblem` against board switches.
 - **UI shell and CSS:** `Library` derives an active difficulty filter that resets when the chosen difficulty disappears. Fallback "New board" when `!canSave` replaces the full puzzle instead of only `grids[0]`. `CaseDetails` lifts `openPersonId` and `App` clears `personId` on `onRead`. `index.css` adds `textarea.field` vertical padding and `.button.justify-start`.
 - **Checks:** `npm test` (398/398, including 4 new regression tests), `npm run build` (typecheck + Vite build), and `npm run format:check`. Not checked in a real browser, on a phone, or on the live site.
+
+## Volume 3 record (2026-12-28)
+
+Part of "Change 5" in `SPEC.md`. The owner photographed the whole book (IMG_8352 to 8443, 88 photos) and imported all 80 boards the same day.
+
+| Commit | What |
+| --- | --- |
+| `7c3a6c7` | Cases 1 to 5; the objects `redcontainer` and `bluecontainer` |
+| `0bca42a` | Cases 6 to 40 without 35; 15 objects in `art/tour.tsx`; boards from 2 squares a side (`MIN_SIDE` in `geometry.ts`) |
+| `ba3d42e` | Cases 35 and 43 to 80; 37 objects in `art/world.tsx`, blue and white cars in `art/stretch.tsx`; the changes below |
+| `86168c4` | Cases 41 and 42, notes only |
+
+- **Page data** (`transcript.ts`): `rotation` turns an object of one square, and `innerWalls` holds a wall with the same area on both sides. `check.mjs` knows inner walls.
+- **Catalog:** `arch` on an object type means that squares under its middle can stay free. Only `eiffeltower` has it.
+- **Clue words:** `ALSO` in `clueWords.ts` has the words for the new objects. “Vehicle” points to nothing; case 42 uses it.
+- **Nothing in saved boards changed**, and no migration was needed. The 238 older boards came out the same.
+- **Rules in our own words**, where the app's drawing can't show what a clue needs: which truck stands where (case 33), what the book's portraits show (case 61), and which end of a car
+  or bus is the front (case 80).
+- **Checked:** every board beside its photo; the walls of cases 35 to 80 also with red lines over the photos; importing in the built-in Chromium, except cases 41 and 42, which only went
+  through the app's import code. 410 tests, build and format check.
+- **Not checked:** the new drawings in Edge, on a phone or on paper, and cases with several grids on a phone.
+- **The work moved** from the OneDrive copy to `C:\dev\murdoku` during the first batch, after a session had been opened in the wrong folder.
+- **How to do the next book:** “Lessons from Volume 3” in `docs/BOOK-PAGES.md`.

@@ -9,7 +9,7 @@ address and names because the repo is public. One phase at a time; stop at each 
 the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
-## Status (as of 2026-12-25)
+## Status (as of 2026-12-28)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
 wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, all 80 of Volume 3, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
@@ -38,7 +38,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
 - `npm test` 410/410. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
-  "Done when": entering a real Volume 3 case with several grids.
+  "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
   5, 9, 16, 19, 20, 25, 33), the rest are in "Second bug fix record" in `docs/HISTORY.md`.
 - The last four items of that list (answers after Undo, enlarged clue, board polish, library) are fixed too: "Third bug fix record" in
@@ -48,8 +48,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Eight bugs found in a review on 2026-12-25 are fixed, four of them from Change 7: "Fourth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Eighteen bugs found in a second review on 2026-12-25 are fixed with regression tests: "Fifth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Print was checked and fixed on 2026-12-28 with all 238 boards: "Print check record" in `docs/HISTORY.md`. Not yet on real paper or from a real iPhone.
-- Volume 3 is complete (2026-12-28): 80 boards. The owner has imported all but cases 41 and 42. It needed 56 new objects (two containers, 15 in `art/tour.tsx`, 39 mostly in
-  `art/world.tsx`) and boards from 2 squares a side instead of 4 (`MIN_SIDE` in `geometry.ts`).
+- Volume 3 is complete (2026-12-28): 80 boards, all imported by the owner. With them came 56 objects and boards from 2 squares a side: "Volume 3 record" in `docs/HISTORY.md`.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
@@ -62,14 +61,12 @@ and the three books are complete.
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
 it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 to 3 are complete; the last photo used is 8443. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
 
-The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
+**Nothing is waiting to be imported.** The owner has all 318 boards in the app: Volumes 1 and 2, the online puzzles and the printables since 2026-12-24, Volume 3 since 2026-12-28.
 
 The first 45 online puzzles are written out too (“The online puzzles” in `docs/BOOK-PAGES.md`), alone in `test-pages/book/boards-online.json`. The next 25 and the 8 printables are
-alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. The owner has imported
-both, so those 238 boards are in the app.
+alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24.
 
-**To import (2026-12-28):** `test-pages/book/boards-41-and-42.json`, the last two boards of Volume 3. They need no newer build. `boards-volume-3.json` has all 80
-of that book and `boards.json` all 318; boards that were imported before are recognized.
+`boards-volume-3.json` has the 80 boards of Volume 3 and `boards.json` all 318. Importing them again is harmless: boards that are there are recognized.
 
 **Print fixes (2026-12-28)** are pushed (`e07cd36`, `99b1850`); the owner had no time to test them. Still to do: see that the page footer shows
 the last build, and print "Ice Age" (Volume 2, case 61) and a case that used to take two pages from the iPhone. Each should be one page. If
