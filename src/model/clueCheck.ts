@@ -622,7 +622,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
       text: kind === 'noble' ? 'Nobles are in a royal area.' : 'Villagers aren’t in a royal area.',
       test: (spots) => {
         const me = spots.get(person.id);
-        return me ? inRoom(crowned)(me, spots) === (kind === 'noble') : 'waiting';
+        if (!me) return 'waiting';
+        // Whether it holds for the victim too isn't known, so a victim is never called wrong by it.
+        const fits = inRoom(crowned)(me, spots) === (kind === 'noble');
+        return fits || (person.isVictim ? 'unclear' : false);
       },
     });
   }

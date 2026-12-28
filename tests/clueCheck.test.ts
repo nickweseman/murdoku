@@ -263,13 +263,16 @@ describe('checking clues', () => {
   });
 
   it('keeps nobles in and villagers out of royal areas', () => {
-    const say = (group: string, square: string) =>
-      judge('', [['Ann', square, { group }]], {}, [], 'Royal');
+    const say = (group: string, square: string, isVictim = false) =>
+      judge('', [['Ann', square, { group, isVictim }]], {}, [], 'Royal');
     expect(say('Noble', '1,1')).toBe('fits');
     expect(say('Noble', '1,4')).toBe('broken');
     expect(say('Villager', '1,1')).toBe('broken');
     expect(say('Villager', '1,4')).toBe('fits');
     expect(say('Knight', '1,1')).toBe('nothing');
+    // Not known for the victim, so that is left to the player.
+    expect(say('Noble', '1,4', true)).toBe('unread');
+    expect(say('Noble', '1,1', true)).toBe('fits');
   });
 
   it('says nothing is wrong where the player has to find out what is where', () => {

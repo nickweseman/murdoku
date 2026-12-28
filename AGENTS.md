@@ -33,7 +33,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
-| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; built, awaiting sign-off | – |
+| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -56,7 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is built, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is built and waits for the same; see “Change 9 record” there. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`.
+**Change 9 (Check)** is built and waits for the same; see “Change 9 record” there. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 

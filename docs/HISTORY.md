@@ -26,6 +26,8 @@ What was asked for is "Change 9" in `SPEC.md`. Nothing new is saved. `checkBasic
   In the other cases no contradiction was found; for 15 the search ran out of time. About three quarters of the sentences about people are read.
 - **Royal areas:** three cases of Volume 2 had several arrangements until nobles were kept in areas with a crown and villagers out. With that each has one, and
   none of the 17 boards with such areas has a contradiction. One case prints the rule.
+  Each part was then left out in turn: cases 1, 2 and 5 need the part about nobles, and case 5 also the part about villagers. No case shows whether it holds for a
+  victim who is a noble or a villager (cases 1, 8, 10, 11 and 14), so there the rule is listed as not checked instead of broken.
 - **Not read:** roles that aren't on the board (outlaws, tasks), clues about what another person did, "it", and rules in free text.
 
 **Not checked:** the owner’s Edge and a real phone. Wordings that only appear in cases that aren't read completely are less certain.

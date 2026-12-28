@@ -720,7 +720,7 @@ Checking the puzzle was asked for as well: see Change 9.
 - **Basics:** who isn’t placed, and which rows and columns hold more than one person. Lines run over several grids when the case says so.
 - **Clues:** each sentence is read as a whole or not at all. The result lists clues that don’t fit, counts those that do, and counts those that wait for somebody to be placed.
 - **Not checked:** every sentence in other words is listed for the player to judge. The app never guesses at one.
-- **Royal areas:** where areas have a crown, nobles must be in one and villagers can’t be. This is the books’ rule, printed with one case of Volume 2.
+- **Royal areas:** where areas have a crown, nobles must be in one and villagers can’t be. One case of Volume 2 prints this; for the others it follows from the boards. Whether it holds for the victim isn’t known, so a victim is never called wrong by it.
 - **Cases with something to find out**, such as which cave is which: clues can fit, but none is called wrong, because the board isn’t the whole truth there.
 - It never says where somebody belongs, and changes nothing on the board. No answers are stored.
 
