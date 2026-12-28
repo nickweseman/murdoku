@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 114 completely read | exactly one |
-| 3 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`) |
-| 4 completely read | time ran out |
-| 19 partly read | exactly one |
-| 161 partly read | several |
-| 17 partly read | time ran out |
+| 168 completely read | exactly one |
+| 8 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `Gondola Ride`, `The Stamps Collector`, `The Submarine`, `The Granaries`) |
+| 20 completely read | time ran out |
+| 24 partly read | exactly one |
+| 86 partly read | several |
+| 12 partly read | time ran out |
 | 0 | none |
 
-2919 of 3418 sentences about people are read (85%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3154 of 3417 sentences about people are read (92.3%), counting the added ones about crowned areas (up from 2919 / 85.4%). A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -98,7 +98,12 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 - "Beside a chairlift" was impossible, because each chairlift has walls around it.
 - A case whose room has to be furnished by the player was called wrong.
 - Three completely read cases of Volume 2 had several arrangements. With the rule for crowned areas each has one.
-- Three completely read cases (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`) have several arrangements even with all printed clues read — likely board-transcript or water/object details in `boards.json` rather than weak clue reading (e.g. a 4-square `cat` in `The Scribes’ Workshop`).
+- In `The Blockade`, `Florent` (a man) had `"There was a woman one row north of him. She was on a ship."` Reading `"She"` as `Florent` contradicted `"He was on land."` Opposite-gender subject pronouns now refine the person introduced in the previous sentence (or stay unread if no matching referent exists), never applying to `me`.
+- In `Kaiten Sushi`, the Conveyor Belt special rule (`"Anyone who is adjacent to a plate on the belt is considered to be beside that plate"`) requires cross-wall adjacency for plates inside the Conveyor Belt room.
+- In `The Emir’s Villa`, `"The area directly north of him was empty"` walks north past squares of the speaker's own room to the neighboring room directly north.
+- In `The Ski Resort`, `"There was a tree directly to her left and another tree directly to her right"` checks grid-level left/right squares across room borders rather than same-room `beside`.
+- In `Twin Houses`, pluralizing single-letter tagged names turned `"House A"` into `"House as"`, hijacking `"in the same House as Bogna"`. Names ending in a single letter or number are no longer pluralized in `clueWords.ts`.
+- Eight completely read cases (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `Gondola Ride`, `The Stamps Collector`, `The Submarine`, `The Granaries`) have several arrangements even with all printed clues read — driven by unprinted water/boat rules, cross-grid `unclear` directions, `"last remaining position"`, or board-transcript details rather than weak clue reading.
 
 ### The rule for crowned areas
 
@@ -120,7 +125,7 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 - "Several arrangements" only shows that the clues don't contradict each other. A wording that is read too weakly can hide there. `--unproven` lists the read
   wordings that no case with exactly one arrangement contains; look at those first.
 - The test can't notice a mistake in a board and a misread clue that happen to agree.
-- "He" is taken for the person whose clue it is, also after a sentence about somebody else.
+- Same-gender `"He"`/`"She"` after a sentence about another person of the same gender is still taken for the person whose clue it is (opposite-gender pronouns are now guarded and resolved against the previous sentence).
 - "Beside the statue" accepts any statue when there are several.
 - `TO_FIND_OUT` goes by a few words, such as "find out" and "determine".
 - The owner hasn't confirmed any result in the real app yet.
@@ -135,27 +140,27 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 
 ### Additional areas for improvement (as of 2026-12-28)
 
-Of the remaining 499 unread sentences about people, the main groups fall into three buckets:
+Now implemented in `clueCheck.ts` and `clueWords.ts`:
 
-**Can be added directly in `clueCheck.ts`:**
+- **Parsing & name matching:** fixed `expandRooms` capitalized prefixes (`Sauna A, B, or C`, `Room 1, 2, or 3`, `Al’s or Beth’s Dining Room`), parenthesized room names (`Forest (West)`), `St.` sentence splitting, grid names (`House B`, `London`, `Engine Car`), implicit room families (`Tent`, `Car`, `Bedroom`, `Trail`, `Passage`, `Rooms`, etc.), and single-letter tag pluralization.
+- **Adjacent and empty rooms / areas:** `beside an empty room/area`, `beside <Room>, in another area`, `beside <Person>’s area`, `there was an empty Cell beside his`, `the room/area directly <dir> of his/him was empty/occupied`, `not beside the border of his area`, `beside an empty <object>`.
+- **Multi-grid, floor, and island relations:** `in <Grid>`, `in the same position as …`, `on a higher/lower floor than …`, `floor number was higher/lower than …`, `no one was in the same position in the other …`, `same car as A and B`, `four people per car`, `more men in House A than in House B`, `unique number of people per island/bedroom`, `no two people in adjacent columns`, same-city compass direction rule.
+- **Standing / not sitting, sea / land, and inside / outside:** `standing`, `not sitting`, `no one in her room was sitting`, `at sea`, `on land`, `either … or … was at sea; the other was on land`, `neither both inside nor both outside`, plus dynamic inside/outside room definitions from case clues.
+- **Cross-sentence context and pronoun resolution:** opposite-gender subject guard & existential refinement (`There was a woman… She was on a ship.`), `northwest of him`, `both were …`, `they were in the same room`, `not beside it`, `no one was on it`, `beside the same TV/tree/table`, `the other column/row/Elevator/cannon/bed was empty`, `the room on the other side was …`, `everyone there …`.
+- **Compound, comparative, possessive/own-room, and general clues:** `in his own hut`, `in one of Beth’s rooms`, `in their respective apartments`, `either … or …`, `both in a Vineyard, but not the same one`, `not beside a table, but someone else in his area was`, `beside exactly two cacti / of the same object`, `at least N rows north of …`, `more than N columns away`, `column not adjacent to …`, numbered-room parity/order (`The Golf Course`, `The Rice Terrace`), `west/east of the Nile/River`, `each camera had exactly one person beside it`, `each empty row/column contains a …`, `only men/women can be in …`, `all the beds but one were occupied`, and Conveyor Belt cross-wall adjacency.
 
-- **Adjacent and empty rooms / areas (~16 sentences):** "beside an empty area", "beside the Road, in another area", "beside Damien's area", "there was an empty Cell beside his", "the room directly south of his was occupied". Needs a room-adjacency helper (two rooms sharing a wall edge, or a square bordering another room's wall).
-- **Multi-grid, floor, and island relations (~24 sentences):** "in the same position as Fatima, on another floor", "on a higher/lower floor than …", "in different rooms/cities", "same car as A and B", "four people per car", "unique number of people per island".
-- **Standing / not sitting (~12 sentences):** "she was standing", "he was not sitting", "no one in her room was sitting". Needs a clear list of which objects count as seats (chairs, sofas, horses, cars — and respecting case notes like "Dragon boat seats do not count as chairs").
-- **Sea / land and inside / outside (~13 sentences):** "at sea", "on land", "not Outside", "neither both inside nor both outside" — mostly driven by room types or water/land rooms.
-- **Cross-sentence and pronoun references (~38 sentences):** "he was not beside it", "both were sitting in a chair", "they were in the same room", "the other column was empty", "someone else was beside the same TV/tree/table", "everyone there …". Right now each sentence is read on its own with no memory of the previous sentence.
-- **Compound and comparative wordings:** "either he or Betsy was on a bed", "she and Claire were both in a Vineyard, but not the same one", "he was not beside a table, but someone else in his area was", "he was beside exactly two cacti", "each camera had exactly one person beside it", "at least five rows north of a bear and in the same column".
+Of the remaining 263 unread sentences about people, most fall into two remaining buckets:
 
 **Blocked by missing board or person data:**
 
-- **Missing `gender` on a suspect with no pronoun in their clue (~20 sentences):** `genderFromClue` now infers gender from `him`/`his`/`her` as well as `he`/`she` (and `clueCheck.ts` falls back to it on already-imported boards), leaving only suspects whose clues have no pronoun at all (e.g. `"The Hunter."` or `"The victim."`).
+- **Missing `gender` on a suspect with no pronoun in their clue (~15 sentences):** e.g. `"The Hunter."` or `"The victim."` on suspects whose clues have no pronoun at all.
 - **Appearance traits (~27 sentences):** "everyone in his area had a beard", "wore glasses", "wearing a cap/hoodie/headphones/necklace". `Person.traits` exists on the model, so once populated on the boards these can be checked directly.
 - **Vehicle / boat seat orientation (~11 sentences):** "front seat of a car/truck", "back of a car", "driver's seat", "westernmost seat of a dragon boat" — depends on knowing which square of a multi-square vehicle is its front.
-- **Possessive / own rooms (~9 sentences):** "in his own hut", "in one of her own rooms", "each in their respective areas" — depends on matching a person's name to a room name.
-- **Three loose completely-read cases:** `The Scribes’ Workshop`, `Alexandria`, and `The Bayou` are worth checking against the printed pages (for example, the 4-square `cat` in `The Scribes’ Workshop`).
+- **Race / order & remaining one-off wordings (~25 sentences):** `"ahead of"`, `"behind"`, `"last of the drivers"`, `"same object type as …"`, `"the person at the Summit"`, `"all other columns with a barrel were empty"`, `"on either a dragon boat or the rowboat"` (missing `rowboat` alias when `boat` is used), `"Living Room"` split across `Living ` + `Room` term, `"Chairlift in her row"` (capitalized room family in `there was a … in her row`).
 
 **Needs player input (not stored on the board):**
 
 - **Outlaws (~109 sentences)** and **tasks / mystery roles (~179 sentences)** — Gatherer, Fisher, Hunter, Toolmaker, Wolf Tamer, Driver, Jockey, Chef, Roman, Gorilla, Office Owner, Guard/Prisoner, Zookeeper/Visitor, Mystery Roles, etc. Because Check never solves and roles aren't stored on the board, these can only be checked if the player marks roles themselves.
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.
+
