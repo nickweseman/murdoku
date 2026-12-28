@@ -21,9 +21,9 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 What was asked for is "Change 9" in `SPEC.md`. Nothing new is saved. `checkBasics` is in `play.ts`, the clues are in `clueCheck.ts`.
 
 - A sentence becomes a test only when all of its words are understood. A test answers yes, no, "waiting" (somebody isn't placed) or "unclear".
-- **How the reading was checked:** without answers to compare with, a script outside the repo looked for arrangements in which all clues that were read are
+- **How the reading was checked:** without answers to compare with, a script (`scripts/clues/check-reading.mjs`, explained in `docs/CLUE-CHECK.md`) looked for arrangements in which all clues that were read are
   true, in all 318 boards. A case with none has a misread clue. That found four mistakes, all fixed. Now 63 cases are read completely and each has exactly one arrangement.
-  In the other cases no contradiction was found; for 15 the search ran out of time. About three quarters of the sentences about people are read.
+  In the other cases no contradiction was found; for 14 the search ran out of time. About three quarters of the sentences about people are read.
 - **Royal areas:** three cases of Volume 2 had several arrangements until nobles were kept in areas with a crown and villagers out. With that each has one, and
   none of the 17 boards with such areas has a contradiction. One case prints the rule.
   Each part was then left out in turn: cases 1, 2 and 5 need the part about nobles, and case 5 also the part about villagers. No case shows whether it holds for a

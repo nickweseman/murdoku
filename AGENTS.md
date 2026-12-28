@@ -33,7 +33,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
-| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` |
+| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c`, `c2fd109` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -55,8 +55,8 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
-**Change 8 (requests after playing)** is built, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is built and waits for the same; see “Change 9 record” there. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
+**Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
+**Change 9 (Check)** is live too and waits for the same. How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
@@ -136,7 +136,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - Letters on the board come from `fonts.ts`: two fonts of the app, the rest from the device. Marks are drawn in lowercase and placed people in
   capitals only on screen; the saved initial doesn't change. `placedLook` replaced the setting `placedAs`, so everybody starts with capitals.
 - `clueCheck.ts` turns each clue sentence into a test of the placements. Wording it doesn't know must stay unread (`test` missing), never half read. After a
-  change there, repeat the check with all boards described under "Change 9 record" in `docs/HISTORY.md`: every case must still have an arrangement that fits.
+  change there, run `node scripts/clues/check-reading.mjs`: no case may be impossible, and every completely read one must have exactly one arrangement (`docs/CLUE-CHECK.md`).
 - `crossLines` in `play.ts` puts X marks on the lines `shadedSquares` shades. The question of "Ask me" waits for the finger to be up (`afterRelease`).
 - Printing with the browser's own command prints the same page as Print, through `PrintAnyway`. The dark colors are only for screens.
 - Objects may overlap and cross walls. Nothing warns about it.
@@ -206,6 +206,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   home-screen icon in the page). `src/lib/useUpdate.ts` registers it. `scripts/make-icons.mjs` draws the PNG icons.
 - `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
 - `scripts/book/`: tools that turn photos of book pages into boards, explained in `docs/BOOK-PAGES.md`. `scripts/book/*.py` needs Pillow.
+- `scripts/clues/check-reading.mjs`: finds misread clues by looking for arrangements that fit, explained in `docs/CLUE-CHECK.md`. It is a solver, so it never goes into the app.
 - `docs/HISTORY.md`: records of closed phases. A phase that closes gets its record there and one line in Status.
 - `tests/`: Vitest. `public/`: icon, manifest, `_headers`.
 - `wrangler.jsonc`: D1 commands only. It has no `pages_build_output_dir` on purpose, so the bindings

@@ -1,0 +1,133 @@
+# How Check works, and how to test it again
+
+Check is the button above the clues in Play ("Change 9" in `SPEC.md`). It says whether the player's placements agree with the
+basics and with the clues. There are no official answers in the app, the repo or the import file, so its reading of the clues
+is tested in another way, described below. Read this before changing `src/model/clueCheck.ts`.
+
+## What Check does
+
+| Part | Where | What it finds |
+| --- | --- | --- |
+| Basics | `checkBasics` in `src/model/play.ts` | People who aren't placed, and rows or columns with more than one person |
+| Clues | `checkClues` in `src/model/clueCheck.ts` | Clues that don't fit, that fit, that wait for somebody, and that aren't read |
+| Screen | `CheckResult` in `src/components/play/CluesTab.tsx` | The result, until the board or the case changes |
+
+Tests: `tests/play.test.ts` ("checking the basics") and `tests/clueCheck.test.ts`.
+
+### The basics
+
+- Somebody whose square was cut away or is blocked now counts as not placed.
+- Lines belong to one grid, unless `multiGridShading` makes rows or columns run over all grids, the same as for shading (`linesRun`).
+- Empty rows and columns are fine; many cases have them. Two people in one line are reported with the remark that a case can allow it.
+- Good basics alone say little: many wrong arrangements have them too.
+
+### The clues
+
+`readClues` turns each sentence of a clue into a test, once per case. `checkClues` runs the tests on the board.
+
+1. The clue is cut into sentences. "The Victim." says nothing about places and is left out.
+2. `spoken` replaces every known name (person, room, object, heading) with a number, using `clueSegments`. So words inside names can't be misread.
+3. `readSentence` handles "not" and sentences that start with "There was". `readPhrase` handles "the only person …", "or", "and", commas and
+   "in the Kitchen" after something else. `readAtom` reads one statement, such as "beside a table".
+4. A sentence is read as a whole or not at all. One word too many leaves `test` missing, and the player sees the sentence under "not checked".
+
+A test answers with one of four values, joined by `all`, `any` and `not`:
+
+| Value | Meaning |
+| --- | --- |
+| `true`, `false` | It fits, or it can't be so whatever happens to the people who are still missing |
+| `waiting` | It depends on somebody who isn't placed |
+| `unclear` | The books don't say how to judge this, so it is shown as not checked |
+
+**The most important rule:** calling a right clue wrong is worse than not reading it. When in doubt, answer `unclear` or don't read it.
+
+### Decisions about meaning
+
+- **Beside:** left, right, above or below, and in the same room. On one half of a bed, beside the other half: `unclear`. An object that fills a walled area
+  of its own, such as a chairlift: `unclear`.
+- **Alone, with:** go by room. "Alone with the murderer" means exactly two people in the room.
+- **Corner of a room:** two walls meet there. Corner of the grid: `unclear` when parts of the board are cut away.
+- **Directions between grids:** `unclear`, unless the lines run on.
+- **Man, woman:** the sentence isn't read when somebody who could be meant has no gender in the case.
+- **Capital letters:** when a name is both a room and an object, a capital means the room.
+- **Cases with something to find out** (`TO_FIND_OUT`): the board isn't the whole truth, so `false` becomes `unclear`.
+- **Areas with a crown** (room type `Royal` or `Noble`): nobles must be in one and villagers can't be. These are added as sentences of their own.
+
+## Testing without official answers
+
+**The idea:** a proper puzzle has exactly one solution. So look for arrangements in which nobody shares a line and every clue that was read is true, and
+count them. The count judges the reading:
+
+| Arrangements | All clues read | Some not read |
+| --- | --- | --- |
+| None | Something is misread | Something is misread |
+| Exactly one | Strong sign that everything is read rightly | Good sign |
+| Several | A rule is missing, or something is read too weakly | Expected, says little |
+| Time ran out | – | Says nothing |
+
+```
+node scripts/clues/check-reading.mjs
+```
+
+It needs the boards in `test-pages/book/boards.json` (git-ignored) or another export with `--file`. It takes about 15 seconds. The other options are at
+the top of the script. For an impossible case it names the sentences without which the case becomes possible: the misread one is usually among them.
+
+The script tries people one at a time, first whoever has the fewest places left, and drops each place that already makes a clue false. It stops at the
+second arrangement. It never prints an arrangement, and it must stay out of `src/`, because the app has no solver.
+
+### Results on 2026-12-28 (318 boards)
+
+| Cases | Arrangements |
+| --- | --- |
+| 63 completely read | exactly one, all of them |
+| 14 partly read | exactly one |
+| 227 partly read | several |
+| 14 partly read | time ran out |
+| 0 | none |
+
+2641 of 3418 sentences about people are read (77%), counting the added ones about crowned areas. A later change should keep "none" at 0 and every
+completely read case at exactly one. The number that runs out of time can differ by one or two.
+
+### What the test found
+
+- "Alone with Ann and Bob in the Kitchen" was split at "and" too early. "Alone in the Kitchen with Ann" was read as alone, and with Ann.
+- "The only person sitting in any Shop" was read as the only person in a shop. It is about sitting, and is no longer read.
+- "Beside a chairlift" was impossible, because each chairlift has walls around it.
+- A case whose room has to be furnished by the player was called wrong.
+- Three completely read cases of Volume 2 had several arrangements. With the rule for crowned areas each has one.
+
+### The rule for crowned areas
+
+Case 80 of Volume 2 prints who must and who can't be in such an area. No wording for cases 1 to 16 is known. Each part was left out in turn, which
+`--without` repeats:
+
+```
+node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
+```
+
+- Nobles must be there: cases 1, 2 and 5 have several arrangements without it, and one with it.
+- Villagers can't be there: the same for case 5.
+- Knights anywhere: nothing speaks against it.
+- **Open: the victim.** In cases 1, 8, 10, 11 and 14 the victim is a noble or a villager, and no case shows whether the rule holds for them. Check never calls
+  a victim wrong by it. The owner will look around pages 12–13 of Volume 2. If it holds, remove the exception for `isVictim` in `readClues`.
+
+## What isn't certain
+
+- "Several arrangements" only shows that the clues don't contradict each other. A wording that is read too weakly can hide there. `--unproven` lists the read
+  wordings that no case with exactly one arrangement contains; look at those first.
+- The test can't notice a mistake in a board and a misread clue that happen to agree.
+- "He" is taken for the person whose clue it is, also after a sentence about somebody else.
+- "Beside the statue" accepts any statue when there are several.
+- `TO_FIND_OUT` goes by a few words, such as "find out" and "determine".
+- The owner hasn't confirmed any result in the real app yet.
+
+## Improving it
+
+1. Run the script with `--unread` and choose a wording that is common. On 2026-12-28 the largest groups were outlaws and tasks (roles aren't stored, so the player
+   would have to enter them), what somebody else did ("There was a woman one row north of her"), "standing" and "not sitting", and the border of the grid.
+2. Add the pattern to `readAtom`, `readPhrase`, `readSentence` or `readGeneral`. Match the whole wording, never a part of it.
+3. Add tests with invented clues: one that fits, one that doesn't, and one that is close but must stay unread.
+4. Run the script again and compare with the table above. A new "none" means the new pattern is wrong somewhere.
+5. Update the numbers here.
+
+If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.
