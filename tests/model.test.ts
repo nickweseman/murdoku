@@ -72,7 +72,7 @@ describe('puzzle', () => {
   it.each([
     ['a square outside the grid', { missing: ['6,0'] }],
     ['a wall outside the grid', { edges: { 'v:6:0': 'wall' as const } }],
-    ['too few rows', { rows: 3 }],
+    ['too few rows', { rows: 1 }],
     ['too many columns', { columns: 25 }],
     [
       'a square in two rooms',

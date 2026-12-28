@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { readPixels, usePage } from '../lib/pages.ts';
+import { MAX_SIDE, MIN_SIDE } from '../model/geometry.ts';
 import type { Grid, GridPhoto } from '../model/puzzle.ts';
 import {
   areUsable,
@@ -94,7 +95,7 @@ export function LineUp(props: {
           className="button"
           style={{ order: by }}
           aria-label={`${by < 0 ? 'Fewer' : 'More'} ${label.toLowerCase()}`}
-          disabled={value + by < 4 || value + by > 24}
+          disabled={value + by < MIN_SIDE || value + by > MAX_SIDE}
           onClick={() => {
             setGuessing(false);
             set(value + by);

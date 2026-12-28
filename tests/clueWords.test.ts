@@ -37,6 +37,21 @@ const found = (puzzle: Puzzle, clue: string) =>
     .map((s) => s.text);
 
 describe('words in clues', () => {
+  it('finds the things of Volume 3 by the words of its clues', () => {
+    const puzzle = createPuzzle(6, 6);
+    let grid = addObject(puzzle.grids[0]!, 'jeep', ['0,0', '0,1'], 'truck');
+    grid = addObject(grid, 'babygorilla', ['1,0'], 'ape');
+    grid = addObject(grid, 'oilslick', ['1,1'], 'oil');
+    grid = addObject(grid, 'float', ['2,0', '2,1', '3,0', '3,1'], 'rear');
+    grid = addObject(grid, 'floatfront', ['2,2', '2,3', '3,2', '3,3'], 'front');
+    const both = { ...puzzle, grids: [grid] };
+    expect(found(both, 'He was inside the truck.')).toContain('truck');
+    expect(found(both, 'There was a baby gorilla in her row.')).toContain('baby gorilla');
+    expect(found(both, 'He was on an oil puddle.')).toContain('oil puddle');
+    const float = clueSegments(both, 'She was on a float.').find((s) => s.text === 'float');
+    expect(float?.objects).toHaveLength(2);
+  });
+
   it('loses no letter of the clue', () => {
     const puzzle = setup();
     for (const clue of ['', '…', 'He was “beside” a table, (alone)!', 'Row 3. 2nd column?']) {

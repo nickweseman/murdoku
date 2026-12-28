@@ -12,6 +12,7 @@ import {
   addWalls,
   areasOfRoom,
   changeRoom,
+  clampResize,
   cutSquares,
   joinArea,
   liftRoom,
@@ -155,9 +156,9 @@ describe('resizing by an edge', () => {
     expect(names(back)).toEqual(names(grid));
   });
 
-  it('stays between 4 and 24', () => {
+  it('stays between 2 and 24', () => {
     expect(resizeBoard(blank(), 'right', 40, context()).columns).toBe(24);
-    expect(resizeBoard(blank(), 'bottom', -40, context()).rows).toBe(4);
+    expect(resizeBoard(blank(), 'bottom', -40, context()).rows).toBe(2);
   });
 });
 
@@ -264,5 +265,15 @@ describe('objects that don’t fit', () => {
       '0,1',
       '0,2',
     ]);
+  });
+});
+
+describe('very small boards', () => {
+  it('can be made, saved and resized down to 2 by 2', () => {
+    const grid = createPuzzle(2, 3).grids[0]!;
+    expect(gridSchema.parse(grid)).toEqual(grid);
+    expect(gridSchema.safeParse({ ...grid, rows: 1 }).success).toBe(false);
+    expect(clampResize(grid, 'top', -3)).toBe(0);
+    expect(clampResize(grid, 'left', -3)).toBe(-1);
   });
 });

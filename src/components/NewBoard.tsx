@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAX_SIDE, MIN_SIDE } from '../model/geometry.ts';
 import { Icon } from './Icon.tsx';
 import { Sheet } from './Sheet.tsx';
 
@@ -23,7 +24,7 @@ export function NewBoard(props: {
         <button
           className="button"
           aria-label={`Fewer ${label.toLowerCase()}`}
-          disabled={value <= 4}
+          disabled={value <= MIN_SIDE}
           onClick={() => set(value - 1)}
         >
           −
@@ -32,7 +33,7 @@ export function NewBoard(props: {
         <button
           className="button"
           aria-label={`More ${label.toLowerCase()}`}
-          disabled={value >= 24}
+          disabled={value >= MAX_SIDE}
           onClick={() => set(value + 1)}
         >
           +

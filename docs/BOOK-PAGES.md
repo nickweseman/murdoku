@@ -220,9 +220,14 @@ those walls by eye.
 - Rooms are called areas. Beds, chairs, carpets, puddles, cars, boats and trucks can be occupied; tables, shelves, trees, shrubs, plants, trash cans and boulders can't.
 - New objects are explained on postage stamps under the board: a small green square means it can be occupied, a red one that it can't, one for each part of a large object.
 - The small copy shows gray again, but it is pale. A shadow on the page makes whole rows look gray to the check, so compare by eye.
-- With several grids, each has one person per row and one per column, unless the case says otherwise, and anybody can be on any grid. No such case has been photographed yet.
+- With several grids, each has one person per row and one per column, unless the case says otherwise, and anybody can be on any grid.
+  Cases 8, 11, 17, 20, 36 and 39 have two to six grids, some only 2 by 2. Case 20 has fewer people, by its own rule.
 - A red and a blue shipping container are two objects (`redcontainer`, `bluecontainer`), because clues tell them apart by color. Another color would need its own.
-- The scripts are in `test-pages/book/batch-4/`: `corners.txt`, `start.mjs`, `cases.txt` and `write.mjs`. For the next pages copy the folder and replace both text files.
+- A truck is a `jeep` named Truck, always drawn in one color. Its front is on the right; `*` after the object in `cases.txt` turns it around. Where
+  clues need the colors (case 33), a rule in our own words says which truck stands where.
+- A float is two objects, `float` (rear, can be occupied) and `floatfront`, because only half of it can be occupied.
+- The scripts are in `test-pages/book/batch-5/`: `corners.txt` (a line per grid), `start.mjs`, `cases.txt` and `write.mjs`. For the next pages copy the folder and replace both text files.
+  In `cases.txt`, `G` starts another grid, `F` gives squares another floor, and `Name~Type` gives a room its type. The table `T` in `write.mjs` lists the objects.
   `write.mjs` uses `protect.mjs`, which refuses to replace finished pages without `--force`, and then saves the old ones first. `rules.mjs` is done; don't run it again.
 
 `book.json` names the book of every page that doesn't say otherwise. Pages of another book get `"book": "Murdoku Volume 3"` in their data
@@ -335,6 +340,7 @@ again without ids. For this batch that is `boards-online.json`.
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
 | 8352–8361 | Volume 3 | 1–5 | 5 boards made and each compared with its photo, 2026-12-28. 8352 to 8355 are rules pages, 8356 is a first photo of case 1 with a finger on it. Not imported yet; the app with the containers must be live first |
+| 8362–8398 | Volume 3 | 6–34, 36–40 | 34 boards made and each compared with its photo, 2026-12-28. 8390 is a second photo of case 32. There are no photos 8377 and 8393, and **none of case 35** (pages 80 and 81). Not imported yet; the app with the fifteen new objects must be live first |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Imported by the owner |
 | W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Imported by the owner |
 | P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Imported by the owner |

@@ -110,7 +110,7 @@ Checked Dec 24, 2026: the site’s list of objects, 65 of its case files and the
 | About 150 objects, from chairs to ships | Every one has a type with original art; `tests/official.test.ts` lists them |
 | Which objects can be occupied | Same, except mammoth, monkey, flag and sarcophagus; the player can switch a placed object |
 | About 25 floor textures | Matching floors, plus outdoor ones such as marsh and race track |
-| Boards from 5×5 to 16×16, not always square, with cut-away corners and holes | 4 to 24 squares per side, any square can be cut away |
+| Boards from 5×5 to 16×16, not always square, with cut-away corners and holes | 2 to 24 squares per side, any square can be cut away |
 | Doors and windows in walls; rooms in several parts | Same |
 | Any room name | Same, with suggested objects for the usual ones |
 | Portraits with many hairstyles, hats, masks and clothes | Matching parts; anything rarer can be a cropped picture |
@@ -165,7 +165,7 @@ Checked Dec 24, 2026: the site’s list of objects, 65 of its case files and the
 
 ### Grid
 
-- Quick sizes from 5×5 to 16×16, or any rows and columns from 4 to 24.
+- Quick sizes from 5×5 to 16×16, or any rows and columns from 2 to 24.
 - Drag the board’s edge to add or remove rows and columns without disturbing the rest.
 - Brush squares away for cut-away corners and odd shapes.
 - Add more grids for Volume 3 cases, each with its own name and size. Show them side by side on a computer and as swipeable pages on a phone.
@@ -791,3 +791,4 @@ Neither of these blocks the build.
 - **2026-12-24: two players (Change 4).** Boards are shared and marks are separate. Marks from before belong to the first player. The names are in the private database, because the repo is public. Building and publishing were approved together.
 - **2026-12-25: interface polish pass (Change 7).** Custom-styled dropdowns, switches and sliders, sticky dialog headers, grouped Settings cards, cleaner desktop/phone header spacing, docked clue card actions, and unobstructed phone board framing. No saved data, sync, print or rule changes.
 - **2026-12-28: print fixes.** The owner asked for print to be checked. Paper now shows each person’s group and traits, cases with up to 13 people and one grid fit one page, and larger ones have all their clues on a page of their own. On a phone the board shrinks when the clues are long, to leave room for wide margins.
+- **2026-12-28: boards from 2 squares a side.** The smallest was 4. Volume 3 has grids of 2 by 2 and 2 by 3, which couldn’t be made otherwise.

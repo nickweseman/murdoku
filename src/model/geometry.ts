@@ -10,6 +10,10 @@ export type SquareKey = `${number},${number}`;
 export type EdgeKey = `${'h' | 'v'}:${number}:${number}`;
 export type Side = 'top' | 'right' | 'bottom' | 'left';
 
+/** How few and how many squares a side of a board can have. The books have boards of 2 by 2. */
+export const MIN_SIDE = 2;
+export const MAX_SIDE = 24;
+
 export interface GridSize {
   rows: number;
   columns: number;

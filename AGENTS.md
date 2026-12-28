@@ -36,7 +36,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 404/404. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 407/407. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -48,7 +48,8 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Eight bugs found in a review on 2026-12-25 are fixed, four of them from Change 7: "Fourth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Eighteen bugs found in a second review on 2026-12-25 are fixed with regression tests: "Fifth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Print was checked and fixed on 2026-12-28 with all 238 boards: "Print check record" in `docs/HISTORY.md`. Not yet on real paper or from a real iPhone.
-- Volume 3 has begun: its rules pages and cases 1 to 5 are written out (2026-12-28), with two new objects, a red and a blue container. The owner hasn't imported them yet.
+- Volume 3, cases 1 to 34 and 36 to 40, is written out (2026-12-28). It needed 17 new objects (two containers, and the 15 in `art/tour.tsx`) and
+  boards from 2 squares a side instead of 4 (`MIN_SIDE` in `geometry.ts`). Tried in the built-in browser only. The owner hasn't imported it yet.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
@@ -56,10 +57,10 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
 **The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`,
-and Volume 3 goes on at case 6 (photos after 8361).
+and Volume 3 goes on at case 41 (photos after 8398). **Case 35 (pages 80 and 81) has no photo**; ask the owner for one.
 
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
-it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete, Volume 3 has cases 1 to 5; the last photo used is 8361. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
+it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete, Volume 3 has cases 1 to 40 without 35; the last photo used is 8398. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
 
 The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
 
@@ -67,7 +68,8 @@ The first 45 online puzzles are written out too (“The online puzzles” in `do
 alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. The owner has imported
 both, so those 238 boards are in the app.
 
-**To import (2026-12-28):** `test-pages/book/boards-volume-3.json`, five new boards, once the build with the containers is live. `boards.json` has all 243.
+**To import (2026-12-28):** `test-pages/book/boards-volume-3.json`, 39 new boards, once the build with the newest objects is live (an older build refuses
+or misses them). `boards.json` has all 277.
 
 **Print fixes (2026-12-28)** are pushed (`e07cd36`, `99b1850`); the owner had no time to test them. Still to do: see that the page footer shows
 the last build, and print "Ice Age" (Volume 2, case 61) and a case that used to take two pages from the iPhone. Each should be one page. If
@@ -273,6 +275,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   walls, `photo.mjs <out> <pages…>` makes board files to import, each clean and like a tilted, shaded photo.
 - The Gemini key is `GEMINI_API_KEY` in the git-ignored `.env` and a secret in Cloudflare (Production).
 - The merged branch `claude/audit-bugfixes-db80aa` and its worktree in `.claude/worktrees/` can be removed. Everything in it is on `master`.
+- The working copy is `C:\dev\murdoku`. `preview_start` by name can read the `launch.json` of the folder the session was opened in, so check that
+  the page comes from this copy; otherwise start Vite here on 5174.
 - After a rebuild the local site can still show the old build, because of the service worker. Unregister it, clear the caches and reload.
 - Node.js 26 at `C:\Program Files\nodejs`. If `node` is missing in an open shell: Git Bash
   `export PATH="/c/Program Files/nodejs:$PATH"`; PowerShell `$env:Path = "C:\Program Files\nodejs;$env:Path"`.

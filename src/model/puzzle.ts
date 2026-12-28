@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isEdgeInGrid, isSquareInGrid } from './geometry.ts';
+import { isEdgeInGrid, isSquareInGrid, MAX_SIDE, MIN_SIDE } from './geometry.ts';
 
 /**
  * The puzzle as printed: board, people and clues. Player marks live in attempt.ts.
@@ -50,8 +50,8 @@ const gridPhotoSchema = z.strictObject({
   /** The printed grid's corners, clockwise from its top left, as parts of the photo's size. */
   corners: z.array(z.strictObject({ x: z.number(), y: z.number() })).length(4),
   /** How many squares are printed between the corners. The board itself may be resized later. */
-  rows: z.number().int().min(4).max(24),
-  columns: z.number().int().min(4).max(24),
+  rows: z.number().int().min(MIN_SIDE).max(MAX_SIDE),
+  columns: z.number().int().min(MIN_SIDE).max(MAX_SIDE),
   /** The square at the top left corner, counted like player marks, from `Grid.origin`. */
   at: z.strictObject({ row: z.number().int(), column: z.number().int() }),
 });
@@ -60,8 +60,8 @@ export const gridSchema = z
   .strictObject({
     id: idSchema,
     name: text(80),
-    rows: z.number().int().min(4).max(24),
-    columns: z.number().int().min(4).max(24),
+    rows: z.number().int().min(MIN_SIDE).max(MAX_SIDE),
+    columns: z.number().int().min(MIN_SIDE).max(MAX_SIDE),
     /**
      * How far the first square has moved from where it was when the grid was made, after adding or
      * removing rows at the top or columns at the left. Player marks count from there, so a resize

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { edgeKey, parseSquare, squareKey } from './geometry.ts';
+import { edgeKey, MAX_SIDE, MIN_SIDE, parseSquare, squareKey } from './geometry.ts';
 import { FLOORS } from './floors.ts';
 import { objectType } from './objects.ts';
 import { OBJECT_TYPES } from './objectTypes.ts';
@@ -56,8 +56,8 @@ const gridTranscript = z.strictObject({
   name: z.string().max(80).default(''),
   /** On the photo, in pixels of the picture that is 1500 wide. Clockwise from the top left. */
   corners: z.array(z.tuple([z.number(), z.number()])).length(4),
-  rows: z.number().int().min(4).max(24),
-  columns: z.number().int().min(4).max(24),
+  rows: z.number().int().min(MIN_SIDE).max(MAX_SIDE),
+  columns: z.number().int().min(MIN_SIDE).max(MAX_SIDE),
   /** One letter per room, the same letter for separate pieces of a room, and "." for cut away. */
   map: z.array(z.string()),
   rooms: z.record(

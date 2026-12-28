@@ -1,4 +1,12 @@
-import { edgeKey, parseSquare, squareKey, type EdgeKey, type Side } from './geometry.ts';
+import {
+  edgeKey,
+  MAX_SIDE,
+  MIN_SIDE,
+  parseSquare,
+  squareKey,
+  type EdgeKey,
+  type Side,
+} from './geometry.ts';
 import { diff } from './history.ts';
 import type { EdgeType, Grid, Room } from './puzzle.ts';
 
@@ -431,9 +439,6 @@ export function paintFloor(grid: Grid, squares: Iterable<string>, floor: string 
 }
 
 // --- Board shape ----------------------------------------------------------------------------------
-
-export const MIN_SIDE = 4;
-export const MAX_SIDE = 24;
 
 /**
  * Gives the board a new shape, moving everything by `dr` rows and `dc` columns. Objects that would

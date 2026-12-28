@@ -54,6 +54,23 @@ const read = (changes?: object) => transcriptSchema.parse(page(changes));
 const grid = (changes: object) => read({ grids: [{ ...page().grids[0], ...changes }] });
 
 describe('a page written out as data', () => {
+  it('can have a grid of 2 by 2 squares', () => {
+    const small = {
+      rows: 2,
+      columns: 2,
+      map: ['TT', 'RT'],
+      rooms: { T: { name: 'Tent', floor: 'plain' }, R: { name: 'River', floor: 'water' } },
+      openings: [],
+      objects: [],
+      squareMarks: [],
+    };
+    const [made] = toPuzzle(grid(small), 'Invented', now).grids;
+    expect(made!.rooms.map(({ name, squares }) => [name, squares.length])).toEqual([
+      ['Tent', 3],
+      ['River', 1],
+    ]);
+  });
+
   it('may have no victim only when it says so', () => {
     const people = page().people.filter((person) => !person.isVictim);
     expect(findSlips(read({ people }))).toEqual(['There are 0 victims.']);
