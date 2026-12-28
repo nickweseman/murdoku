@@ -27,12 +27,16 @@ The owner asked for examples to be printed and checked for the computer and the 
 - **16×16 boards** need two pages anyway: the board now fills the first, and all clues are on the second. The train case with four grids
   keeps its clues together on the third page.
 - `@page` sets margins of 10 mm, so they don't depend on the device where the browser follows it.
+- **The phone often printed two pages** (owner, 2026-12-28). The likely cause is wide margins of Safari's own: at 0.75 inch 76 boards ran over
+  before these fixes, at 10 mm 26. The first fixes (`e07cd36`) were the same for every device. After them, on a device used by touch,
+  `phoneBoardHeight` estimates the height of the clues and gives the board what is left of a Letter page inside margins of an inch, between
+  90 and 135 mm. Pairs of small boards and boards without clues are smaller there too. The computer's page doesn't change.
 
 **How it was checked:** the printed height of all 238 boards in headless Edge on Letter (10 mm, 0.5 and 0.75 inch) and A4 (10 mm); PDFs of
-hard cases; the Print dialog at 390×844 in dark mode, in color, black and white, and without clues. At 0.75 inch, which stands for a browser
-that ignores `@page`, five boards still run over by 1 to 7 mm.
+hard cases; the Print dialog at 390×844 in dark mode, in color, black and white, and without clues. As a phone, also at an inch: every board
+with one grid and up to 13 people fits one page. The six 16×16 boards take two pages and the train case three, on purpose.
 
-**Not checked:** a real iPhone, whose Safari lays out pages by itself, a real printer, and a marked board.
+**Not checked:** a real iPhone (that its margins are the cause is a guess, and Safari lays out pages by itself), a real printer, and a marked board.
 
 ### Interface polish pass record (2026-12-25)
 

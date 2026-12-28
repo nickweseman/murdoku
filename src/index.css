@@ -2059,11 +2059,11 @@ select.field {
     max-height: 215mm;
   }
   .print-page[data-clues='true'] figure > svg {
-    max-height: 135mm;
+    max-height: var(--print-board, 135mm);
   }
   /* Room for twelve people under the board, also on Letter. */
   .print-page[data-clues='true'][data-tight='true'] figure > svg {
-    max-height: 122mm;
+    max-height: var(--print-board, 122mm);
   }
   .print-page[data-tight='true'] {
     font-size: 10pt;
@@ -2081,6 +2081,13 @@ select.field {
   /* Also on Letter, which is shorter than A4. */
   .print-page figure[data-half='true'] > svg {
     max-height: 98mm;
+  }
+  /* A phone may use wide margins of its own. */
+  .print-page[data-phone='true'][data-clues='false'] figure > svg {
+    max-height: 190mm;
+  }
+  .print-page[data-phone='true'][data-clues] figure[data-half='true'] > svg {
+    max-height: 85mm;
   }
   .print-page figcaption {
     margin-bottom: 1mm;

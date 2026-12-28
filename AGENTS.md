@@ -36,7 +36,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 402/402. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 403/403. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -118,6 +118,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   steps mention.
 - `printLayout.ts` decides how a case is spread over paper: tight from nine people, clues on their own page from 14 people or after pairs of
   small boards. The sizes are in `index.css` and just fit twelve people with five rules on Letter; larger ones push people onto a second page.
+  On a touch device `phoneBoardHeight` makes the board smaller when the clues are long, so the page fits margins of an inch.
 - Printing with the browser's own command prints the same page as Print, through `PrintAnyway`. The dark colors are only for screens.
 - Objects may overlap and cross walls. Nothing warns about it.
 - **Reading a page:** `readPage.ts` makes pictures and asks, `pageReading.ts` decides what an answer may change, `assemble.ts` draws it,

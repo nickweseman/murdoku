@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useSettings } from '../lib/settings.ts';
 import type { BoardState } from '../model/attempt.ts';
@@ -6,7 +6,7 @@ import { gridTitle } from '../model/grids.ts';
 import { roomLabels } from '../model/labels.ts';
 import { puzzleTitle } from '../model/library.ts';
 import { stackedObjects } from '../model/objects.ts';
-import { printedFacts, printLayout } from '../model/printLayout.ts';
+import { phoneBoardHeight, printedFacts, printLayout } from '../model/printLayout.ts';
 import type { Grid, Puzzle } from '../model/puzzle.ts';
 import { BoardDefs, Floor, LineNumbers, NameBox, Walls } from './BoardArt.tsx';
 import { PlacedArt } from './ObjectArt.tsx';
@@ -85,6 +85,8 @@ function PrintedCase(props: { puzzle: Puzzle; board?: BoardState; choices: Choic
   const { puzzle, board, choices } = props;
   const { source } = puzzle;
   const { tight, cluesApart, halves } = printLayout(puzzle);
+  const onPhone = window.matchMedia('(pointer: coarse)').matches;
+  const boardHeight = onPhone && choices.clues ? phoneBoardHeight(puzzle) : undefined;
   const about = [
     source.book,
     source.caseNumber && `Case ${source.caseNumber}`,
@@ -96,6 +98,8 @@ function PrintedCase(props: { puzzle: Puzzle; board?: BoardState; choices: Choic
       className={`print-page ${choices.color ? '' : 'plain'}`}
       data-clues={choices.clues && !cluesApart}
       data-tight={tight}
+      data-phone={onPhone}
+      style={boardHeight ? ({ '--print-board': `${boardHeight}mm` } as CSSProperties) : undefined}
     >
       <h1>{puzzleTitle(puzzle)}</h1>
       {about.length > 0 && <p>{about.join(' · ')}</p>}
