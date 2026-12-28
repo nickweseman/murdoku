@@ -240,6 +240,7 @@ those walls by eye.
 - **Cases 35 and 43 to 80:** in `test-pages/book/batch-6/`, `people.txt` (words and people) and `boards.txt` (maps and objects) go through `finish.mjs` (floors and
   corrections) into `cases.txt`, and `write.mjs` makes the data files. Correct a page in `finish.mjs` or `boards.txt`, then run from the top folder
   `node test-pages/book/batch-6/finish.mjs` and `node test-pages/book/batch-6/write.mjs test-pages/book/batch-6 --force`. For the next pages copy this folder.
+- **Cases 41 and 42:** `test-pages/book/batch-7/`, where `cases.txt` is written by hand. For a few pages that is the shorter way.
 - **Look at the walls with `overlay.py`** (same folder, Python from `venv`): it draws the walls of the data files in red over the straightened photos, as `out/o0.jpg` and on.
   Together with the small copy it found the two mistakes that the check only hinted at.
 
@@ -352,9 +353,10 @@ again without ids. For this batch that is `boards-online.json`.
 | 8220–8249 | Volume 1 | 21–50 | 30 boards made and each compared with its photo, 2026-12-24. There is no photo 8219. Imported by the owner the same day. |
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
-| 8352–8361 | Volume 3 | 1–5 | 5 boards made and each compared with its photo, 2026-12-28. 8352 to 8355 are rules pages, 8356 is a first photo of case 1 with a finger on it. Not imported yet; the app with the containers must be live first |
-| 8362–8398 | Volume 3 | 6–34, 36–40 | 34 boards made and each compared with its photo, 2026-12-28. 8390 is a second photo of case 32. There are no photos 8377 and 8393, and none of case 35, which came later as 8441. Not imported yet; the app with the fifteen new objects must be live first |
-| 8401–8441 | Volume 3 | 35, 43–80 | 39 boards made and each compared with its photo, 2026-12-28. 8441 is case 35. 8437 and 8439 are the first spreads of cases 79 and 80. **No photos of cases 41 and 42** (pages 92 to 95). Not imported yet; the app with the 39 new objects must be live first |
+| 8352–8361 | Volume 3 | 1–5 | 5 boards made and each compared with its photo, 2026-12-28. 8352 to 8355 are rules pages, 8356 is a first photo of case 1 with a finger on it. Imported by the owner the same day |
+| 8362–8398 | Volume 3 | 6–34, 36–40 | 34 boards made and each compared with its photo, 2026-12-28. 8390 is a second photo of case 32. There are no photos 8377 and 8393, and none of case 35, which came later as 8441. Imported by the owner the same day |
+| 8401–8441 | Volume 3 | 35, 43–80 | 39 boards made and each compared with its photo, 2026-12-28. 8441 is case 35. 8437 and 8439 are the first spreads of cases 79 and 80. Imported by the owner the same day, with cases 1 to 40 |
+| 8442, 8443 | Volume 3 | 41, 42, complete | 2 boards made and each compared with its photo, 2026-12-28. No new objects. Not imported yet |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Imported by the owner |
 | W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Imported by the owner |
 | P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Imported by the owner |
