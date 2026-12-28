@@ -9,6 +9,8 @@ export interface ObjectType {
   stretch?: 'box' | 'shape';
   /** Flat things, such as rugs, stay under everything else. */
   flat?: boolean;
+  /** Squares under its middle can stay free, though it is drawn over them. */
+  arch?: boolean;
   themes: Theme[];
   /** Other words that find it, including names of rooms it suits. */
   words?: string;
@@ -35,7 +37,7 @@ export const THEMES = [
 ] as const;
 export type Theme = (typeof THEMES)[number];
 
-type Extra = Pick<ObjectType, 'stretch' | 'flat'>;
+type Extra = Pick<ObjectType, 'stretch' | 'flat' | 'arch'>;
 
 /** `size` is width by height. A trailing `+` means people can occupy it. */
 function type(
@@ -403,6 +405,55 @@ export const OBJECT_TYPES: ObjectType[] = [
   type('tank', 'Tank', '1x1', 'World, Street', 'oil water processing rig refinery'),
   type('drill', 'Drill', '2x2', 'World, Street', 'oil rig derrick drilling'),
   type('flowerbush', 'Flower bush', '1x1', 'Garden', 'flowers blossom hydrangea shrub'),
+  type('rocket', 'Rocket', '2x3', 'World', 'space launch pad shuttle'),
+  type('guitarcase', 'Guitar case', '1x1', 'Stage, Street', 'music busker musician'),
+  type('woodpile', 'Woodpile', '1x1', 'Forest, Farm', 'logs firewood sugar bush yard'),
+  type('evaporator', 'Evaporator', '2x1', 'Forest, Farm', 'maple syrup boiling room sugar'),
+  type('grandpiano', 'Grand piano', '1x1', 'Stage, Home', 'music band'),
+  type('jetrear', 'Jet (rear)', '2x1', 'World, Street', 'plane airplane aircraft hangar airport'),
+  type('jetfront', 'Jet (front)', '1x1+', 'World, Street', 'plane cockpit aircraft hangar airport'),
+  type('projector', 'Projector', '1x1', 'Stage', 'film movie cinema theater projection'),
+  type('moviescreen', 'Movie screen', '3x1', 'Stage', 'film cinema theater drive-in'),
+  type('torpedo', 'Torpedo', '2x1', 'World', 'submarine weapon'),
+  type('engine', 'Engine', '1x1', 'World, Street', 'submarine turbine motor engineering'),
+  type('suitcase', 'Suitcase', '1x1', 'World, Home', 'luggage bag train travel'),
+  type('scooter', 'Scooter', '1x1+', 'Street, World', 'moped motorbike boulevard'),
+  type('ricesheaf', 'Rice stack', '1x1', 'Farm, World', 'harvest terrace field sheaf'),
+  type('watertank', 'Water tank', '1x1', 'Street, World', 'rooftop roof'),
+  type('paperlantern', 'Paper lantern', '1x1', 'World, Street', 'festival light riddles'),
+  type('dragoncostume', 'Dragon costume', '2x1+', 'World, Stage', 'festival dance parade'),
+  type('mahjongtable', 'Mahjong table', '1x1', 'World, Home', 'game tiles tournament'),
+  type('dragonboat', 'Dragon boat', '7x1+', 'World, Sports', 'race canal rowing water'),
+  type('temaki', 'Temaki plate', '1x1', 'World, Shop', 'sushi hand roll restaurant food'),
+  type('makiplate', 'Maki plate', '1x1', 'World, Shop', 'sushi roll restaurant food'),
+  type('nigiriplate', 'Nigiri plate', '1x1', 'World, Shop', 'sushi shrimp restaurant food'),
+  type('vine', 'Vine', '1x1', 'Farm, Garden', 'grapes wine vineyard'),
+  type('winespill', 'Wine spill', '1x1+', 'Farm, Home', 'puddle cellar fermentation', {
+    flat: true,
+  }),
+  type('robotarm', 'Robotic arm', '1x1', 'World, Office', 'factory assembly machine paint'),
+  type('bluecar', 'Blue car', '2x1+', 'Street', 'factory garage parking', box),
+  type('whitecar', 'White car', '2x1+', 'Street', 'factory garage parking', box),
+  type('skirack', 'Ski rack', '1x1', 'Sports, World', 'skis snow lodge resort'),
+  type('chairlift', 'Chairlift', '2x1+', 'Sports, World', 'ski snow summit seat'),
+  type('gondola', 'Gondola', '3x1+', 'World', 'canal boat water'),
+  type('redbook', 'Red book square', '1x1+', 'Shop, Home', 'reading marked genre', { flat: true }),
+  type('yellowbook', 'Yellow book square', '1x1+', 'Shop, Home', 'reading marked genre', {
+    flat: true,
+  }),
+  type('bluebook', 'Blue book square', '1x1+', 'Shop, Home', 'reading marked genre', {
+    flat: true,
+  }),
+  type('tomatosplat', 'Tomato splatter', '1x1+', 'World, Street', 'festival food fight', {
+    flat: true,
+  }),
+  type('greenracecar', 'Green race car', '1x1+', 'Sports, Street', 'track formula'),
+  type('finishline', 'Finish line', '1x1+', 'Sports, Street', 'race track checkered', {
+    flat: true,
+  }),
+  type('clocktower', 'Clock tower', '2x3', 'World, Street', 'landmark'),
+  type('phonebooth', 'Phone booth', '1x1+', 'World, Street', 'telephone box'),
+  type('eiffeltower', 'Eiffel Tower', '4x3', 'World, Street', 'landmark plaza', { arch: true }),
   type('deepwater', 'Deep water', '1x1', 'Beach, Zoo, Garden, Sports', 'lake sea river blocked', {
     ...shape,
     flat: true,

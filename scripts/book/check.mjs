@@ -1,5 +1,5 @@
 // node scripts/book/check.mjs [ids…] : finds slips in the data files and compares them with the photo.
-import { parseSquare } from '../../src/model/geometry.ts';
+import { edgeKey, parseSquare } from '../../src/model/geometry.ts';
 import { edgeSquares } from '../../src/model/rooms.ts';
 import { measureGrid, pageIds, pixels, readPage } from './pages.mjs';
 
@@ -19,10 +19,16 @@ for (const id of pageIds()) {
       const { row, column } = parseSquare(square);
       return grid.map[row]?.[column] ?? '.';
     };
+    const inner = new Set(
+      grid.innerWalls.map(({ square, side }) => {
+        const { row, column } = parseSquare(square);
+        return edgeKey(row - 1, column - 1, side);
+      }),
+    );
     const wrong = [...(copy?.lines ?? lines)].flatMap(([edge, share]) => {
       const [a, b] = edgeSquares(edge);
       if (letter(a) === '.' && letter(b) === '.') return [];
-      const isWall = letter(a) !== letter(b);
+      const isWall = letter(a) !== letter(b) || inner.has(edge);
       if (isWall === share > 0.5 || copy?.hidden.has(a) || copy?.hidden.has(b)) return [];
       return [`${fromOne(a)}|${fromOne(b)} ${isWall ? 'wall' : 'open'} in the file`];
     });

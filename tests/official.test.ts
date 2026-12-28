@@ -22,6 +22,10 @@ const OFFICIAL = `
   stoneblock canopicjar anubis anubissymbol+ rasymbol+ papyrus raft+ timemachine something teddybear
   oilslick+ paintspill+ path+ drumset pyrofire portabletoilet+ speaker sign dumbbell deer casket clock
   waterpuddle+ crumbs+ redcontainer bluecontainer kangaroo babygorilla volleyball+ cooler
+  rocket guitarcase woodpile evaporator grandpiano jetrear jetfront+ projector moviescreen torpedo
+  engine suitcase scooter+ ricesheaf watertank paperlantern dragoncostume+ mahjongtable dragonboat+
+  temaki makiplate nigiriplate vine winespill+ robotarm bluecar+ whitecar+ skirack chairlift+ gondola+
+  redbook+ yellowbook+ bluebook+ tomatosplat+ greenracecar+ finishline+ clocktower phonebooth+ eiffeltower
   jerrycan solarpanel transformer confetti+ float+ floatfront telescope mule+ tank drill flowerbush zebra jeep+ motorboat+ yacht+ bridge+ cauldron icehole waterbowl slotmachine cardtable barrier
 `;
 const OFFICIAL_FLOORS = `
@@ -136,6 +140,10 @@ describe('words of the official clues', () => {
     expect(objects('at the cash register', 'register', 'oldregister')).toEqual(['o0', 'o1']);
     expect(objects('beside the shelves', 'shelf')).toEqual(['o0']);
     expect(objects('on a boat', 'sloop', 'rowboat', 'boat')).toEqual(['o0', 'o1', 'o2']);
+    expect(objects('inside a jet', 'jetrear', 'jetfront')).toEqual(['o0', 'o1']);
+    expect(objects('inside a white car', 'bluecar', 'whitecar')).toEqual(['o1']);
+    expect(objects('beside a plate', 'temaki', 'makiplate', 'table')).toEqual(['o0', 'o1']);
+    expect(objects('on a tomato splatter', 'tomatosplat', 'winespill')).toEqual(['o0']);
   });
 
   it('knows the first and last lines', () => {

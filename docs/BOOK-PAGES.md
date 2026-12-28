@@ -226,9 +226,22 @@ those walls by eye.
 - A truck is a `jeep` named Truck, always drawn in one color. Its front is on the right; `*` after the object in `cases.txt` turns it around. Where
   clues need the colors (case 33), a rule in our own words says which truck stands where.
 - A float is two objects, `float` (rear, can be occupied) and `floatfront`, because only half of it can be occupied.
-- The scripts are in `test-pages/book/batch-5/`: `corners.txt` (a line per grid), `start.mjs`, `cases.txt` and `write.mjs`. For the next pages copy the folder and replace both text files.
+- Cases 79 and 80 take two spreads each. The first spread is a data file of kind `other`; the second one holds the case, with all four pages in `pages`.
+- Clues that say “on a carpet” mean the object. In such a case no area gets the floor `carpet`, or the board shows more carpets than the page.
+- A jet is two objects, `jetrear` and `jetfront`. An object of one square can't show which way it points, so its data has `rotation` (0, 90, 180 or 270).
+  In `boards.txt` that is `@90` after the object. The race cars of case 79 are turned the same way, in the direction of the race.
+- `eiffeltower` has `arch` in the catalog: squares under its middle can stay free.
+- Where clues tell cars apart by color there are `bluecar` and `whitecar`; `car` is red. Plates are objects of their own on top of the table.
+- A thick line inside one area, with the same area on both sides, goes into `innerWalls` (an `i` line: `i 5,6 top 5,7 top`). The map can't hold it, and the
+  only sign from the check is “open in the file” against the small copy. Case 79 has one.
+- **Cases 6 to 40:** the scripts are in `test-pages/book/batch-5/`: `corners.txt` (a line per grid), `start.mjs`, `cases.txt` and `write.mjs`. For cases 35 and 43 to 80 see `batch-6/` below.
   In `cases.txt`, `G` starts another grid, `F` gives squares another floor, and `Name~Type` gives a room its type. The table `T` in `write.mjs` lists the objects.
   `write.mjs` uses `protect.mjs`, which refuses to replace finished pages without `--force`, and then saves the old ones first. `rules.mjs` is done; don't run it again.
+- **Cases 35 and 43 to 80:** in `test-pages/book/batch-6/`, `people.txt` (words and people) and `boards.txt` (maps and objects) go through `finish.mjs` (floors and
+  corrections) into `cases.txt`, and `write.mjs` makes the data files. Correct a page in `finish.mjs` or `boards.txt`, then run from the top folder
+  `node test-pages/book/batch-6/finish.mjs` and `node test-pages/book/batch-6/write.mjs test-pages/book/batch-6 --force`. For the next pages copy this folder.
+- **Look at the walls with `overlay.py`** (same folder, Python from `venv`): it draws the walls of the data files in red over the straightened photos, as `out/o0.jpg` and on.
+  Together with the small copy it found the two mistakes that the check only hinted at.
 
 `book.json` names the book of every page that doesn't say otherwise. Pages of another book get `"book": "Murdoku Volume 3"` in their data
 file, spelled the same on each. So one `boards.json` holds all books. Look at the cover, the page headings or the case numbers to tell which
@@ -340,7 +353,8 @@ again without ids. For this batch that is `boards-online.json`.
 | 8250 | Volume 1 | 8 again | Second photo, 2026-12-24. It confirmed the word the fold had hidden in 8206; the board didn’t change |
 | 8251–8280 | Volume 1 | 51–80, complete | 30 boards made and each compared with its photo, 2026-12-24. Imported by the owner the same day. |
 | 8352–8361 | Volume 3 | 1–5 | 5 boards made and each compared with its photo, 2026-12-28. 8352 to 8355 are rules pages, 8356 is a first photo of case 1 with a finger on it. Not imported yet; the app with the containers must be live first |
-| 8362–8398 | Volume 3 | 6–34, 36–40 | 34 boards made and each compared with its photo, 2026-12-28. 8390 is a second photo of case 32. There are no photos 8377 and 8393, and **none of case 35** (pages 80 and 81). Not imported yet; the app with the fifteen new objects must be live first |
+| 8362–8398 | Volume 3 | 6–34, 36–40 | 34 boards made and each compared with its photo, 2026-12-28. 8390 is a second photo of case 32. There are no photos 8377 and 8393, and none of case 35, which came later as 8441. Not imported yet; the app with the fifteen new objects must be live first |
+| 8401–8441 | Volume 3 | 35, 43–80 | 39 boards made and each compared with its photo, 2026-12-28. 8441 is case 35. 8437 and 8439 are the first spreads of cases 79 and 80. **No photos of cases 41 and 42** (pages 92 to 95). Not imported yet; the app with the 39 new objects must be live first |
 | W01–W45 | Online | 1–45 | 45 boards made and each compared with its screenshot, 2026-12-24. The app with the water puddle went live with this batch. Imported by the owner |
 | W46–W70 | Online | 46–70 | 25 boards made and each compared with its screenshot, 2026-12-24. Imported by the owner |
 | P01–P08 | Printables | 1–8 | 8 boards made and each compared with its page, 2026-12-24. The app with crumbs went live with this batch. Imported by the owner |

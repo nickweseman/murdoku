@@ -88,6 +88,32 @@ describe('a page written out as data', () => {
   const puzzle = toPuzzle(read(), 'Test Book', now);
   const [board] = puzzle.grids;
 
+  it('can turn an object of one square', () => {
+    const jet = { type: 'jetfront', name: 'Jet', squares: ['3,3'], canBeOccupied: true };
+    const objects = [jet, { ...jet, squares: ['3,4'], rotation: 90 }];
+    const [made] = toPuzzle(grid({ objects }), 'Invented', now).grids;
+    expect(made!.objects.slice(0, 2).map((object) => object.rotation)).toEqual([0, 90]);
+  });
+
+  it('lets a tower stand over free squares, but not a bed', () => {
+    const legs = ['1,1', '1,2', '1,3', '1,4', '2,1', '2,4'];
+    const slips = (type: string) =>
+      findSlips(grid({ objects: [{ type, name: '', squares: legs, canBeOccupied: false }] }));
+    expect(slips('eiffeltower')).toEqual([]);
+    expect(slips('bed')).toHaveLength(1);
+  });
+
+  it('can have a wall inside an area, which stays one area', () => {
+    const plain = toPuzzle(grid({}), 'Invented', now).grids[0]!;
+    const [made] = toPuzzle(
+      grid({ innerWalls: [{ square: '2,3', side: 'top' }] }),
+      'Invented',
+      now,
+    ).grids;
+    expect(made!.edges).toEqual({ ...plain.edges, 'h:1:2': 'wall' });
+    expect(made!.rooms).toEqual(plain.rooms);
+  });
+
   it('becomes the board on the map', () => {
     expect(differsFromMap(read(), puzzle)).toEqual([]);
     expect(board!.missing).toEqual(['0,4']);

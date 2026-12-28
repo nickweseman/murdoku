@@ -11,9 +11,17 @@ import { OUTDOORS } from './art/outdoors.tsx';
 import { BOXES, isBent, ShapeArt, SHAPES } from './art/stretch.tsx';
 import { TOUR } from './art/tour.tsx';
 import { TRAVEL } from './art/travel.tsx';
+import { WORLD } from './art/world.tsx';
 
 /** Original art. One unit is one square; each picture fills its type's size and may spill past it. */
-const FIXED: Record<string, ReactNode> = { ...INDOOR, ...OUTDOORS, ...TRAVEL, ...MORE, ...TOUR };
+const FIXED: Record<string, ReactNode> = {
+  ...INDOOR,
+  ...OUTDOORS,
+  ...TRAVEL,
+  ...MORE,
+  ...TOUR,
+  ...WORLD,
+};
 
 export const hasArt = (type: string) => type in FIXED || type in BOXES || type in SHAPES;
 

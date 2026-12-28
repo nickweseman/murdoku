@@ -65,6 +65,10 @@ const gridTranscript = z.strictObject({
     z.strictObject({ name: z.string().max(80), type: z.string().max(80).optional(), floor }),
   ),
   otherFloors: z.array(z.strictObject({ floor, squares: places })).default([]),
+  /** Thick lines inside one area, with the area on both sides. The map gives all other walls. */
+  innerWalls: z
+    .array(z.strictObject({ square: place, side: z.enum(['top', 'right', 'bottom', 'left']) }))
+    .default([]),
   openings: z
     .array(
       z.strictObject({
@@ -83,6 +87,8 @@ const gridTranscript = z.strictObject({
         canBeOccupied: z.boolean(),
         /** Mirrored, for when a clue depends on which way something faces. */
         flipped: z.boolean().optional(),
+        /** Turned by hand, for things of one square, whose direction can't be seen from the squares. */
+        rotation: z.literal([0, 90, 180, 270]).optional(),
       }),
     )
     .default([]),
@@ -191,12 +197,13 @@ export function findSlips(page: Transcript): string[] {
       const size = (key: 'row' | 'column') =>
         Math.max(...at.map((s) => s[key])) - Math.min(...at.map((s) => s[key])) + 1;
       const bent = size('row') * size('column') !== squares.length;
-      if (bent && objectType(type).stretch !== 'shape') {
+      if (bent && objectType(type).stretch !== 'shape' && !objectType(type).arch) {
         say(`${name || type} at ${squares[0]} isn't a rectangle, and can't be drawn that way.`);
       }
     }
     for (const { mark, squares } of grid.squareMarks) check(mark, squares);
     for (const { floor: id, squares } of grid.otherFloors) check(`floor ${id}`, squares);
+    for (const { square } of grid.innerWalls) check('inner wall', [square]);
     for (const { kind, square } of grid.openings) check(kind, [square]);
   });
   return slips;
@@ -246,6 +253,10 @@ function drawGrid(page: GridTranscript, id: string): Grid {
   for (const { floor: ground, squares } of page.otherFloors) {
     grid = paintFloor(grid, squares.map(fromOne), ground === 'plain' ? undefined : ground);
   }
+  for (const { square, side } of page.innerWalls) {
+    const { row, column } = parseSquare(fromOne(square));
+    grid = addWalls(grid, [edgeKey(row, column, side)], context);
+  }
   for (const { kind, square, side } of page.openings) {
     const { row, column } = parseSquare(fromOne(square));
     grid = addOpenings(grid, [edgeKey(row, column, side)], kind);
@@ -259,7 +270,7 @@ function drawGrid(page: GridTranscript, id: string): Grid {
     ),
   ];
   const objects = things.map(
-    ({ type, squares, canBeOccupied, flipped = false }, i): BoardObject => {
+    ({ type, squares, canBeOccupied, flipped = false, rotation }, i): BoardObject => {
       const usual = objectType(type);
       const at = squares.map(parseSquare);
       const wide = new Set(at.map((s) => s.column)).size - new Set(at.map((s) => s.row)).size;
@@ -269,7 +280,7 @@ function drawGrid(page: GridTranscript, id: string): Grid {
         id: `${id}-object-${i + 1}`,
         type,
         squares: squares.map(fromOne),
-        rotation: turned ? 90 : 0,
+        rotation: rotation ?? (turned ? 90 : 0),
         flipped,
         layer: usual.flat ? 0 : 1,
         ...(canBeOccupied !== usual.canBeOccupied && { canBeOccupied }),

@@ -12,7 +12,7 @@ are in `AGENTS-global.md`, one folder above this repo and not committed; read th
 ## Status (as of 2026-12-25)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
-wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
+wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, 78 cases of Volume 3, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
 published; the owner hasn’t tried it yet. Details and reasons are in `docs/HISTORY.md`.
 
 | Phase | What | Approved | Commits |
@@ -36,7 +36,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 407/407. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 410/410. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -48,8 +48,8 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Eight bugs found in a review on 2026-12-25 are fixed, four of them from Change 7: "Fourth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Eighteen bugs found in a second review on 2026-12-25 are fixed with regression tests: "Fifth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Print was checked and fixed on 2026-12-28 with all 238 boards: "Print check record" in `docs/HISTORY.md`. Not yet on real paper or from a real iPhone.
-- Volume 3, cases 1 to 34 and 36 to 40, is written out (2026-12-28). It needed 17 new objects (two containers, and the 15 in `art/tour.tsx`) and
-  boards from 2 squares a side instead of 4 (`MIN_SIDE` in `geometry.ts`). Tried in the built-in browser only. The owner hasn't imported it yet.
+- Volume 3 is written out except cases 41 and 42 (2026-12-28): 78 boards. It needed 56 new objects (two containers, 15 in `art/tour.tsx`, 39 mostly in
+  `art/world.tsx`) and boards from 2 squares a side instead of 4 (`MIN_SIDE` in `geometry.ts`). Tried in the built-in browser only. The owner hasn't imported it yet.
 - The live build is the last commit pushed to `master`; no migration came after `0002`.
 
 ## Where work picks up next
@@ -57,10 +57,10 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
 **The next batch:** begin at “Starting a new batch” in `docs/BOOK-PAGES.md`. Nothing from earlier batches is unfinished; the next ids are `W71` and `P09`,
-and Volume 3 goes on at case 41 (photos after 8398). **Case 35 (pages 80 and 81) has no photo**; ask the owner for one.
+and of Volume 3 only **cases 41 and 42 (pages 92 to 95)** are missing: they have no photos. Ask the owner for them.
 
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
-it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete, Volume 3 has cases 1 to 40 without 35; the last photo used is 8398. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
+it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 and 2 are complete, Volume 3 lacks cases 41 and 42; the last photo used is 8441. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
 
 The owner imported `boards.json` with Volume 1, cases 1 to 20, on 2026-12-24. Cases 21 to 50 and 51 to 80 followed the same day, so both volumes are in the app.
 
@@ -68,8 +68,8 @@ The first 45 online puzzles are written out too (“The online puzzles” in `do
 alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24. The owner has imported
 both, so those 238 boards are in the app.
 
-**To import (2026-12-28):** `test-pages/book/boards-volume-3.json`, 39 new boards, once the build with the newest objects is live (an older build refuses
-or misses them). `boards.json` has all 277.
+**To import (2026-12-28):** `test-pages/book/boards-volume-3.json`, all 78 boards of Volume 3, once the build with `art/world.tsx` is live (an older build refuses
+or misses the new objects). Boards that were imported before are recognized. `boards.json` has all 316.
 
 **Print fixes (2026-12-28)** are pushed (`e07cd36`, `99b1850`); the owner had no time to test them. Still to do: see that the page footer shows
 the last build, and print "Ice Age" (Volume 2, case 61) and a case that used to take two pages from the iPhone. Each should be one page. If
@@ -94,6 +94,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - Two pieces of one room never share a wall. `nameRooms` relies on it, because models often take neighbors for one room.
 - `transcript.ts` makes boards from written-out pages. Ids come from the book, the case number, the letters on the map and the names, so don't change how they are made.
 - A board without a victim is allowed (family puzzles). Build then lists “The victim” as missing, which blocks nothing.
+- `innerWalls` in a page’s data are walls inside one area; `rotation` turns an object of one square. An object type with `arch` may be drawn over squares it doesn't cover.
 - Marked squares (tasks, glyphs) are flat objects that people can stand on. `rug` has two drawings: a box, and one per square when it bends (`isBent`).
 - An attempt’s `player` is left out for the first player, so older marks and files belong to them. Always read it with `playerOf`. New
   attempts for the same person must carry it along (`createAttempt`, `restart`).

@@ -29,6 +29,16 @@ const ship = (masts: number, hull: string, sail: string) => (w: number, h: numbe
     }),
   );
 
+/** A car from above, with its front on the right. */
+const car = (body: string, roof: string) => (w: number, h: number) =>
+  all(
+    p(`M.35 .1h.3v${h - 0.2}h-.3zM${w - 0.65} .1h.3v${h - 0.2}h-.3z`, INK, true),
+    r(0.07, 0.16, w - 0.14, h - 0.32, 0.24, body),
+    r(w * 0.3, 0.26, w * 0.32, h - 0.52, 0.1, '#b8dfe6'),
+    r(w * 0.36, 0.26, w * 0.18, h - 0.52, 0.03, roof),
+    l(`M${w - 0.15} .3v.08M${w - 0.15} ${h - 0.38}v.08`, '#ffe9a3', 0.09),
+  );
+
 /** A shipping container: a plain roof, and a ribbed side in a darker shade. */
 const container = (roof: string, side: string) => (w: number, h: number) =>
   all(
@@ -72,14 +82,9 @@ export const BOXES: Record<string, (w: number, h: number) => ReactNode> = {
       c(0.44, 0.44, 0.12, '#f0c765'),
     );
   },
-  car: (w, h) =>
-    all(
-      p(`M.35 .1h.3v${h - 0.2}h-.3zM${w - 0.65} .1h.3v${h - 0.2}h-.3z`, INK, true),
-      r(0.07, 0.16, w - 0.14, h - 0.32, 0.24, '#cf4f43'),
-      r(w * 0.3, 0.26, w * 0.32, h - 0.52, 0.1, '#b8dfe6'),
-      r(w * 0.36, 0.26, w * 0.18, h - 0.52, 0.03, '#e2695b'),
-      l(`M${w - 0.15} .3v.08M${w - 0.15} ${h - 0.38}v.08`, '#ffe9a3', 0.09),
-    ),
+  car: car('#cf4f43', '#e2695b'),
+  bluecar: car('#5f8fc4', '#86aede'),
+  whitecar: car('#f4f1ea', '#fffefa'),
   rug: (w, h) =>
     all(
       l(
