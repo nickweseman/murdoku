@@ -2,6 +2,7 @@ import type { BoardState } from './attempt.ts';
 import { clueSegments, termSquares, type ClueSegment } from './clueWords.ts';
 import { readFloor } from './floors.ts';
 import { parseSquare } from './geometry.ts';
+import { genderFromClue } from './people.ts';
 import { gridSquare, openSquares } from './play.ts';
 import type { Person, Puzzle } from './puzzle.ts';
 import { boardSquares, isWallEdge, neighbors } from './rooms.ts';
@@ -236,18 +237,37 @@ export function readClues(puzzle: Puzzle): ClueReader {
     /** Extra condition the other person must satisfy (e.g. “who was on a bed”). */
     match?: (other: Spot, me: Spot, spots: Spots) => Truth;
   }
+  const genderOf = (person: Person) => person.gender ?? genderFromClue(person.clue);
   const KINDS: [RegExp, (person: Person) => boolean | undefined][] = [
     [/^(?:someone|somebody|another person|a person|one person|anyone)(?: else)?$/, () => true],
-    [/^(?:a|another) man$/, ({ gender }) => gender && gender === 'man'],
-    [/^(?:a|another) woman$/, ({ gender }) => gender && gender === 'woman'],
+    [
+      /^(?:a|another) man$/,
+      (p) => {
+        const g = genderOf(p);
+        return g && g === 'man';
+      },
+    ],
+    [
+      /^(?:a|another) woman$/,
+      (p) => {
+        const g = genderOf(p);
+        return g && g === 'woman';
+      },
+    ],
     [/^(?:a|another) suspect$/, ({ isVictim }) => !isVictim],
     [
       /^(?:a|another) male suspect$/,
-      ({ gender, isVictim }) => gender && gender === 'man' && !isVictim,
+      (p) => {
+        const g = genderOf(p);
+        return g && g === 'man' && !p.isVictim;
+      },
     ],
     [
       /^(?:a|another) female suspect$/,
-      ({ gender, isVictim }) => gender && gender === 'woman' && !isVictim,
+      (p) => {
+        const g = genderOf(p);
+        return g && g === 'woman' && !p.isVictim;
+      },
     ],
     [/^the victim$/, ({ isVictim }) => isVictim],
   ];
@@ -274,8 +294,16 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const kindFilter = (kind: string): ((person: Person) => boolean | undefined) | undefined => {
     if (/^(?:person|people|one)$/.test(kind)) return () => true;
     if (/^suspects?$/.test(kind)) return ({ isVictim }) => !isVictim;
-    if (/^(?:man|men)$/.test(kind)) return ({ gender }) => gender && gender === 'man';
-    if (/^(?:woman|women)$/.test(kind)) return ({ gender }) => gender && gender === 'woman';
+    if (/^(?:man|men)$/.test(kind))
+      return (p) => {
+        const g = genderOf(p);
+        return g && g === 'man';
+      };
+    if (/^(?:woman|women)$/.test(kind))
+      return (p) => {
+        const g = genderOf(p);
+        return g && g === 'woman';
+      };
     const found = named(kind);
     if (found && !found.rooms.length && !found.objects.length && found.people.length) {
       return ({ id }) => found.people.includes(id);
@@ -781,7 +809,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
       parts.every((a, i) =>
         parts.every((b, j) => i >= j || a.ids.every((id) => !b.ids.includes(id))),
       );
-    const aloneWith = /^alone with (.+)$/.exec(words)?.[1];
+    const aloneWith = /^alone (?:in a (?:room|area) )?with (.+)$/.exec(words)?.[1];
     if (aloneWith) {
       const parts = aloneWith.split(/, and |, | and /).map((part) => whoIn(part, selfId, ownerId));
       if (
@@ -1021,7 +1049,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
       lonely &&
       (lonely[1]
         ? isRoomPhrase(lonely[2]!)
-        : !/^in (?:his|her|their|the) (?:room|area)\b/.test(lonely[2]!))
+        : !/^in (?:his|her|their|the|a) (?:room|area)\b/.test(lonely[2]!))
     ) {
       return join([`alone${lonely[1] ? ` ${lonely[1]}` : ''}`, lonely[2]!], all);
     }
@@ -1233,7 +1261,17 @@ export function readClues(puzzle: Puzzle): ClueReader {
       for (const match of rest.matchAll(
         / (?=(?:in |on |inside |beside |next to |at |sitting |standing |lying |who |(?:exactly )?(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:rows?|columns?)|(?:north|south|east|west|northeast|northwest|southeast|southwest) of ))/g,
       )) {
-        const found = otherCheck(rest.slice(0, match.index), rest.slice(match.index + 1));
+        const whoPart = rest.slice(0, match.index);
+        const predPart = rest.slice(match.index + 1);
+        // “There was a woman one row north of her and one row south of her” is two women, not one.
+        const twoDirs = /^(.+? of (?:him|her|them)) and (.+? of (?:him|her|them))$/.exec(predPart);
+        if (twoDirs) {
+          const first = otherCheck(whoPart, twoDirs[1]!);
+          const second = otherCheck(whoPart, twoDirs[2]!);
+          if (first && second)
+            return (spot, spots) => all([first(spot, spots), second(spot, spots)]);
+        }
+        const found = otherCheck(whoPart, predPart);
         if (found) return found;
       }
     }

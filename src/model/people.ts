@@ -33,11 +33,14 @@ export function initialFor(name: string, taken: string[]): string {
   return second ? first + second.toLowerCase() : first;
 }
 
-/** From the first "he" or "she" in the clue. The player can change it. */
+/** From the first "he"/"she" in the clue, or unambiguous "him"/"his"/"her". The player can change it. */
 export function genderFromClue(clue: string): Person['gender'] {
-  const word = /\b(he|she)\b/i.exec(clue)?.[1]?.toLowerCase();
-  if (!word) return undefined;
-  return word === 'he' ? 'man' : 'woman';
+  const subject = /\b(he|she)\b/i.exec(clue)?.[1]?.toLowerCase();
+  if (subject) return subject === 'he' ? 'man' : 'woman';
+  const male = /\b(?:him|his|himself)\b/i.test(clue);
+  const female = /\b(?:her|hers|herself)\b/i.test(clue);
+  if (male !== female) return male ? 'man' : 'woman';
+  return undefined;
 }
 
 export function createPerson(

@@ -348,6 +348,26 @@ describe('checking clues', () => {
       ]),
     ).toBe('broken');
     expect(
+      judge('There was a man one row north of her and one row south of her.', [
+        ['Ann', '2,1'],
+        ['Bob', '1,4'],
+        ['Cid', '3,5'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was alone in a room with a man who was on a chair.', [
+        ['Ann', '1,1'],
+        ['Bob', '0,0'],
+      ]),
+    ).toBe('fits');
+    // Gender inferred from “his”/“her” in a suspect’s clue even when `gender` is omitted.
+    expect(
+      judge('She was alone with a man.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0', { gender: undefined, clue: 'There was a table in his room.' }],
+      ]),
+    ).toBe('fits');
+    expect(
       judge('One row above her, there was a man in a chair.', [
         ['Ann', '1,1'],
         ['Bob', '0,0'],

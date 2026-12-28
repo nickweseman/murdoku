@@ -74,6 +74,9 @@ describe('people', () => {
     expect(initialFor('Élodie', [])).toBe('É');
     expect(initialFor('  ', [])).toBe('');
     expect(genderFromClue('The heir: she saw he')).toBe('woman');
+    expect(genderFromClue('There was a chair in his room.')).toBe('man');
+    expect(genderFromClue('One row above her, someone sat.')).toBe('woman');
+    expect(genderFromClue('One row above him and her.')).toBeUndefined();
     expect(genderFromClue('There was a chair')).toBeUndefined();
   });
 
