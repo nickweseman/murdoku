@@ -149,18 +149,25 @@ Now implemented in `clueCheck.ts` and `clueWords.ts`:
 - **Cross-sentence context and pronoun resolution:** opposite-gender subject guard & existential refinement (`There was a woman… She was on a ship.`), `northwest of him`, `both were …`, `they were in the same room`, `not beside it`, `no one was on it`, `beside the same TV/tree/table`, `the other column/row/Elevator/cannon/bed was empty`, `the room on the other side was …`, `everyone there …`.
 - **Compound, comparative, possessive/own-room, and general clues:** `in his own hut`, `in one of Beth’s rooms`, `in their respective apartments`, `either … or …`, `both in a Vineyard, but not the same one`, `not beside a table, but someone else in his area was`, `beside exactly two cacti / of the same object`, `at least N rows north of …`, `more than N columns away`, `column not adjacent to …`, numbered-room parity/order (`The Golf Course`, `The Rice Terrace`), `west/east of the Nile/River`, `each camera had exactly one person beside it`, `each empty row/column contains a …`, `only men/women can be in …`, `all the beds but one were occupied`, and Conveyor Belt cross-wall adjacency.
 
-Of the remaining 263 unread sentences about people, most fall into two remaining buckets:
+### Top 3 categories remaining to reach 100% (517 unread sentences: 263 person + 254 general)
 
-**Blocked by missing board or person data:**
+Recommended order for the next pass: **2 (pure code) → 3 (board metadata + parsed orientation) → 1 (Play UI for player-marked roles/labels)**.
 
-- **Missing `gender` on a suspect with no pronoun in their clue (~15 sentences):** e.g. `"The Hunter."` or `"The victim."` on suspects whose clues have no pronoun at all.
-- **Appearance traits (~27 sentences):** "everyone in his area had a beard", "wore glasses", "wearing a cap/hoodie/headphones/necklace". `Person.traits` exists on the model, so once populated on the boards these can be checked directly.
-- **Vehicle / boat seat orientation (~11 sentences):** "front seat of a car/truck", "back of a car", "driver's seat", "westernmost seat of a dragon boat" — depends on knowing which square of a multi-square vehicle is its front.
-- **Race / order & remaining one-off wordings (~25 sentences):** `"ahead of"`, `"behind"`, `"last of the drivers"`, `"same object type as …"`, `"the person at the Summit"`, `"all other columns with a barrel were empty"`, `"on either a dragon boat or the rowboat"` (missing `rowboat` alias when `boat` is used), `"Living Room"` split across `Living ` + `Room` term, `"Chairlift in her row"` (capitalized room family in `there was a … in her row`).
+1. **Player-deduced roles, outlaws, and hidden names (~323 sentences — ~62%: ~198 person, ~125 general):**
+   - *Mystery roles, ranks & teams (~195):* Outlaws & Sheriff, Gatherer/Hunter/Fisher/Toolmaker, Guard/Prisoner, Zookeeper/Visitor, Gorilla/Poacher, Chef/Customer, Roman/Villager, ranked players (`1st–4th-rank player`), Circus roles (`Ringmaster`, `Clown`, `Spectator`), `CEO` / office owners, book genres, liars/truth-tellers.
+   - *Unnamed / discoverable locations & movable tokens (~20):* Cases where the player deduces which island, ship, cave, dock, or fort has which name (`Uncharted Islands`, `The Maelstrom`, `Smugglers’ Cove`, `The Prison Ship`, `The Oregon Trail`) or tracks a movable item (`the ball`, sushi types).
+   - *What is needed:* Because Check never solves and these aren't fixed on the board, checking them requires letting the player mark deduced roles/outlaws/labels in Play mode, then validating clues against those marks in `clueCheck.ts`.
 
-**Needs player input (not stored on the board):**
+2. **General case rules and the last edge-case wordings (~128 sentences — ~25%: ~14 person, ~114 general):**
+   - *General case-rule sentences (~114):* Many are explanatory definitions or flavor text rather than constraints (e.g. `"West of Z" means in any column west of Z's column`, `"Empty Grids: These ten characters must fit across six grids"`). Classify non-checkable definitions cleanly and implement the remaining checkable case-wide rules (e.g. `Every grid is either empty or full`, `All other columns with a barrel were empty`).
+   - *Last ~14 pure-grammar person sentences (no UI or data blockers):* `on one of the Docks (West or East)`, `alone with a man and another woman`, `Chairlift in her row`, `same object type as …`, `one column east of the person at the Summit`, `alone in her Living Room` (room name split across `Living ` + `Room` family), `on either a dragon boat or the rowboat` (missing `rowboat` alias), `sitting in a chair in one of Beth’s rooms`, `someone else in his room who was not beside a table or a shelf`, `with A or B, who was sitting in a chair`, `only person on a mud puddle`.
+   - *What is needed:* Pure code changes in `clueCheck.ts` and `clueWords.ts`.
 
-- **Outlaws (~109 sentences)** and **tasks / mystery roles (~179 sentences)** — Gatherer, Fisher, Hunter, Toolmaker, Wolf Tamer, Driver, Jockey, Chef, Roman, Gorilla, Office Owner, Guard/Prisoner, Zookeeper/Visitor, Mystery Roles, etc. Because Check never solves and roles aren't stored on the board, these can only be checked if the player marks roles themselves.
+3. **Missing board and suspect metadata (~66 sentences — ~13%: ~51 person, ~15 general):**
+   - *Portrait / appearance traits (~28):* `had a beard`, `bearded man`, `wore glasses`, `wearing a cap/hoodie/headphones/necklace`. `Person.traits` already exists on the model — populate it on the boards and wire trait matching into `clueCheck.ts`.
+   - *Vehicle / boat seat orientation and race direction (~23):* `front/back seat of a car/truck`, `back of a car`, `westernmost seat of a dragon boat`, `ahead of` / `behind`, `last of the drivers`. Many cases state orientation directly in a general rule (e.g. `The front of each truck is its right half`), which can be parsed automatically.
+   - *Missing `gender` on pronoun-less suspects (~15):* Suspects whose clues contain no pronoun at all (`The Victim.`, `The Hunter.`), which currently blocks `man`/`woman` clues across the whole case.
+   - *What is needed:* Populate board/person metadata (`traits`, `gender`) and parse vehicle/track orientation — no extra player input during play.
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.
 
