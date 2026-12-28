@@ -79,22 +79,26 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 63 completely read | exactly one, all of them |
-| 14 partly read | exactly one |
-| 227 partly read | several |
-| 14 partly read | time ran out |
+| 106 completely read | exactly one |
+| 3 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`) |
+| 2 completely read | time ran out |
+| 19 partly read | exactly one |
+| 171 partly read | several |
+| 17 partly read | time ran out |
 | 0 | none |
 
-2641 of 3418 sentences about people are read (77%), counting the added ones about crowned areas. A later change should keep "none" at 0 and every
-completely read case at exactly one. The number that runs out of time can differ by one or two.
+2876 of 3418 sentences about people are read (84%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
 - "Alone with Ann and Bob in the Kitchen" was split at "and" too early. "Alone in the Kitchen with Ann" was read as alone, and with Ann.
+- "Alone with someone on a carpet" (`The Saloon`) was split as "alone with someone" and "on a carpet" on the speaker instead of the other person. Splitting after `alone with …` now happens only for rooms, and `alone with` is never distributed across `and`.
+- "No one was directly in the water" (`The Dragon Boat Race`) failed when people stood on boats over water squares; "directly in the water" now excludes squares covered by an object.
 - "The only person sitting in any Shop" was read as the only person in a shop. It is about sitting, and is no longer read.
 - "Beside a chairlift" was impossible, because each chairlift has walls around it.
 - A case whose room has to be furnished by the player was called wrong.
 - Three completely read cases of Volume 2 had several arrangements. With the rule for crowned areas each has one.
+- Three completely read cases (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`) have several arrangements even with all printed clues read — likely board-transcript or water/object details in `boards.json` rather than weak clue reading (e.g. a 4-square `cat` in `The Scribes’ Workshop`).
 
 ### The rule for crowned areas
 

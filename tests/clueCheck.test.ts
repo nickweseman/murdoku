@@ -279,4 +279,293 @@ describe('checking clues', () => {
     const more = { specialRules: ['To solve this case, find out which room is which.'] };
     expect(judge('She was in the Kitchen.', [['Ann', '1,4']], more)).toBe('unread');
   });
+
+  it('reads relative clauses, other-person clues, and does not misread alone-with-object', () => {
+    // “Alone with someone on a chair” means the other person is on a chair, not Ann.
+    expect(
+      judge('She was alone with someone on a chair.', [
+        ['Ann', '1,1'],
+        ['Bob', '0,0'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was alone with someone on a chair.', [
+        ['Ann', '0,0'],
+        ['Bob', '1,1'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('She was with a man who was beside a table.', [
+        ['Ann', '1,1'],
+        ['Bob', '2,1'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was with a man who was beside a table.', [
+        ['Ann', '1,1'],
+        ['Bob', '0,0'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('She was alone with Bob and a woman.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0'],
+        ['Eve', '5,2'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was alone with Bob and a woman.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0'],
+        ['Cid', '5,2'],
+        ['Eve', '1,4'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('She was north of every man.', [
+        ['Ann', '0,1'],
+        ['Bob', '2,4'],
+        ['Cid', '4,2'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was north of every man.', [
+        ['Ann', '3,1'],
+        ['Bob', '2,4'],
+        ['Cid', '4,2'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('There was a man one row north of her.', [
+        ['Ann', '2,1'],
+        ['Bob', '1,4'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('There was a man one row north of her.', [
+        ['Ann', '2,1'],
+        ['Bob', '0,4'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('One row above her, there was a man in a chair.', [
+        ['Ann', '1,1'],
+        ['Bob', '0,0'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('Someone else in her room was beside a table.', [
+        ['Ann', '0,0'],
+        ['Bob', '2,1'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('Everyone in her room was sitting in a chair.', [
+        ['Ann', '0,0'],
+        ['Bob', '4,4'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('Everyone in her room was sitting in a chair.', [
+        ['Ann', '0,0'],
+        ['Bob', '1,1'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('No one in her room was beside a table.', [
+        ['Ann', '0,0'],
+        ['Bob', '1,1'],
+      ]),
+    ).toBe('fits');
+    // Close wordings that must stay unread.
+    expect(
+      judge('She was with a man who liked coffee.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0'],
+      ]),
+    ).toBe('unread');
+    expect(
+      judge('She was alone with a man and another man.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0'],
+        ['Cid', '5,2'],
+      ]),
+    ).toBe('unread');
+  });
+
+  it('reads spatial, line, count, and object-in-line clues', () => {
+    expect(judge('She was on the border of the grid.', [['Ann', '0,1']])).toBe('fits');
+    expect(judge('She was on the border of the grid.', [['Ann', '1,1']])).toBe('broken');
+    expect(judge('She was in the top row of her room.', [['Ann', '0,1']])).toBe('fits');
+    expect(judge('She was in the top row of her room.', [['Ann', '1,1']])).toBe('broken');
+    expect(judge('She was in the top left corner of the Kitchen.', [['Ann', '0,0']])).toBe('fits');
+    expect(judge('She was in the top left corner of the Kitchen.', [['Ann', '0,2']])).toBe(
+      'broken',
+    );
+    expect(judge('There was a table in her room, in the same row.', [['Ann', '2,0']])).toBe('fits');
+    expect(judge('There was a table in her room, in the same row.', [['Ann', '1,0']])).toBe(
+      'broken',
+    );
+    expect(
+      judge('She was in the same column as a table, in the same room.', [['Ann', '4,2']]),
+    ).toBe('fits');
+    expect(judge('She was beside a table, directly north of it.', [['Ann', '1,2']])).toBe('fits');
+    expect(judge('She was beside a table, directly north of it.', [['Ann', '2,1']])).toBe('broken');
+    expect(judge('She was east of the table.', [['Ann', '1,4']])).toBe('fits');
+    expect(judge('She was east of the table.', [['Ann', '1,1']])).toBe('broken');
+    expect(
+      judge('She was north of Bob, in a different room.', [
+        ['Ann', '1,1'],
+        ['Bob', '2,4'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was north of Bob, in a different room.', [
+        ['Ann', '1,1'],
+        ['Bob', '2,0'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('She was alone with two men.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0'],
+        ['Cid', '5,2'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('She was alone with two men.', [
+        ['Ann', '1,1'],
+        ['Bob', '3,0'],
+        ['Eve', '5,2'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge('The row directly above her was empty.', [
+        ['Ann', '2,1'],
+        ['Bob', '4,4'],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('The row directly above her was empty.', [
+        ['Ann', '2,1'],
+        ['Bob', '1,4'],
+      ]),
+    ).toBe('broken');
+    expect(
+      judge(
+        '',
+        [
+          ['Ann', '1,1'],
+          ['Bob', '2,1'],
+        ],
+        { generalClues: ['Every man was beside a table.'] },
+      ),
+    ).toBe('fits');
+    expect(
+      judge(
+        '',
+        [
+          ['Ann', '1,1'],
+          ['Bob', '4,4'],
+        ],
+        { generalClues: ['No man was in the Garden.'] },
+      ),
+    ).toBe('broken');
+  });
+
+  it('reads Anubis and Ra glyph rules and directly-in-water', () => {
+    let grid = house();
+    grid = addObject(grid, 'anubissymbol', ['1,1'], 'a1');
+    grid = addObject(grid, 'rasymbol', ['1,4'], 'r1');
+    grid = addObject(grid, 'boat', ['5,4'], 'b1');
+    grid = { ...grid, floors: { '5,4': 'water', '5,5': 'water' } };
+    const people: Person[] = [
+      {
+        id: 'Ann',
+        name: 'Ann',
+        initial: 'A',
+        color: '#224488',
+        clue: '',
+        gender: 'woman',
+        traits: [],
+        isVictim: false,
+      },
+      {
+        id: 'Bob',
+        name: 'Bob',
+        initial: 'B',
+        color: '#224488',
+        clue: '',
+        gender: 'man',
+        traits: [],
+        isVictim: false,
+      },
+    ];
+    const run = (specialRules: string[], places: [string, string][]) => {
+      const puzzle: Puzzle = { ...createPuzzle(6, 6), grids: [grid], people, specialRules };
+      const board = places.reduce(
+        (now, [name, sq]) => placePerson(now, grid, name, sq).board,
+        emptyBoard(),
+      );
+      const res = checkClues(puzzle, board);
+      return res.broken.length ? 'broken' : res.unread.length ? 'unread' : 'fits';
+    };
+    const anubis = 'glyph of Anubis: Anyone on this square must be alone.';
+    const ra = 'glyph of Ra: Anyone on this square cannot be alone.';
+    expect(
+      run(
+        [anubis],
+        [
+          ['Ann', '1,1'],
+          ['Bob', '3,4'],
+        ],
+      ),
+    ).toBe('fits');
+    expect(
+      run(
+        [anubis],
+        [
+          ['Ann', '1,1'],
+          ['Bob', '3,0'],
+        ],
+      ),
+    ).toBe('broken');
+    expect(
+      run(
+        [ra],
+        [
+          ['Ann', '1,4'],
+          ['Bob', '3,5'],
+        ],
+      ),
+    ).toBe('fits');
+    expect(
+      run(
+        [ra],
+        [
+          ['Ann', '1,4'],
+          ['Bob', '3,0'],
+        ],
+      ),
+    ).toBe('broken');
+    // Standing on a boat over water is not “directly in the water”.
+    expect(
+      run(
+        ['No one was directly in the water.'],
+        [
+          ['Ann', '5,4'],
+          ['Bob', '1,1'],
+        ],
+      ),
+    ).toBe('fits');
+    expect(
+      run(
+        ['No one was directly in the water.'],
+        [
+          ['Ann', '5,5'],
+          ['Bob', '1,1'],
+        ],
+      ),
+    ).toBe('broken');
+  });
 });
