@@ -56,7 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is live too and waits for the same (now at 99.6% person-sentence coverage: 3369/3382 read, 311/318 boards with 100% of person clues read, 0 impossible, including existential validation for hidden roles/outlaws/unidentified `???` locations without revealing assignments). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
+**Change 9 (Check)** is live too and waits for the same (now at 99.97% person-sentence coverage: 3381/3382 read, 317/318 boards with 100% of person clues read, 0 impossible — the sole unread sentence is a published book misprint `Chika` in `The Oasis`). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 

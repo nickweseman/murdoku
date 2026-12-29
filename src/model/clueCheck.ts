@@ -716,8 +716,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
       /^a bearded man$/,
       (p) => {
         const g = genderOf(p);
-        const b = traitOf(p, 'beard');
-        return g === undefined || b === undefined ? undefined : g === 'man' && b;
+        if (g === undefined) return undefined;
+        if (g !== 'man') return false;
+        return traitOf(p, 'beard');
       },
     ],
   ];
@@ -1153,6 +1154,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (oneOfObj) {
       const objs = objectsIn(oneOfObj[1]!);
       if (objs) return onObject(objs);
+    }
+    // “in the same square as the volleyball”
+    const sameSqObj = /^in the same square as (.+)$/.exec(words);
+    if (sameSqObj) {
+      const things = objectsIn(sameSqObj[1]!);
+      if (things) return onObject(things);
     }
     // Book genres: “reading a Crime novel”, “reading a romance novel”, “reading a novel”
     const readingBook = /^reading (?:a )?(romance|crime|sci-fi)? ?novel$/.exec(words);
@@ -5570,6 +5577,229 @@ export function readClues(puzzle: Puzzle): ClueReader {
         return anyWaiting ? 'waiting' : false;
       };
       for (const idx of pcIdxs) sentences[idx]!.test = evalPC;
+    }
+  }
+
+  // --- Race / track order (Horse Racing, Desert Rally, Pole Position) --------------------------
+
+  const raceRankMap = new Map<string, number>();
+  const hasRaceRule = allRulesText.some((r) =>
+    /\bwas ahead\b|\bnearest the finish line\b/i.test(r),
+  );
+  if (hasRaceRule) {
+    const trackKey = (gridId: string, sq: string) => `${gridId}|${sq}`;
+    const trackSquares = new Set<string>();
+    const gridById = new Map(puzzle.grids.map((g) => [g.id, g]));
+    for (const g of puzzle.grids) {
+      for (const r of g.rooms) {
+        if (/track/i.test(r.name)) {
+          for (const sq of r.squares) trackSquares.add(trackKey(g.id, sq));
+        }
+      }
+    }
+    const bfsTrack = (starts: [string, string][], blocked: Set<string>) => {
+      const queue: [string, string, number][] = [];
+      for (const [gid, sq] of starts) {
+        const k = trackKey(gid, sq);
+        if (raceRankMap.has(k)) continue;
+        raceRankMap.set(k, 0);
+        queue.push([gid, sq, 0]);
+      }
+      while (queue.length) {
+        const [gid, sq, d] = queue.shift()!;
+        const { row, column } = parseSquare(sq);
+        const nexts: [string, string][] = [
+          [gid, `${row - 1},${column}`],
+          [gid, `${row + 1},${column}`],
+          [gid, `${row},${column - 1}`],
+          [gid, `${row},${column + 1}`],
+        ];
+        if (puzzle.grids.length === 2) {
+          const [gW, gE] = puzzle.grids;
+          if (gid === gW!.id && column === gW!.columns - 1) nexts.push([gE!.id, `${row},0`]);
+          if (gid === gE!.id && column === 0) nexts.push([gW!.id, `${row},${gW!.columns - 1}`]);
+        }
+        for (const [ngid, nsq] of nexts) {
+          const nk = trackKey(ngid, nsq);
+          if (!trackSquares.has(nk) || blocked.has(nk) || raceRankMap.has(nk)) continue;
+          raceRankMap.set(nk, d + 1);
+          queue.push([ngid, nsq, d + 1]);
+        }
+      }
+    };
+    const finishRoom = puzzle.grids[0]?.rooms.find((r) => /finish/i.test(r.name));
+    const greenCar = puzzle.grids
+      .flatMap((g) => g.objects.map((o) => ({ gid: g.id, o })))
+      .find(({ o }) => o.type === 'greenracecar');
+    if (finishRoom) {
+      const g0 = puzzle.grids[0]!;
+      const fCoords = finishRoom.squares.map(parseSquare);
+      const minC = Math.min(...fCoords.map((c) => c.column));
+      const maxC = Math.max(...fCoords.map((c) => c.column));
+      const starts = fCoords
+        .map((c): [string, string] => [g0.id, `${c.row},${minC - 1}`])
+        .filter(([gid, sq]) => trackSquares.has(trackKey(gid, sq)));
+      const blocked = new Set(fCoords.map((c) => trackKey(g0.id, `${c.row},${maxC + 1}`)));
+      bfsTrack(starts, blocked);
+    } else if (greenCar) {
+      const c0 = parseSquare(greenCar.o.squares[0]!);
+      bfsTrack(
+        [[greenCar.gid, greenCar.o.squares[0]!]],
+        new Set([trackKey(greenCar.gid, `${c0.row - 1},${c0.column}`)]),
+      );
+    } else if (puzzle.grids.length === 1) {
+      const g0 = puzzle.grids[0]!;
+      const leader = g0.objects.find(
+        (o) => o.type === 'jeep' && o.squares.every((sq) => parseSquare(sq).column === 0),
+      );
+      if (leader) {
+        const rows = leader.squares.map((sq) => parseSquare(sq).row);
+        const minR = Math.min(...rows);
+        const maxR = Math.max(...rows);
+        const blocked = new Set([
+          trackKey(g0.id, `${minR - 1},0`),
+          trackKey(g0.id, `${minR - 1},1`),
+          trackKey(g0.id, `${minR},1`),
+        ]);
+        bfsTrack(
+          [
+            [g0.id, `${minR},0`],
+            [g0.id, `${maxR},0`],
+          ],
+          blocked,
+        );
+      }
+    }
+    void gridById;
+  }
+  const raceRankOf = (spot: Spot): number | undefined =>
+    raceRankMap.get(`${spot.gridId}|${spot.square}`);
+
+  if (raceRankMap.size) {
+    const resolveRacer = (tok: string, selfId: string): Person | undefined => {
+      const seg = named(tok);
+      if (seg?.people.length === 1) return people.find((p) => p.id === seg.people[0]);
+      if (/^[a-z]$/i.test(tok)) {
+        const matches = people.filter(
+          (p) => p.id !== selfId && p.initial.toLowerCase() === tok.toLowerCase(),
+        );
+        return matches.length === 1 ? matches[0] : undefined;
+      }
+      return undefined;
+    };
+    for (const s of sentences) {
+      if (s.test || !s.person) continue;
+      const pid = s.person.id;
+      const w = spoken(s.text).replace(/[.!*,]+$/, '');
+      const aheadBehind = /^(?:he|she) was ahead of («\d+») and behind («\d+»)$/.exec(w);
+      if (aheadBehind) {
+        const a = resolveRacer(aheadBehind[1]!, pid);
+        const b = resolveRacer(aheadBehind[2]!, pid);
+        if (a && b) {
+          s.test = (spots) => {
+            const me = spots.get(pid);
+            const sa = spots.get(a.id);
+            const sb = spots.get(b.id);
+            if (!me || !sa || !sb) return 'waiting';
+            const rMe = raceRankOf(me);
+            const rA = raceRankOf(sa);
+            const rB = raceRankOf(sb);
+            if (rMe === undefined || rA === undefined || rB === undefined) return false;
+            return rMe < rA && rMe > rB;
+          };
+          continue;
+        }
+      }
+      const simpleOrder = /^(?:he|she) was (ahead of|behind) (.+)$/.exec(w);
+      if (simpleOrder) {
+        const isAhead = simpleOrder[1] === 'ahead of';
+        const targets = simpleOrder[2]!
+          .split(/, and |, | and /)
+          .map((t) => resolveRacer(t.trim(), pid));
+        if (targets.length && targets.every((t): t is Person => !!t)) {
+          s.test = (spots) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            const rMe = raceRankOf(me);
+            if (rMe === undefined) return false;
+            return all(
+              targets.map((t) => {
+                const st = spots.get(t.id);
+                if (!st) return 'waiting';
+                const rT = raceRankOf(st);
+                if (rT === undefined) return false;
+                return isAhead ? rMe < rT : rMe > rT;
+              }),
+            );
+          };
+          continue;
+        }
+      }
+      const lastDriver = new RegExp(
+        `^of the (${COUNT}) (?:drivers|«\\d+»), (?:he|she) was last$`,
+      ).exec(w);
+      if (lastDriver) {
+        const drivers = dynamicGroups.get('driver');
+        if (drivers?.size) {
+          const peers = [...drivers].filter((id) => id !== pid);
+          s.test = (spots) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            const rMe = raceRankOf(me);
+            if (rMe === undefined) return false;
+            return all(
+              peers.map((id) => {
+                const st = spots.get(id);
+                if (!st) return 'waiting';
+                const rT = raceRankOf(st);
+                if (rT === undefined) return false;
+                return rMe > rT;
+              }),
+            );
+          };
+        }
+      }
+    }
+  }
+
+  // --- Parrot Island existential validation (Harper's parrot repeats another suspect's clue) ---
+
+  if (allRulesText.some((r) => /repeats another suspect['’]s clue/i.test(r) || /parrot/i.test(r))) {
+    const parrotPerson = people.find((p) => /squawk!/i.test(p.clue));
+    if (parrotPerson) {
+      const parrotIdxs: number[] = [];
+      for (let i = 0; i < sentences.length; i++) {
+        if (sentences[i]!.person?.id === parrotPerson.id && !sentences[i]!.test) parrotIdxs.push(i);
+      }
+      const altTests: ((spots: Spots) => Truth)[] = [];
+      for (const other of people) {
+        if (other.id === parrotPerson.id || other.isVictim) continue;
+        const parts = split(other.clue);
+        const compiled: Test[] = [];
+        let prev: string | undefined;
+        let ok = true;
+        for (const text of parts) {
+          const t = readSentence(text, parrotPerson, prev);
+          prev = text;
+          if (!t) {
+            ok = false;
+            break;
+          }
+          compiled.push(t);
+        }
+        if (ok && compiled.length) {
+          altTests.push((spots) => {
+            const me = spots.get(parrotPerson.id);
+            if (!me) return 'waiting';
+            return all(compiled.map((t) => t(me, spots)));
+          });
+        }
+      }
+      if (parrotIdxs.length && altTests.length) {
+        hasExactFindOutValidator = true;
+        const evalParrot = (spots: Spots): Truth => any(altTests.map((t) => t(spots)));
+        for (const idx of parrotIdxs) sentences[idx]!.test = evalParrot;
+      }
     }
   }
 
