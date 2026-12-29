@@ -109,8 +109,7 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 - Nobles must be there: cases 1, 2 and 5 have several arrangements without it, and one with it.
 - Villagers can't be there: the same for case 5.
 - Knights anywhere: nothing speaks against it.
-- **Open: the victim.** In cases 1, 8, 10, 11 and 14 the victim is a noble or a villager, and no case shows whether the rule holds for them. Check never calls
-  a victim wrong by it. The owner will look around pages 12–13 of Volume 2. If it holds, remove the exception for `isVictim` in `readClues`.
+- **Resolved (2026-12-29, Volume 2 p. 12):** Page 12 states *"every character is either a noble, a villager, or a knight. They obey the following rules"* with no exception for the victim (and in Case 80 `V` is a knight). The `isVictim` exception has been removed in `readClues`, and Cases 1, 8, 10, 11, and 14 all still prove unique (`1`).
 
 ## What isn't certain
 

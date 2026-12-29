@@ -270,8 +270,8 @@ describe('checking clues', () => {
     expect(say('Villager', '1,1')).toBe('broken');
     expect(say('Villager', '1,4')).toBe('fits');
     expect(say('Knight', '1,1')).toBe('nothing');
-    // Not known for the victim, so that is left to the player.
-    expect(say('Noble', '1,4', true)).toBe('unread');
+    // Per Volume 2 p. 12, the crown rule applies to every character, including the victim.
+    expect(say('Noble', '1,4', true)).toBe('broken');
     expect(say('Noble', '1,1', true)).toBe('fits');
   });
 

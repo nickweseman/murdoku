@@ -6125,9 +6125,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
       test: (spots) => {
         const me = spots.get(person.id);
         if (!me) return 'waiting';
-        // Whether it holds for the victim too isn't known, so a victim is never called wrong by it.
-        const fits = inRoom(crowned)(me, spots) === (kind === 'noble');
-        return fits || (person.isVictim ? 'unclear' : false);
+        // Per Volume 2 p. 12 (“every character is either a noble, a villager, or a knight. They obey the following rules”),
+        // the crown rule applies to every character, including the victim.
+        return inRoom(crowned)(me, spots) === (kind === 'noble');
       },
     });
   }
