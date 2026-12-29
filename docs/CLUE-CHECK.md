@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 197 completely read | exactly one |
+| 196 completely read | exactly one |
 | 9 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`, `A Crowded House`) |
-| 31 completely read | time ran out |
-| 30 partly read | exactly one |
-| 35 partly read | several |
-| 16 partly read | time ran out |
+| 37 completely read | time ran out |
+| 35 partly read | exactly one |
+| 26 partly read | several |
+| 15 partly read | time ran out |
 | 0 | none |
 
-3330 of 3382 sentences about people are read (98.5%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3369 of 3382 sentences about people are read (99.6%, with 311 of 318 boards having 100% of person clues read), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -135,11 +135,9 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 
 ### Remaining unread sentences (as of 2026-12-28)
 
-Only 52 of 3382 sentences about people remain unread across all 318 boards:
+Only 13 of 3382 sentences about people remain unread across 7 of the 318 boards:
 
-- **Unidentified `???` locations & Ghost Frigate (~17 sentences):** `The Prison Ship`, `Uncharted Islands`, `Smugglers' Cove`, `The Maelstrom`, `The Ghost Frigate`.
-- **`The PC Bang` portrait-matching puzzle (10 sentences):** Matching portraits A–I to gamer tags.
-- **Race / track order (~8 sentences):** `Desert Rally`, `Pole Position`, `Horse Racing` ("ahead of / behind" / "last").
-- **A handful of one-off wordings (~17 sentences):** e.g., `Parrot Island` ("Squawk!"), `Beach Volleyball` ("same square as the volleyball"), `The Oasis` (typo `Chika` in printed clue), `The Subway` (6 suspects without portrait parts), and a few complex one-off sentences.
+- **Race / track order (8 sentences across 3 boards):** `Horse Racing` (4), `Desert Rally` (2), `Pole Position` (2) — "ahead of / behind" / "last" depend on custom track geometry.
+- **One-offs (5 sentences across 4 boards):** `Parrot Island` (2 — "Squawk!"), `Beach Volleyball` (1 — "same square as the volleyball"), `The Oasis` (1 — printed typo `Chika`), `The Subway` (1 — 6 suspects missing portrait parts).
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

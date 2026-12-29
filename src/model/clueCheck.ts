@@ -411,6 +411,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
         addFamily(`${w}es`, r.id);
         if (w.endsWith('y')) addFamily(`${w.slice(0, -1)}ies`, r.id);
       }
+      if (words.length >= 2) {
+        const lastTwo = `${words.at(-2)} ${words.at(-1)}`;
+        addFamily(lastTwo, r.id);
+        addFamily(`${lastTwo}s`, r.id);
+        addFamily(`${lastTwo}es`, r.id);
+      }
       if (r.type) {
         addFamily(r.type, r.id);
         addFamily(`${r.type}s`, r.id);
@@ -452,6 +458,13 @@ export function readClues(puzzle: Puzzle): ClueReader {
       )
       .replace(/\bWomen['’]s Restroom\b/g, (whole) =>
         roomNames.has('Restroom (W)') ? 'Restroom (W)' : whole,
+      )
+      .replace(/\bGuard['’]s Quarters\b/g, (whole) =>
+        roomNames.has('Guards’ Quarters')
+          ? 'Guards’ Quarters'
+          : roomNames.has("Guards' Quarters")
+            ? "Guards' Quarters"
+            : whole,
       )
       .replace(
         /\b(\p{Lu}\p{L}*(?: \p{Lu}\p{L}*)*) ([A-Z]|\d{1,2})((?:, (?:[A-Z]|\d{1,2}))*),? or ([A-Z]|\d{1,2})\b/gu,
@@ -525,8 +538,14 @@ export function readClues(puzzle: Puzzle): ClueReader {
         continue;
       }
       if (!rooms.length && !things.length && !namedPeople.length && !boards.length) {
-        // Check for capitalized room-family names inside plain text (never swallowing leading articles).
+        // Check for capitalized room-family names (1 or 2 words) inside plain text.
         let text = segment.text;
+        text = text.replace(/\b\p{Lu}[\p{L}'’]+ \p{Lu}[\p{L}'’]+\b/gu, (m) => {
+          const fam = roomFamilies.get(m.toLowerCase());
+          if (!fam?.length) return m;
+          names.push({ text: m, rooms: fam, objects: [], people: [], grids: [] });
+          return `«${names.length - 1}»`;
+        });
         text = text.replace(/\b\p{Lu}[\p{L}'’]+\b/gu, (m) => {
           const fam = roomFamilies.get(m.toLowerCase());
           if (!fam?.length) return m;
@@ -581,7 +600,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const isUpper = (segment: ClueSegment) => /^\p{Lu}/u.test(segment.text);
   const roomsIn = (words: string): string[] | undefined => {
     const found = named(words);
-    if (!found?.rooms.length || found.people.length) return undefined;
+    if (!found) {
+      // Fallback for lowercase room-family words like “a sloop” when no object has that name.
+      const bare = /^(?:the|a|an) (\p{L}+)$/u.exec(words)?.[1];
+      return bare ? roomFamilies.get(bare) : undefined;
+    }
+    if (!found.rooms.length || found.people.length) return undefined;
     // “The boat” can be an object and “the Boat” a room of the same case.
     return found.objects.length && !isUpper(found) ? undefined : found.rooms;
   };
@@ -1190,7 +1214,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
     // “in his own hut”, “in one of his own rooms”, “in his Living Room”
     if (selfPerson) {
       const ownRoom =
-        /^(?:in|on) (?:one of )?(?:his|her|their) (?:own )?(rooms?|areas?|huts?|units?|apartments?|«\d+»)$/.exec(
+        /^(?:in|on) (?:one of )?(?:his|her|their) (?:own )?(rooms?|areas?|huts?|units?|apartments?|«\d+»(?: room)?)$/.exec(
           words,
         );
       if (ownRoom) {
@@ -1395,7 +1419,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
       };
     }
     if (/^in the last remaining (?:square|position|space)$/.test(words)) return () => true;
-    if (/^alone(?: in (?:his|her|their|the) (?:room|area))?$/.test(words)) return alone;
+    if (/^alone(?: in (?:his|her|their|the|a) (?:room|area))?$/.test(words)) return alone;
     if (/^the only person in (?:his|her|their) (?:room|area)$/.test(words)) return alone;
 
     if (/^at sea$/.test(words)) return atSea;
@@ -2119,6 +2143,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
           ))
       );
     }
+    // “sitting 3 columns west of …”
+    const sittingDir = /^sitting (.+)$/.exec(words);
+    if (sittingDir) {
+      const d = readDirection(sittingDir[1]!, selfId, ownerId);
+      if (d) return (me, spots) => all([isSitting(me, spots), d(me, spots)]);
+    }
     return readDirection(words, selfId, ownerId);
   };
 
@@ -2341,9 +2371,8 @@ export function readClues(puzzle: Puzzle): ClueReader {
     const insidePoss = /^(.+») (in one of «\d+»'s (?:rooms|areas))$/.exec(words);
     if (insidePoss) return join([insidePoss[1]!, insidePoss[2]!], all);
     // “She was alone in her Living Room.”
-    const aloneOwn = /^alone (in (?:his|her|their) (?:own )?(?:«\d+»|huts?|rooms?|areas?))$/.exec(
-      words,
-    );
+    const aloneOwn =
+      /^alone (in (?:his|her|their) (?:own )?(?:«\d+»(?: room)?|huts?|rooms?|areas?))$/.exec(words);
     if (aloneOwn) return join(['alone', aloneOwn[1]!], all);
 
     // “He was in the Kitchen with Aylin or Jolly, who was sitting in a chair.”
@@ -3803,6 +3832,15 @@ export function readClues(puzzle: Puzzle): ClueReader {
     };
     const thereWas = /^there was (.+)$/.exec(words);
     if (thereWas) {
+      // “There was someone else in his room who was not beside a table or a shelf.”
+      const whoNot = /^(.+?) who (?:was|is) not (.+)$/.exec(thereWas[1]!);
+      if (whoNot) {
+        const who = whoIn(whoNot[1]!, me.id, me.id);
+        const pred = readPhrase(whoNot[2]!, undefined, me.id);
+        if (who && pred) {
+          return (spot, spots) => anyOf(who, spot, spots, (o) => not(pred(o, spots)));
+        }
+      }
       const rest = thereWas[1]!.replace(/ who (?:was|is) /, ', ');
       // Split at the first predicate boundary after the subject.
       for (const match of rest.matchAll(
@@ -4637,14 +4675,15 @@ export function readClues(puzzle: Puzzle): ClueReader {
         };
       }
     }
-    // “Exactly one outlaw was beside it.” (after “There was a <obj> in her area.”)
+    // “Exactly one outlaw was beside it.” (after “There was a <obj> in her area.” or “She was in a carriage.”)
     if (/^exactly one outlaw was beside it$/.test(words) && prevSentence) {
       const savedNames = names;
       const prevWords = spoken(prevSentence).replace(/[.!*,]+$/, '');
       const prevObjMatch =
         /^there was (?:a|an) («\d+») (?:somewhere )?in (?:his|her|their) (?:row|column|room|area)$/.exec(
           prevWords,
-        );
+        ) ?? /^(?:he|she) was (?:in|on|inside) (?:a|an|the) («\d+»)$/.exec(prevWords);
+      const isOnObj = /^(?:he|she) was (?:in|on|inside) /.test(prevWords);
       const prevObjs = prevObjMatch ? objectsIn(prevObjMatch[1]!) : undefined;
       names = savedNames;
       if (prevObjs) {
@@ -4654,7 +4693,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
           const { roomOf } = grids.get(self.gridId)!;
           const scoped = prevObjs.filter((id) => {
             const { gridId, squares } = objects.get(id)!;
-            return gridId === self.gridId && squares.some((sq) => roomOf.get(sq) === self.room);
+            if (gridId !== self.gridId) return false;
+            return isOnObj
+              ? squares.includes(self.square)
+              : squares.some((sq) => roomOf.get(sq) === self.room);
           });
           if (!scoped.length) return false;
           const check = besideObject(scoped);
@@ -5145,7 +5187,393 @@ export function readClues(puzzle: Puzzle): ClueReader {
       },
     });
   }
-  if (isOpen) {
+  // --- Unidentified ??? locations existential validation (The Prison Ship, Uncharted Islands, Smugglers' Cove, The Maelstrom) ---
+
+  const mysteryRooms = puzzle.grids.flatMap((g) => g.rooms.filter((r) => r.name === '???'));
+  let hasExactFindOutValidator = false;
+  if (mysteryRooms.length >= 2 && mysteryRooms.length <= 4) {
+    const mysteryIds = mysteryRooms.map((r) => r.id);
+    const listRule = allRulesText.find((r) =>
+      /find out which is(?: the)?(?:…|\.\.\.| (?!which\b))/i.test(r),
+    );
+    const namesRaw =
+      /find out which is(?: the)?[….\s]+(.+?)\.?$/i.exec(listRule ?? '')?.[1] ??
+      allRulesText.find((r) => /\//.test(r));
+    const mysteryNames = namesRaw
+      ? namesRaw
+          .split(/\s*\/\s*|, and |, | and /)
+          .map((s) => s.trim().replace(/^(?:which is )?(?:the )?/i, ''))
+          .filter((s) => s.length >= 3)
+      : [];
+    // If Uncharted Islands has “on an island”, any ??? room counts as an island.
+    if (mysteryNames.every((n) => /island/i.test(n))) {
+      for (const s of sentences) {
+        if (!s.test && s.person && /\bon an island\b/i.test(s.text)) {
+          const rewritten = s.text.replace(/\bon an island\b/i, 'on Water');
+          // Build “either beside the boulder or on an island”
+          const parts = /^(?:he|she) was either (.+?) or on an island\.?$/i.exec(s.text);
+          if (parts) {
+            const left = readAtom(spoken(parts[1]!), s.person.id);
+            if (left) {
+              const pid = s.person.id;
+              s.test = (spots) => {
+                const me = spots.get(pid);
+                if (!me) return 'waiting';
+                return any([left(me, spots), inRoom(mysteryIds)(me, spots)]);
+              };
+            }
+          } else {
+            void rewritten;
+          }
+        }
+      }
+    }
+    if (mysteryNames.length === mysteryIds.length) {
+      const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const namePat = new RegExp(`\\b(?:the )?(${mysteryNames.map(esc).join('|')})\\b`, 'i');
+      type LocConstraint = (spots: Spots, map: Map<string, string>) => Truth;
+      const locConstraints: LocConstraint[] = [];
+      const locIdxs: number[] = [];
+      let prevLocKey: string | undefined;
+      for (let i = 0; i < sentences.length; i++) {
+        const s = sentences[i]!;
+        if (s.test || !s.person) {
+          prevLocKey = undefined;
+          continue;
+        }
+        const pid = s.person.id;
+        if (/^it was occupied\.?$/i.test(s.text) && prevLocKey) {
+          const k = prevLocKey;
+          locIdxs.push(i);
+          locConstraints.push((spots, map) => roomIsOccupied(map.get(k)!, spots));
+          prevLocKey = undefined;
+          continue;
+        }
+        const m = namePat.exec(s.text);
+        if (!m) {
+          prevLocKey = undefined;
+          continue;
+        }
+        const locKey = m[1]!.toLowerCase();
+        prevLocKey = locKey;
+        const text = s.text.replace(/[’`]/g, "'").replace(/[.!]$/, '');
+        const low = text.toLowerCase();
+        const normName = m[0]!.toLowerCase();
+        // Match the common unidentified-location sentence shapes:
+        const onAndObj = new RegExp(
+          `^(?:he|she) was (?:on|in) ${esc(normName)}, (beside .+|on .+)$`,
+        ).exec(low);
+        const onOnly = new RegExp(`^(?:he|she) was (alone )?(?:on|in) ${esc(normName)}$`).exec(low);
+        const aloneWithSomeone = new RegExp(
+          `^(?:he|she) was (?:on|in) ${esc(normName)} alone with someone$`,
+        ).exec(low);
+        const inWaterBeside = new RegExp(
+          `^(?:he|she) was in the water, beside ${esc(normName)}$`,
+        ).exec(low);
+        const dirOfSomeoneOn = new RegExp(
+          `^(?:he|she) was (?:(?:exactly )?(${COUNT}) (rows?|columns?) )?(${WAY}) of someone (?:who was )?(?:on|in) ${esc(normName)}$`,
+        ).exec(low);
+        const someoneInDir = new RegExp(
+          `^someone was (?:on|in) ${esc(normName)} (?:exactly )?(${COUNT}) (rows?|columns?) (${WAY}) of (?:him|her)$`,
+        ).exec(low);
+
+        if (onAndObj) {
+          const objTest = readAtom(spoken(onAndObj[1]!), pid);
+          if (objTest) {
+            locIdxs.push(i);
+            locConstraints.push((spots, map) => {
+              const me = spots.get(pid);
+              if (!me) return 'waiting';
+              return all([inRoom([map.get(locKey)!])(me, spots), objTest(me, spots)]);
+            });
+          }
+        } else if (onOnly) {
+          const isAlone = !!onOnly[1];
+          locIdxs.push(i);
+          locConstraints.push((spots, map) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            const inIt = inRoom([map.get(locKey)!])(me, spots);
+            return isAlone ? all([inIt, alone(me, spots)]) : inIt;
+          });
+        } else if (aloneWithSomeone) {
+          locIdxs.push(i);
+          locConstraints.push((spots, map) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            const inIt = inRoom([map.get(locKey)!])(me, spots);
+            if (inIt !== true) return inIt;
+            const count = mates(me, spots).length;
+            return count > 1 ? false : everybody(spots) ? count === 1 : 'waiting';
+          });
+        } else if (inWaterBeside) {
+          const waterIds = puzzle.grids.flatMap((g) =>
+            g.rooms.filter((r) => /^water$/i.test(r.name)).map((r) => r.id),
+          );
+          locIdxs.push(i);
+          locConstraints.push((spots, map) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            return all([
+              inRoom(waterIds)(me, spots),
+              adjRoomsOfSquare(me).includes(map.get(locKey)!),
+            ]);
+          });
+        } else if (dirOfSomeoneOn) {
+          const n = dirOfSomeoneOn[1] ? numberOf(dirOfSomeoneOn[1])! : undefined;
+          const way = dirOfSomeoneOn[3] as Way;
+          locIdxs.push(i);
+          locConstraints.push((spots, map) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            const rid = map.get(locKey)!;
+            const hits = others(me, spots).some((o) => {
+              if (o.room !== rid || o.gridId !== me.gridId) return false;
+              const d = distance(way, me, o);
+              return n === undefined ? d > 0 : d === n;
+            });
+            return hits ? true : everybody(spots) ? false : 'waiting';
+          });
+        } else if (someoneInDir) {
+          const n = numberOf(someoneInDir[1]!)!;
+          const way = someoneInDir[3] as Way;
+          locIdxs.push(i);
+          locConstraints.push((spots, map) => {
+            const me = spots.get(pid);
+            if (!me) return 'waiting';
+            const rid = map.get(locKey)!;
+            const hits = others(me, spots).some(
+              (o) => o.room === rid && o.gridId === me.gridId && distance(way, o, me) === n,
+            );
+            return hits ? true : everybody(spots) ? false : 'waiting';
+          });
+        }
+      }
+      if (locConstraints.length) {
+        hasExactFindOutValidator = true;
+        const perms = <T>(arr: T[]): T[][] =>
+          arr.length <= 1
+            ? [arr]
+            : arr.flatMap((x, idx) =>
+                perms([...arr.slice(0, idx), ...arr.slice(idx + 1)]).map((r) => [x, ...r]),
+              );
+        const keys = mysteryNames.map((n) => n.toLowerCase());
+        const assignments = perms(mysteryIds).map(
+          (ids) => new Map(keys.map((k, idx) => [k, ids[idx]!])),
+        );
+        const evalLocs = (spots: Spots): Truth => {
+          let anyWaiting = false;
+          let anyUnclear = false;
+          for (const map of assignments) {
+            let ok = true;
+            let waiting = false;
+            let unclear = false;
+            for (const c of locConstraints) {
+              const r = c(spots, map);
+              if (r === false) {
+                ok = false;
+                break;
+              }
+              if (r === 'waiting') waiting = true;
+              if (r === 'unclear') unclear = true;
+            }
+            if (ok && !waiting && !unclear) return true;
+            if (ok && waiting) anyWaiting = true;
+            if (ok && unclear) anyUnclear = true;
+          }
+          return anyWaiting ? 'waiting' : anyUnclear ? 'unclear' : false;
+        };
+        for (const idx of locIdxs) sentences[idx]!.test = evalLocs;
+      }
+    }
+  }
+
+  // --- The Ghost Frigate existential validation (3×2 rectangle on water, no boulders) ---
+
+  if (allRulesText.some((r) => /3[×x]2 Frigate/i.test(r)) && puzzle.grids.length === 1) {
+    const grid = puzzle.grids[0]!;
+    const waterSqs = marked.water!.get(grid.id)!;
+    const boulderSqs = new Set(
+      grid.objects.filter((o) => o.type === 'rock').flatMap((o) => o.squares),
+    );
+    const rects: Set<string>[] = [];
+    for (let r = 0; r <= grid.rows - 2; r++) {
+      for (let c = 0; c <= grid.columns - 3; c++) {
+        const sqs = [
+          `${r},${c}`,
+          `${r},${c + 1}`,
+          `${r},${c + 2}`,
+          `${r + 1},${c}`,
+          `${r + 1},${c + 1}`,
+          `${r + 1},${c + 2}`,
+        ];
+        if (sqs.every((sq) => waterSqs.has(sq) && !boulderSqs.has(sq))) rects.push(new Set(sqs));
+      }
+    }
+    const onIds: string[] = [];
+    const offIds: string[] = [];
+    const gfIdxs: number[] = [];
+    for (let i = 0; i < sentences.length; i++) {
+      const s = sentences[i]!;
+      if (s.test || !s.person) continue;
+      if (/^(?:he|she) was on the ghost frigate\.?$/i.test(s.text)) {
+        onIds.push(s.person.id);
+        gfIdxs.push(i);
+      } else if (/^(?:he|she) was not on the ghost frigate\.?$/i.test(s.text)) {
+        offIds.push(s.person.id);
+        gfIdxs.push(i);
+      }
+    }
+    if (rects.length && gfIdxs.length) {
+      hasExactFindOutValidator = true;
+      const evalGF = (spots: Spots): Truth => {
+        const onSpots = onIds.map((id) => spots.get(id));
+        const offSpots = offIds.map((id) => spots.get(id));
+        const someValid = rects.some(
+          (rect) =>
+            onSpots.every((s) => !s || rect.has(s.square)) &&
+            offSpots.every((s) => !s || !rect.has(s.square)),
+        );
+        if (!someValid) return false;
+        return [...onSpots, ...offSpots].every(Boolean) || 'waiting';
+      };
+      for (const idx of gfIdxs) sentences[idx]!.test = evalGF;
+    }
+  }
+
+  // --- The PC Bang portrait-matching existential validation (portraits A–I matched to suspects) ---
+
+  const portraitDefs = new Map<string, Set<string>>();
+  for (const rule of allRulesText) {
+    const pm = /^([A-I]): (.+?)\.?$/.exec(rule.trim());
+    if (pm) {
+      portraitDefs.set(pm[1]!, new Set(pm[2]!.split(',').map((t) => t.trim().toLowerCase())));
+    }
+  }
+  if (portraitDefs.size === people.length && portraitDefs.size >= 2) {
+    const portraitKeys = [...portraitDefs.keys()];
+    const allowed = new Map<string, string[]>(people.map((p) => [p.id, [...portraitKeys]]));
+    const pcIdxs: number[] = [];
+    type PcRel = (spots: Spots, portraitOf: Map<string, string>) => Truth;
+    const pcRels: PcRel[] = [];
+    const hasPortraitTrait = (key: string, trait: string) => {
+      const set = portraitDefs.get(key)!;
+      if (trait === 'facial hair')
+        return set.has('mustache') || set.has('small beard') || set.has('beard');
+      return set.has(trait);
+    };
+    const chairIds = objectsByType(['chair', 'armchair', 'deckchair']);
+    for (let i = 0; i < sentences.length; i++) {
+      const s = sentences[i]!;
+      if (s.test || !s.person) continue;
+      const pid = s.person.id;
+      const txt = s.text.replace(/[’`]/g, "'").replace(/[.!]$/, '').toLowerCase();
+      const posTrait = /^(?:wears (?:a )?|has )(hoodie|headphones|colored hair|cap|glasses)$/.exec(
+        txt,
+      );
+      if (posTrait) {
+        allowed.set(
+          pid,
+          allowed.get(pid)!.filter((k) => hasPortraitTrait(k, posTrait[1]!)),
+        );
+        pcIdxs.push(i);
+        continue;
+      }
+      if (txt === 'has no facial hair') {
+        allowed.set(
+          pid,
+          allowed.get(pid)!.filter((k) => !hasPortraitTrait(k, 'facial hair')),
+        );
+        pcIdxs.push(i);
+        continue;
+      }
+      if (txt === "isn't wearing a cap") {
+        allowed.set(
+          pid,
+          allowed.get(pid)!.filter((k) => !hasPortraitTrait(k, 'cap')),
+        );
+        pcIdxs.push(i);
+        continue;
+      }
+      if (txt === 'with someone who was wearing a necklace and who was not in a chair') {
+        pcIdxs.push(i);
+        pcRels.push((spots, pOf) => {
+          const me = spots.get(pid);
+          if (!me) return 'waiting';
+          const hits = mates(me, spots).some(
+            (o) =>
+              hasPortraitTrait(pOf.get(o.person.id)!, 'necklace') &&
+              onObject(chairIds)(o, spots) !== true,
+          );
+          return hits ? true : everybody(spots) ? false : 'waiting';
+        });
+        continue;
+      }
+      if (txt === 'three rows south, one column west of someone wearing headphones') {
+        pcIdxs.push(i);
+        pcRels.push((spots, pOf) => {
+          const me = spots.get(pid);
+          if (!me) return 'waiting';
+          const hits = others(me, spots).some(
+            (o) =>
+              o.gridId === me.gridId &&
+              me.row - o.row === 3 &&
+              o.column - me.column === 1 &&
+              hasPortraitTrait(pOf.get(o.person.id)!, 'headphones'),
+          );
+          return hits ? true : everybody(spots) ? false : 'waiting';
+        });
+      }
+    }
+    if (pcIdxs.length) {
+      hasExactFindOutValidator = true;
+      // Precompute all valid person->portrait bijections that satisfy every person's own trait clue.
+      const order = [...people].sort(
+        (a, b) => allowed.get(a.id)!.length - allowed.get(b.id)!.length,
+      );
+      const bijections: Map<string, string>[] = [];
+      const used = new Set<string>();
+      const cur = new Map<string, string>();
+      const dfs = (idx: number) => {
+        if (bijections.length >= 2000) return;
+        if (idx === order.length) {
+          bijections.push(new Map(cur));
+          return;
+        }
+        const pid = order[idx]!.id;
+        for (const k of allowed.get(pid)!) {
+          if (used.has(k)) continue;
+          used.add(k);
+          cur.set(pid, k);
+          dfs(idx + 1);
+          cur.delete(pid);
+          used.delete(k);
+        }
+      };
+      dfs(0);
+      const evalPC = (spots: Spots): Truth => {
+        let anyWaiting = false;
+        for (const bij of bijections) {
+          let ok = true;
+          let waiting = false;
+          for (const rel of pcRels) {
+            const r = rel(spots, bij);
+            if (r === false) {
+              ok = false;
+              break;
+            }
+            if (r === 'waiting') waiting = true;
+          }
+          if (ok && !waiting) return true;
+          if (ok && waiting) anyWaiting = true;
+        }
+        return anyWaiting ? 'waiting' : false;
+      };
+      for (const idx of pcIdxs) sentences[idx]!.test = evalPC;
+    }
+  }
+
+  if (isOpen && !hasExactFindOutValidator) {
     for (const sentence of sentences) {
       const { test } = sentence;
       if (test) sentence.test = (spots) => test(spots) || 'unclear';

@@ -299,7 +299,7 @@ const ALSO: Record<string, string[]> = {
   minecart: ['minecart', 'mine cart'],
   bus: ['buses', 'vehicle'],
   hydrant: ['fire hydrant'],
-  boat: ['ship'],
+  boat: ['ship', 'rowboat'],
   statue: ['sculpture'],
   anubis: ['statue', 'statue of anubis'],
   anubissymbol: ['glyph', 'glyph square', 'glyph of anubis'],
