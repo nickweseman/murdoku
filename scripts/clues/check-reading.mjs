@@ -126,7 +126,7 @@ function countArrangements(puzzle, sentences, limit) {
     // Top-level “only person/man/woman ...” and “alone in <Room>” can fail before their owner is placed, so treat them as shared.
     const isGlobalOnly =
       !!person &&
-      (/^(?:he|she) was the only (?:person|suspect|man|woman) /i.test(text.trim()) ||
+      (/^(?:(?:he|she) was )?the only (?:person|suspect|man|woman) /i.test(text.trim()) ||
         /^(?:he|she) was alone (?:in|on|at) /i.test(text.trim()));
     const owner = isGlobalOnly ? null : (person?.id ?? null);
     if (!prev) testInfo.set(test, { test, count: 1, owner });
@@ -211,15 +211,22 @@ function countArrangements(puzzle, sentences, limit) {
     puzzle.people.map((p) => [p.id, ownedBy.get(p.id).filter((e) => !droppedUnary.has(e))]),
   );
 
-  // Sound lower and upper bounds on how many room-mates each person must have.
+  // Sound lower and upper bounds on how many room-mates each person must have, plus room gender counts.
   const minMatesMap = new Map();
   const maxMatesMap = new Map();
+  const roomGenderReqs = new Map();
+  const personGender = new Map(puzzle.people.map((p) => [p.id, p.gender ?? genderFromClue(p.clue)]));
   for (const p of puzzle.people) {
     let need = 0;
     let cap = Infinity;
     for (const raw of p.clue.split(/(?<=[.!?])\s+/)) {
       const s = raw.trim().replace(/[’`]/g, "'");
-      if (/\bor\b/i.test(s) || /\bnot with\b/i.test(s) || /\bno (?:man|woman|one|other|outlaw)/i.test(s)) continue;
+      if (/\bnot with\b/i.test(s) || /\bno (?:man|woman|one|other|outlaw)/i.test(s)) continue;
+      if (/\bwith [A-Z][a-z]+ or [A-Z][a-z]+\b/.test(s)) {
+        need = Math.max(need, 1);
+        continue;
+      }
+      if (/\bor\b/i.test(s)) continue;
       if (
         /^(?:he|she) was alone(?:\.| in | on | at |$)/i.test(s) &&
         !/\bwith\b/i.test(s)
@@ -236,14 +243,15 @@ function countArrangements(puzzle, sentences, limit) {
       if (/\b(?:alone with|with) three\b/i.test(s)) need = Math.max(need, 3);
       else if (/\b(?:alone with|with) (?:two|a man and a woman|another man and (?:a )?woman)\b/i.test(s)) need = Math.max(need, 2);
       else if (
-        /\b(?:alone with|not alone|in a (?:room|area) with|with (?:someone|somebody|a man|a woman|another|an outlaw|the outlaw|the only))\b/i.test(s) ||
+        /\b(?:alone with|not alone|in a (?:room|area) with|with (?:someone|somebody|a man|a woman|another|an outlaw|the outlaw|the only|the ceo))\b/i.test(s) ||
+        /\bin the same area as the only woman office owner\b/i.test(s) ||
         /\b(?:someone else|another (?:man|woman|person|suspect|guard|prisoner)) (?:was |in (?:his|her|their) (?:room|area|hole))/i.test(s) ||
         /\bthere was an outlaw .+ in (?:his|her|their) (?:room|area)\b/i.test(s) ||
         /\bin (?:his|her|their) (?:room|area|hole), there was (?:a |another |someone )/i.test(s)
       ) {
         need = Math.max(need, 1);
       }
-      const nPeopleAreaM = /\b(?:in|on) a (two|three|four|five|six|\d+) people (?:room|area|island|hole)\b/i.exec(s);
+      const nPeopleAreaM = /\b(?:in|on) a (two|three|four|five|six|\d+) people (?:room|area|island|hole)(?: of (?:exactly )?(one|two|three|four|five|six|\d+) (men|women))?\b/i.exec(s);
       if (nPeopleAreaM) {
         const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
         const w = nPeopleAreaM[1].toLowerCase();
@@ -251,6 +259,18 @@ function countArrangements(puzzle, sentences, limit) {
         if (total > 1) {
           need = Math.max(need, total - 1);
           cap = Math.min(cap, total - 1);
+          if (nPeopleAreaM[2] && nPeopleAreaM[3]) {
+            const kw = nPeopleAreaM[2].toLowerCase();
+            const k = /^\d+$/.test(kw) ? Number(kw) : words.indexOf(kw);
+            if (k >= 0 && k <= total) {
+              const isWomen = nPeopleAreaM[3].toLowerCase() === 'women';
+              roomGenderReqs.set(p.id, {
+                total,
+                women: isWomen ? k : total - k,
+                men: isWomen ? total - k : k,
+              });
+            }
+          }
         }
       }
     }
@@ -439,12 +459,16 @@ function countArrangements(puzzle, sentences, limit) {
   }
   // Hole parity constraints (e.g. The Golf Course: even holes -> even count, odd holes -> odd count).
   const holeParityRules = [];
+  const holeParityByRoom = new Map();
   for (const rule of [...puzzle.generalClues, ...puzzle.specialRules]) {
     if (/even-numbered holes have an even number of occupants/i.test(rule)) {
       for (const g of puzzle.grids) {
         for (const r of g.rooms) {
           const hm = /\bhole (\d+)\b/i.exec(r.name);
-          if (hm && Number(hm[1]) % 2 === 0) holeParityRules.push({ rid: r.id, parity: 0 });
+          if (hm && Number(hm[1]) % 2 === 0) {
+            holeParityRules.push({ rid: r.id, parity: 0 });
+            holeParityByRoom.set(r.id, 0);
+          }
         }
       }
     }
@@ -452,9 +476,46 @@ function countArrangements(puzzle, sentences, limit) {
       for (const g of puzzle.grids) {
         for (const r of g.rooms) {
           const hm = /\bhole (\d+)\b/i.exec(r.name);
-          if (hm && Number(hm[1]) % 2 === 1) holeParityRules.push({ rid: r.id, parity: 1 });
+          if (hm && Number(hm[1]) % 2 === 1) {
+            holeParityRules.push({ rid: r.id, parity: 1 });
+            holeParityByRoom.set(r.id, 1);
+          }
         }
       }
+    }
+  }
+  // Depth-0 parity filter: a person with an exact room size (minMates === maxMates) can only be in parity-matching holes.
+  if (holeParityByRoom.size) {
+    for (const p of puzzle.people) {
+      const mn = minMatesMap.get(p.id);
+      const mx = maxMatesMap.get(p.id);
+      if (mn !== undefined && mx === mn) {
+        const wantParity = (mn + 1) % 2;
+        const next = initialChoices.get(p).filter((o) => {
+          const rp = holeParityByRoom.get(o.room);
+          return rp === undefined || rp === wantParity;
+        });
+        if (!next.length) return '0';
+        initialChoices.set(p, next);
+      }
+    }
+  }
+  // Unique-count room groups (e.g. "Every island had a unique number of people (0 is possible)").
+  const uniqueRoomGroups = [];
+  for (const rule of [...puzzle.generalClues, ...puzzle.specialRules]) {
+    const um = /(?:every|in each) (island|bedroom|room)s?(?: had a unique number of people)?/i.exec(rule);
+    if (um && /unique number|different number/i.test(rule)) {
+      const fam = um[1].toLowerCase();
+      const rids = puzzle.grids.flatMap((g) =>
+        g.rooms
+          .filter(
+            (r) =>
+              (r.type ?? '').toLowerCase() === fam ||
+              r.name.toLowerCase().includes(fam),
+          )
+          .map((r) => r.id),
+      );
+      if (rids.length >= 2 && rids.length <= 8) uniqueRoomGroups.push(rids);
     }
   }
   // Exact row/column tightening on mustFill single-grid boards for “Exactly N people were north/south/east/west of him/her.”
@@ -526,6 +587,35 @@ function countArrangements(puzzle, sentences, limit) {
       initialChoices.set(p, cur);
     }
   }
+  // Office-owner constraint metadata (The CEO's Office: 5 owners, 1 per office, exact owner counts & genders).
+  const hasOfficeOwners = [...puzzle.generalClues, ...puzzle.specialRules].some((r) =>
+    /all owners occupy their own office/i.test(r),
+  );
+  const officeRoomIds = hasOfficeOwners
+    ? puzzle.grids.flatMap((g) => g.rooms.filter((r) => /^office$/i.test(r.type ?? '')).map((r) => r.id))
+    : [];
+  const ceoRoomId = hasOfficeOwners
+    ? puzzle.grids.flatMap((g) => g.rooms.filter((r) => /\bceo\b/i.test(r.name)).map((r) => r.id))[0]
+    : undefined;
+  let womanOwnerMateId;
+  let withCeoPersonId;
+  let oneRowSouthPersonId;
+  const officeOwnerDirSpecs = [];
+  if (hasOfficeOwners && officeRoomIds.length >= 2) {
+    for (const p of puzzle.people) {
+      for (const raw of p.clue.split(/(?<=[.!?])\s+/)) {
+        const s = raw.trim().replace(/[’`]/g, "'").replace(/[.!]$/, '');
+        if (/same area as the only woman office owner/i.test(s)) womanOwnerMateId = p.id;
+        else if (/^(?:he|she) was with the ceo$/i.test(s)) withCeoPersonId = p.id;
+        else if (/exactly one row south of an office owner/i.test(s)) oneRowSouthPersonId = p.id;
+        else {
+          const m = /^(?:only|there were exactly) (one|two|three|four|five|\d+) office owners? (?:who )?(?:was|were) (north|south|east|west) of (?:him|her|them)$/i.exec(s);
+          if (m) officeOwnerDirSpecs.push({ p, n: numWord(m[1]), way: m[2].toLowerCase() });
+        }
+      }
+    }
+  }
+
   // Existential square-set needs implied by outlaw/solitary clues.
   for (const p of puzzle.people) {
     if (/someone was in solitary/i.test(p.clue)) {
@@ -606,11 +696,29 @@ function countArrangements(puzzle, sentences, limit) {
     return ids.size ? ids : null;
   };
   const roomMateReqs = new Map();
+  const personByName = new Map(puzzle.people.map((p) => [p.name.toLowerCase(), p]));
   for (const p of puzzle.people) {
     const reqs = [];
     for (const raw of p.clue.split(/(?<=[.!?])\s+/)) {
       const s = raw.trim().replace(/[’`]/g, "'").replace(/[.!]$/, '');
-      if (/\bor\b/i.test(s) || /\bnot\b/i.test(s)) continue;
+      if (/\bnot\b/i.test(s)) continue;
+      // "He was in the Kitchen with Aylin or Jolly, who was sitting in a chair"
+      const orWithM = /\bwith ([A-Z][a-z]+) or ([A-Z][a-z]+)(?:, who was (.+))?$/.exec(s);
+      if (orWithM) {
+        const p1 = personByName.get(orWithM[1].toLowerCase());
+        const p2 = personByName.get(orWithM[2].toLowerCase());
+        if (p1 && p2) {
+          const sqSet = orWithM[3] ? predSqSet(orWithM[3]) : null;
+          reqs.push({ candIds: new Set([p1.id, p2.id]), sqSet });
+        }
+        continue;
+      }
+      if (/\bor\b/i.test(s)) continue;
+      if (/in the same area as the only woman office owner/i.test(s)) {
+        const candIds = candSetFor('another woman', p.id);
+        if (candIds) reqs.push({ candIds, sqSet: null });
+        continue;
+      }
       let whoStr, predStr;
       let m;
       if ((m = /^(?:there was )?(a woman|another woman|a man|another man|a male suspect|a female suspect|someone else|someone|at least one person) (?:was )?(.+?) in (?:his|her|their) (?:room|area)$/i.exec(s))) {
@@ -920,40 +1028,62 @@ function countArrangements(puzzle, sentences, limit) {
         }
       }
     }
-    // Room-need propagation: placed people who need mates, room fullness, room-mate predicates, and exact empty-room rules.
+    // Room-need propagation: placed AND single-room-locked people who need mates, room fullness, room-mate predicates,
+    // gender counts, exact empty-room rules, square-set counts, parity, and unique room counts.
     if (left.size > 0) {
       let roomChanged = true;
       while (roomChanged) {
         roomChanged = false;
-        // 1. Placed people who require room-mates or cap room size (alone / alone with 1)
-        for (const s of spots.values()) {
-          if (!s.room) continue;
-          const needTotal = minMatesMap.get(s.person.id);
-          const maxTotal = maxMatesMap.get(s.person.id);
-          const reqs = roomMateReqs.get(s.person.id);
-          if (!needTotal && maxTotal === undefined && !reqs) continue;
-          let curMates = 0;
-          for (const other of spots.values()) {
-            if (other.person.id !== s.person.id && other.room === s.room) curMates++;
+        // Build list of room-committed people: all placed people + unplaced people whose entire domain is in one room.
+        const lockedRoomOf = new Map();
+        for (const [p, opts] of left) {
+          const r0 = opts[0].room;
+          if (!r0) continue;
+          let same = true;
+          for (let i = 1; i < opts.length; i++) {
+            if (opts[i].room !== r0) {
+              same = false;
+              break;
+            }
+          }
+          if (same) lockedRoomOf.set(p.id, r0);
+        }
+        const committed = [];
+        for (const s of spots.values()) if (s.room) committed.push({ id: s.person.id, room: s.room });
+        for (const [pid, rid] of lockedRoomOf) committed.push({ id: pid, room: rid });
+
+        // 1. Committed people (placed or single-room-locked) who require room-mates, cap room size, or have room-mate/gender reqs
+        for (let ci0 = 0; ci0 < committed.length; ci0++) {
+          const { id: ownerId, room: rid } = committed[ci0];
+          const needTotal = minMatesMap.get(ownerId);
+          const maxTotal = maxMatesMap.get(ownerId);
+          const reqs = roomMateReqs.get(ownerId);
+          const gReq = roomGenderReqs.get(ownerId);
+          if (!needTotal && maxTotal === undefined && !reqs && !gReq) continue;
+          let committedMates = 0;
+          for (let j = 0; j < committed.length; j++) {
+            if (committed[j].id !== ownerId && committed[j].room === rid) committedMates++;
           }
           if (maxTotal !== undefined) {
-            if (curMates > maxTotal) return;
-            if (curMates === maxTotal) {
+            if (committedMates > maxTotal) return;
+            if (committedMates === maxTotal) {
               for (const [p, opts] of left) {
-                if (!opts.some((o) => o.room === s.room)) continue;
-                const next = opts.filter((o) => o.room !== s.room);
+                if (p.id === ownerId || lockedRoomOf.get(p.id) === rid) continue;
+                if (!opts.some((o) => o.room === rid)) continue;
+                const next = opts.filter((o) => o.room !== rid);
                 if (!next.length) return;
                 left.set(p, next);
                 roomChanged = true;
               }
             }
           }
-          if (needTotal && curMates < needTotal) {
-            const need = needTotal - curMates;
+          if (needTotal && committedMates < needTotal) {
+            const need = needTotal - committedMates;
             const reach = [];
             for (const [p, opts] of left) {
+              if (p.id === ownerId || lockedRoomOf.get(p.id) === rid) continue;
               for (let i = 0; i < opts.length; i++) {
-                if (opts[i].room === s.room) {
+                if (opts[i].room === rid) {
                   reach.push(p);
                   break;
                 }
@@ -963,7 +1093,7 @@ function countArrangements(puzzle, sentences, limit) {
             if (reach.length === need) {
               for (const p of reach) {
                 const cur = left.get(p);
-                const next = cur.filter((o) => o.room === s.room);
+                const next = cur.filter((o) => o.room === rid);
                 if (!next.length) return;
                 if (next.length < cur.length) {
                   left.set(p, next);
@@ -977,7 +1107,7 @@ function countArrangements(puzzle, sentences, limit) {
               const { candIds, sqSet } = reqs[ri];
               let satisfied = false;
               for (const other of spots.values()) {
-                if (other.room === s.room && candIds.has(other.person.id) && sqSet.has(other.key)) {
+                if (other.room === rid && candIds.has(other.person.id) && (!sqSet || sqSet.has(other.key))) {
                   satisfied = true;
                   break;
                 }
@@ -988,7 +1118,7 @@ function countArrangements(puzzle, sentences, limit) {
               for (const [p, opts] of left) {
                 if (!candIds.has(p.id)) continue;
                 for (let i = 0; i < opts.length; i++) {
-                  if (opts[i].room === s.room && sqSet.has(opts[i].key)) {
+                  if (opts[i].room === rid && (!sqSet || sqSet.has(opts[i].key))) {
                     onlyP = p;
                     reachCount++;
                     break;
@@ -999,7 +1129,7 @@ function countArrangements(puzzle, sentences, limit) {
               if (reachCount === 0) return;
               if (reachCount === 1) {
                 const cur = left.get(onlyP);
-                const next = cur.filter((o) => o.room === s.room && sqSet.has(o.key));
+                const next = cur.filter((o) => o.room === rid && (!sqSet || sqSet.has(o.key)));
                 if (!next.length) return;
                 if (next.length < cur.length) {
                   left.set(onlyP, next);
@@ -1007,6 +1137,117 @@ function countArrangements(puzzle, sentences, limit) {
                 }
               }
             }
+          }
+          if (gReq) {
+            for (const targetGender of ['woman', 'man']) {
+              const want = targetGender === 'woman' ? gReq.women : gReq.men;
+              let curG = 0;
+              for (let j = 0; j < committed.length; j++) {
+                if (committed[j].room === rid && personGender.get(committed[j].id) === targetGender) curG++;
+              }
+              if (curG > want) return;
+              const flexG = [];
+              for (const [p, opts] of left) {
+                if (lockedRoomOf.get(p.id) === rid || personGender.get(p.id) !== targetGender) continue;
+                for (let i = 0; i < opts.length; i++) {
+                  if (opts[i].room === rid) {
+                    flexG.push(p);
+                    break;
+                  }
+                }
+              }
+              if (curG + flexG.length < want) return;
+              if (curG === want && flexG.length) {
+                for (const p of flexG) {
+                  const cur = left.get(p);
+                  const next = cur.filter((o) => o.room !== rid);
+                  if (!next.length) return;
+                  left.set(p, next);
+                  roomChanged = true;
+                }
+              } else if (curG + flexG.length === want && flexG.length) {
+                for (const p of flexG) {
+                  const cur = left.get(p);
+                  const next = cur.filter((o) => o.room === rid);
+                  if (!next.length) return;
+                  if (next.length < cur.length) {
+                    left.set(p, next);
+                    roomChanged = true;
+                  }
+                }
+              }
+            }
+          }
+        }
+        // 1b. Feasibility filter for unplaced people with roomMateReqs, maxMates, or roomGenderReqs
+        for (const [p, opts] of left) {
+          const reqs = roomMateReqs.get(p.id);
+          const maxM = maxMatesMap.get(p.id);
+          const gReq = roomGenderReqs.get(p.id);
+          if (!reqs && maxM === undefined && !gReq) continue;
+          const roomOkCache = new Map();
+          const next = [];
+          for (let oi = 0; oi < opts.length; oi++) {
+            const o = opts[oi];
+            const rid = o.room;
+            let ok = roomOkCache.get(rid);
+            if (ok === undefined) {
+              ok = true;
+              if (maxM !== undefined) {
+                let others = 0;
+                for (let j = 0; j < committed.length; j++) {
+                  if (committed[j].room === rid && committed[j].id !== p.id) others++;
+                }
+                if (others > maxM) ok = false;
+              }
+              if (ok && gReq) {
+                let cw = personGender.get(p.id) === 'woman' ? 1 : 0;
+                let cm = personGender.get(p.id) === 'man' ? 1 : 0;
+                for (let j = 0; j < committed.length; j++) {
+                  if (committed[j].room === rid && committed[j].id !== p.id) {
+                    const g = personGender.get(committed[j].id);
+                    if (g === 'woman') cw++;
+                    else if (g === 'man') cm++;
+                  }
+                }
+                if (cw > gReq.women || cm > gReq.men) ok = false;
+              }
+              if (ok && reqs) {
+                for (let ri = 0; ri < reqs.length; ri++) {
+                  const { candIds, sqSet } = reqs[ri];
+                  let canSat = false;
+                  for (const other of spots.values()) {
+                    if (other.room === rid && candIds.has(other.person.id) && (!sqSet || sqSet.has(other.key))) {
+                      canSat = true;
+                      break;
+                    }
+                  }
+                  if (!canSat) {
+                    for (const [q, qOpts] of left) {
+                      if (q === p || !candIds.has(q.id)) continue;
+                      for (let qi = 0; qi < qOpts.length; qi++) {
+                        if (qOpts[qi].room === rid && (!sqSet || sqSet.has(qOpts[qi].key))) {
+                          canSat = true;
+                          break;
+                        }
+                      }
+                      if (canSat) break;
+                    }
+                  }
+                  if (!canSat) {
+                    ok = false;
+                    break;
+                  }
+                }
+              }
+              roomOkCache.set(rid, ok);
+            }
+            if (ok) next.push(o);
+          }
+          if (!next.length) return;
+          if (next.length < opts.length) {
+            left.set(p, next);
+            roomChanged = true;
           }
         }
         // 2. Exact empty rooms (e.g. "There was no empty room")
@@ -1087,32 +1328,389 @@ function countArrangements(puzzle, sentences, limit) {
             }
           }
         }
-        // 4. Room parity propagation (even/odd holes)
-        for (let hi = 0; hi < holeParityRules.length; hi++) {
-          const { rid, parity } = holeParityRules[hi];
-          let curCount = 0;
-          for (const s of spots.values()) if (s.room === rid) curCount++;
-          if (curCount % 2 === parity) continue;
-          let onlyP = null;
-          let reachCount = 0;
-          for (const [p, opts] of left) {
-            for (let i = 0; i < opts.length; i++) {
-              if (opts[i].room === rid) {
-                onlyP = p;
-                reachCount++;
-                break;
+        // 4. Room parity propagation (even/odd holes) with global pigeonhole check
+        if (holeParityRules.length) {
+          let totalNeed = 0;
+          const needRids = new Set();
+          let totalFlex = 0;
+          for (const [p] of left) if (!lockedRoomOf.has(p.id)) totalFlex++;
+          for (let hi = 0; hi < holeParityRules.length; hi++) {
+            const { rid, parity } = holeParityRules[hi];
+            let lockedCount = 0;
+            for (let j = 0; j < committed.length; j++) if (committed[j].room === rid) lockedCount++;
+            if (lockedCount % 2 === parity) continue;
+            totalNeed++;
+            needRids.add(rid);
+            let onlyP = null;
+            let reachCount = 0;
+            for (const [p, opts] of left) {
+              if (lockedRoomOf.get(p.id) === rid) continue;
+              for (let i = 0; i < opts.length; i++) {
+                if (opts[i].room === rid) {
+                  onlyP = p;
+                  reachCount++;
+                  break;
+                }
+              }
+              if (reachCount > 1) break;
+            }
+            if (reachCount === 0) return;
+            if (reachCount === 1) {
+              const cur = left.get(onlyP);
+              const next = cur.filter((o) => o.room === rid);
+              if (!next.length) return;
+              if (next.length < cur.length) {
+                left.set(onlyP, next);
+                roomChanged = true;
               }
             }
-            if (reachCount > 1) break;
           }
-          if (reachCount === 0) return;
-          if (reachCount === 1) {
-            const cur = left.get(onlyP);
-            const next = cur.filter((o) => o.room === rid);
-            if (!next.length) return;
-            if (next.length < cur.length) {
-              left.set(onlyP, next);
-              roomChanged = true;
+          if (totalNeed > totalFlex) return;
+          if (totalNeed === totalFlex && totalNeed > 0) {
+            for (const [p, opts] of left) {
+              if (lockedRoomOf.has(p.id)) continue;
+              const next = opts.filter((o) => needRids.has(o.room));
+              if (!next.length) return;
+              if (next.length < opts.length) {
+                left.set(p, next);
+                roomChanged = true;
+              }
+            }
+          }
+        }
+        // 5. Unique-count room groups (e.g. "Every island had a unique number of people (0 is possible)")
+        for (let gi = 0; gi < uniqueRoomGroups.length; gi++) {
+          const rids = uniqueRoomGroups[gi];
+          const k = rids.length;
+          const ridSet = new Set(rids);
+          const commC = new Int32Array(k);
+          const reachC = new Int32Array(k);
+          const minC = new Int32Array(k);
+          const maxC = new Int32Array(k);
+          for (let i = 0; i < k; i++) {
+            const rid = rids[i];
+            let mn = 0;
+            for (let j = 0; j < committed.length; j++) if (committed[j].room === rid) mn++;
+            let flex = 0;
+            for (const [p, opts] of left) {
+              if (lockedRoomOf.get(p.id) === rid) continue;
+              for (let oi = 0; oi < opts.length; oi++) {
+                if (opts[oi].room === rid) {
+                  flex++;
+                  break;
+                }
+              }
+            }
+            commC[i] = mn;
+            reachC[i] = mn + flex;
+            // Tighten [mn, cap] by any minMates / maxMates of someone committed to rid
+            let cap = mn + flex;
+            for (let j = 0; j < committed.length; j++) {
+              if (committed[j].room === rid) {
+                const need = minMatesMap.get(committed[j].id);
+                if (need !== undefined && need + 1 > mn) mn = need + 1;
+                const mx = maxMatesMap.get(committed[j].id);
+                if (mx !== undefined && mx + 1 < cap) cap = mx + 1;
+              }
+            }
+            minC[i] = mn;
+            maxC[i] = cap;
+            if (mn > cap) return;
+          }
+          // Compute [minTotal, maxTotal] of people who will end up in rids
+          let placedIn = 0;
+          let placedOut = 0;
+          for (const s of spots.values()) {
+            if (ridSet.has(s.room)) placedIn++;
+            else placedOut++;
+          }
+          let mustIn = placedIn;
+          let canIn = placedIn;
+          for (const [p, opts] of left) {
+            let hasIn = false;
+            let hasOut = false;
+            for (let oi = 0; oi < opts.length; oi++) {
+              if (ridSet.has(opts[oi].room)) hasIn = true;
+              else hasOut = true;
+              if (hasIn && hasOut) break;
+            }
+            if (hasIn) canIn++;
+            if (hasIn && !hasOut) mustIn++;
+          }
+          // Also tighten minTotal using maxMates caps on rooms outside rids (e.g. Cassius alone with 1 in Sea => Sea <= 2)
+          const outRoomCaps = new Map();
+          for (let j = 0; j < committed.length; j++) {
+            const { id, room } = committed[j];
+            if (ridSet.has(room)) continue;
+            const mx = maxMatesMap.get(id);
+            if (mx !== undefined) {
+              const prev = outRoomCaps.get(room) ?? Infinity;
+              if (mx + 1 < prev) outRoomCaps.set(room, mx + 1);
+            }
+          }
+          let allOutCapped = true;
+          const outRooms = allRoomIds.filter((r) => !ridSet.has(r));
+          let maxOutTotal = 0;
+          for (const orid of outRooms) {
+            const c = outRoomCaps.get(orid);
+            if (c === undefined) {
+              allOutCapped = false;
+              break;
+            }
+            maxOutTotal += c;
+          }
+          const minTotal = allOutCapped ? Math.max(mustIn, puzzle.people.length - maxOutTotal) : mustIn;
+          const maxTotal = canIn;
+          // Suffix sums of minC and maxC for fast pruning in the k-room distinct-count DFS
+          const sufMin = new Int32Array(k + 1);
+          const sufMax = new Int32Array(k + 1);
+          for (let i = k - 1; i >= 0; i--) {
+            sufMin[i] = sufMin[i + 1] + minC[i];
+            sufMax[i] = sufMax[i + 1] + maxC[i];
+          }
+          const tightMin = new Int32Array(k).fill(999);
+          const tightMax = new Int32Array(k).fill(-1);
+          const curVals = new Int32Array(k);
+          let anyValid = false;
+          const dfsUnique = (idx, sum, usedMask) => {
+            if (sum + sufMin[idx] > maxTotal || sum + sufMax[idx] < minTotal) return;
+            if (idx === k) {
+              anyValid = true;
+              for (let i = 0; i < k; i++) {
+                if (curVals[i] < tightMin[i]) tightMin[i] = curVals[i];
+                if (curVals[i] > tightMax[i]) tightMax[i] = curVals[i];
+              }
+              return;
+            }
+            for (let v = minC[idx]; v <= maxC[idx]; v++) {
+              if (usedMask & (1 << v)) continue;
+              curVals[idx] = v;
+              dfsUnique(idx + 1, sum + v, usedMask | (1 << v));
+            }
+          };
+          dfsUnique(0, 0, 0);
+          if (!anyValid) return;
+          for (let i = 0; i < k; i++) {
+            const rid = rids[i];
+            if (tightMax[i] === commC[i]) {
+              // Room i cannot take any more flexible people
+              for (const [p, opts] of left) {
+                if (lockedRoomOf.get(p.id) === rid) continue;
+                if (!opts.some((o) => o.room === rid)) continue;
+                const next = opts.filter((o) => o.room !== rid);
+                if (!next.length) return;
+                left.set(p, next);
+                roomChanged = true;
+              }
+            }
+            if (tightMin[i] === reachC[i] && tightMin[i] > commC[i]) {
+              // Every flexible person who can enter room i MUST enter room i
+              for (const [p, opts] of left) {
+                if (lockedRoomOf.get(p.id) === rid) continue;
+                if (!opts.some((o) => o.room === rid)) continue;
+                const next = opts.filter((o) => o.room === rid);
+                if (!next.length) return;
+                if (next.length < opts.length) {
+                  left.set(p, next);
+                  roomChanged = true;
+                }
+              }
+            }
+          }
+        }
+        // 6. Office-owner propagation (5 offices, 1 owner per office, 1 woman owner, directional owner counts)
+        if (officeRoomIds.length >= 2) {
+          const aylinSpot = womanOwnerMateId ? spots.get(womanOwnerMateId) : undefined;
+          const aylinRoom = aylinSpot?.room ?? (womanOwnerMateId ? lockedRoomOf.get(womanOwnerMateId) : undefined);
+          const ownerOk = (pid, rid) => {
+            if (rid === ceoRoomId && pid === withCeoPersonId) return false;
+            if (aylinRoom) {
+              if (rid === aylinRoom) {
+                if (pid === womanOwnerMateId || personGender.get(pid) !== 'woman') return false;
+              } else {
+                if (personGender.get(pid) !== 'man') return false;
+              }
+            }
+            return true;
+          };
+          // Compute live candidate owner bounding boxes & counts per office
+          const offInfo = officeRoomIds.map((rid) => {
+            let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+            let placedCount = 0;
+            const unplacedPeople = [];
+            for (const s of spots.values()) {
+              if (s.room === rid && ownerOk(s.person.id, rid)) {
+                placedCount++;
+                if (s.row < minR) minR = s.row;
+                if (s.row > maxR) maxR = s.row;
+                if (s.column < minC) minC = s.column;
+                if (s.column > maxC) maxC = s.column;
+              }
+            }
+            for (const [p, opts] of left) {
+              if (!ownerOk(p.id, rid)) continue;
+              let any = false;
+              for (let i = 0; i < opts.length; i++) {
+                const o = opts[i];
+                if (o.room !== rid) continue;
+                any = true;
+                if (o.row < minR) minR = o.row;
+                if (o.row > maxR) maxR = o.row;
+                if (o.column < minC) minC = o.column;
+                if (o.column > maxC) maxC = o.column;
+              }
+              if (any) unplacedPeople.push(p);
+            }
+            return { rid, minR, maxR, minC, maxC, placedCount, unplacedPeople };
+          });
+          for (let oi = 0; oi < offInfo.length; oi++) {
+            const info = offInfo[oi];
+            if (info.placedCount === 0) {
+              if (info.unplacedPeople.length === 0) return;
+              if (info.unplacedPeople.length === 1) {
+                const p = info.unplacedPeople[0];
+                const cur = left.get(p);
+                const next = cur.filter((o) => o.room === info.rid);
+                if (!next.length) return;
+                if (next.length < cur.length) {
+                  left.set(p, next);
+                  roomChanged = true;
+                }
+              }
+            }
+          }
+          // Check directional office-owner counts (Irene: 1 south, Jolly: 3 west)
+          const satisfiesWay = (way, o, refRow, refCol) =>
+            way === 'south' ? o.row > refRow : way === 'north' ? o.row < refRow : way === 'west' ? o.column < refCol : o.column > refCol;
+          for (let di = 0; di < officeOwnerDirSpecs.length; di++) {
+            const { p: dp, n, way } = officeOwnerDirSpecs[di];
+            const placedMe = spots.get(dp.id);
+            let refRow = placedMe?.row;
+            let refCol = placedMe?.column;
+            if (!placedMe) {
+              const cur = left.get(dp);
+              if (!cur) continue;
+              // Filter dp's domain against live office bounds
+              const next = cur.filter((o) => {
+                let must = 0, can = 0;
+                for (let oi = 0; oi < offInfo.length; oi++) {
+                  const b = offInfo[oi];
+                  if (way === 'south') {
+                    if (b.minR > o.row) must++;
+                    if (b.maxR > o.row) can++;
+                  } else if (way === 'north') {
+                    if (b.maxR < o.row) must++;
+                    if (b.minR < o.row) can++;
+                  } else if (way === 'west') {
+                    if (b.maxC < o.column) must++;
+                    if (b.minC < o.column) can++;
+                  } else if (way === 'east') {
+                    if (b.minC > o.column) must++;
+                    if (b.maxC > o.column) can++;
+                  }
+                }
+                return must <= n && can >= n;
+              });
+              if (!next.length) return;
+              if (next.length < cur.length) {
+                left.set(dp, next);
+                roomChanged = true;
+              }
+              if (next.length === 1) {
+                refRow = next[0].row;
+                refCol = next[0].column;
+              } else {
+                const sameR = next.every((o) => o.row === next[0].row);
+                const sameC = next.every((o) => o.column === next[0].column);
+                if ((way === 'north' || way === 'south') && sameR) refRow = next[0].row;
+                if ((way === 'east' || way === 'west') && sameC) refCol = next[0].column;
+              }
+            }
+            if ((way === 'north' || way === 'south') ? refRow !== undefined : refCol !== undefined) {
+              const mustOffs = [];
+              const canOffs = [];
+              for (let oi = 0; oi < offInfo.length; oi++) {
+                const b = offInfo[oi];
+                const isMust =
+                  way === 'south' ? b.minR > refRow : way === 'north' ? b.maxR < refRow : way === 'west' ? b.maxC < refCol : b.minC > refCol;
+                const isCan =
+                  way === 'south' ? b.maxR > refRow : way === 'north' ? b.minR < refRow : way === 'west' ? b.minC < refCol : b.maxC > refCol;
+                if (isMust) mustOffs.push(b);
+                if (isCan) canOffs.push(b);
+              }
+              if (mustOffs.length > n || canOffs.length < n) return;
+              if (canOffs.length === n) {
+                // Every office in canOffs MUST have an owner satisfying `way` of (refRow, refCol)
+                for (let ci = 0; ci < canOffs.length; ci++) {
+                  const b = canOffs[ci];
+                  let hasPlacedSat = false;
+                  for (const s of spots.values()) {
+                    if (s.room === b.rid && ownerOk(s.person.id, b.rid) && satisfiesWay(way, s, refRow, refCol)) {
+                      hasPlacedSat = true;
+                      break;
+                    }
+                  }
+                  if (hasPlacedSat) continue;
+                  let onlyP = null;
+                  let cnt = 0;
+                  for (let ui = 0; ui < b.unplacedPeople.length; ui++) {
+                    const up = b.unplacedPeople[ui];
+                    const opts = left.get(up);
+                    if (opts.some((o) => o.room === b.rid && satisfiesWay(way, o, refRow, refCol))) {
+                      onlyP = up;
+                      cnt++;
+                      if (cnt > 1) break;
+                    }
+                  }
+                  if (cnt === 0) return;
+                  if (cnt === 1) {
+                    const cur = left.get(onlyP);
+                    const next = cur.filter((o) => o.room === b.rid && satisfiesWay(way, o, refRow, refCol));
+                    if (!next.length) return;
+                    if (next.length < cur.length) {
+                      left.set(onlyP, next);
+                      roomChanged = true;
+                    }
+                  }
+                }
+              }
+              if (mustOffs.length === n) {
+                // Every office NOT in mustOffs MUST have an owner NOT satisfying `way`
+                const mustSet = new Set(mustOffs);
+                for (let oi = 0; oi < offInfo.length; oi++) {
+                  const b = offInfo[oi];
+                  if (mustSet.has(b)) continue;
+                  let hasPlacedFail = false;
+                  for (const s of spots.values()) {
+                    if (s.room === b.rid && ownerOk(s.person.id, b.rid) && !satisfiesWay(way, s, refRow, refCol)) {
+                      hasPlacedFail = true;
+                      break;
+                    }
+                  }
+                  if (hasPlacedFail) continue;
+                  let onlyP = null;
+                  let cnt = 0;
+                  for (let ui = 0; ui < b.unplacedPeople.length; ui++) {
+                    const up = b.unplacedPeople[ui];
+                    const opts = left.get(up);
+                    if (opts.some((o) => o.room === b.rid && !satisfiesWay(way, o, refRow, refCol))) {
+                      onlyP = up;
+                      cnt++;
+                      if (cnt > 1) break;
+                    }
+                  }
+                  if (cnt === 0) return;
+                  if (cnt === 1) {
+                    const cur = left.get(onlyP);
+                    const next = cur.filter((o) => o.room === b.rid && !satisfiesWay(way, o, refRow, refCol));
+                    if (!next.length) return;
+                    if (next.length < cur.length) {
+                      left.set(onlyP, next);
+                      roomChanged = true;
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -1463,7 +2061,7 @@ function countArrangements(puzzle, sentences, limit) {
           const { candIds, sqSet } = reqs[ri];
           let satisfied = false;
           for (const other of spots.values()) {
-            if (other.room === s.room && candIds.has(other.person.id) && sqSet.has(other.key)) {
+            if (other.room === s.room && candIds.has(other.person.id) && (!sqSet || sqSet.has(other.key))) {
               satisfied = true;
               break;
             }
@@ -1473,7 +2071,27 @@ function countArrangements(puzzle, sentences, limit) {
           for (const [person, opts] of left) {
             if (!candIds.has(person.id)) continue;
             for (let i = 0; i < opts.length; i++) {
-              if (opts[i].room === s.room && sqSet.has(opts[i].key)) cands.push([person, opts[i]]);
+              if (opts[i].room === s.room && (!sqSet || sqSet.has(opts[i].key))) cands.push([person, opts[i]]);
+            }
+          }
+          if (!cands.length) return;
+          if (cands.length < best.length) {
+            best = cands;
+            bestDisjoint = true;
+          }
+        }
+      }
+      // Exact-cover branching on wrong-parity holes.
+      if (holeParityRules.length) {
+        for (let hi = 0; hi < holeParityRules.length; hi++) {
+          const { rid, parity } = holeParityRules[hi];
+          let curCount = 0;
+          for (const s of spots.values()) if (s.room === rid) curCount++;
+          if (curCount % 2 === parity) continue;
+          const cands = [];
+          for (const [person, opts] of left) {
+            for (let i = 0; i < opts.length; i++) {
+              if (opts[i].room === rid) cands.push([person, opts[i]]);
             }
           }
           if (!cands.length) return;

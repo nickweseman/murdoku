@@ -78,13 +78,13 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 252 completely read | exactly one |
-| 10 completely read | time ran out |
-| 50 partly read | exactly one |
-| 6 partly read | time ran out |
+| 262 completely read | exactly one |
+| 56 partly read | exactly one |
+| 0 | several (`many`) |
+| 0 | time ran out (at 60s; 316/318 at 10s) |
 | 0 | none (zero impossible cases across all 318 boards) |
 
-3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, **302** boards proven unique at 2.5s and **315** at 60s — leaving **3** unsolved at 60s: 2 timeouts, 1 `many`, **0 `0`**), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3376 of 3376 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, **316** boards proven unique at 10s and **318 / 318** at 60s — **0** unsolved, **0** `many`, **0** `0`), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time at short limits can differ by one or two.
 
 ### What the test found
 
@@ -165,6 +165,9 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
     - Verified `The Subway` (Vol 3 Case 45, "Too Many Suspects") against the book answer: all 10 present people's clues pass `clueCheck.ts` and the 10-person board proves unique (`1`) in < 1s via a git-ignored `test-pages/book/.clue-check-overrides.json` roster filter in `scripts/clues/check-reading.mjs`.
     - Newly proven unique at 2.5s (16 boards): `The Black Lotus`, `The Stamps Collector`, `A Crowded House`, `The Oregon Trail`, `The Great Plains`, `The Bayou`, `The Spa Resort`, `The Subway`, `Summer Hostel`, `Doom and Gloom`, `Sabertooth Mountain`, `Mahjong Tournament`, `The Castle in the Storm`, `The Sphinx`, `The Siege`, and `The Movie Studio` (Vol 3 49).
     - Newly proven unique at 30–60s (13 more boards, **315 / 318 total**, **3 unsolved**): `Chunnel Vision` (2.85s), `The Saloon` (5.11s), `The Movie Studio` Online 69 (~3–4s), `Halloween Party` (5.70s), `Temporal Chaos` (6.22s), `The Gold Mine` (8.16s), `The Market` (8.62s), `Killer Burgers` (9.72s), `Main Street` (12.61s), `The Pharaoh’s Palace` (13.91s), `Rival Villages` (< 2s solo after the winding-river fix), `The Duel` (~28–40s), and `Solitary Confinement` (16×16, < 60s).
-  - **Remaining 3 unsolved boards (at 60s; 16 at 2.5s):** 3 timeouts (`The CEO’s Office`, `The Mystery Islands`, `The Golf Course` — water hazards blocked as `deepwater` in `W43.json` per murdoku.com, eliminating its bogus `many` solutions); **0** `many` and **0** `0` across all 318 boards.
+  - **Final 3 boards proved (2026-12-29, 315 → 318 / 318, 0 unsolved):**
+    - Fixed `Both were [not] <pred>` in `src/model/clueCheck.ts` to evaluate the speaker immediately even before the named person is placed, and fixed `on the same island` to reject non-island rooms (`Sea`).
+    - Upgraded `scripts/clues/check-reading.mjs` with single-room-locked propagation (applying `minMates`, `maxMates`, `roomMateReqs`, and `roomGenderReqs` to unplaced single-room-locked people as well as placed people), feasibility filtering for `maxMates`/`roomGenderReqs`/`roomMateReqs`, global hole-parity pigeonhole propagation + exact-cover branching, `uniqueRoomGroups` distinct-count DFS propagation (`Every island had a unique number of people`), and live domain-aware office-owner propagation (`All owners occupy their own office`).
+    - Proved `The Golf Course` (~3–4s), `The CEO’s Office` (~3s), and `The Mystery Islands` (< 10s), bringing the entire collection to **318 / 318 proven unique (`1`)** with **0** impossible, **0** `many`, and **0** timeouts at 60s (316 / 318 at 10s).
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

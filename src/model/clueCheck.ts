@@ -2540,9 +2540,14 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const target = / of (.+)$/.exec(withRoom[1]!)?.[1];
       const who = target && whoIn(target, selfId, ownerId);
       const isGridScope = isWord(withRoom[3]!, /^(?:grid|train car|car|city|house|floor)$/i);
+      const scopeFamily =
+        !isGridScope && isWord(withRoom[3]!, /^island$/i)
+          ? (roomsIn(withRoom[3]!) ?? roomFamilies.get('island'))
+          : undefined;
       if (dir && who && who.exact && who.ids.length === 1) {
         const wantSame = withRoom[2] === 'the same';
         return (me, spots) => {
+          if (scopeFamily && (!me.room || !scopeFamily.includes(me.room))) return false;
           const other = spots.get(who.ids[0]!);
           const scopeMatch: Truth = !other
             ? 'waiting'
@@ -2550,7 +2555,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
               ? (me.gridId === other.gridId) === wantSame
               : !me.room || !other.room
                 ? 'unclear'
-                : sameRoom(me, other) === wantSame;
+                : scopeFamily && !scopeFamily.includes(other.room)
+                  ? false
+                  : sameRoom(me, other) === wantSame;
           return all([dir(me, spots), scopeMatch]);
         };
       }
@@ -2972,9 +2979,11 @@ export function readClues(puzzle: Puzzle): ClueReader {
           }
           if (finalPred) {
             return (spot, spots) => {
+              const mine = finalPred(spot, spots);
+              if (mine === false) return false;
               const o = spots.get(otherId);
               if (!o) return 'waiting';
-              return all([finalPred(spot, spots), finalPred(o, spots)]);
+              return all([mine, finalPred(o, spots)]);
             };
           }
         }

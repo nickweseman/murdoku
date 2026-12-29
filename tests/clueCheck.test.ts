@@ -1610,5 +1610,44 @@ describe('checking clues', () => {
     };
     expect(checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '0,0').board).broken).toHaveLength(1);
     expect(checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '1,0').board).broken).toHaveLength(0);
+
+    // 9. “Both were not beside a tree.” fails immediately on the speaker even before the named person is placed
+    let gTree = house();
+    gTree = addObject(gTree, 'tree', ['0,0'], 'tr1');
+    const bothPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gTree],
+      people: [
+        { id: 'Helena', name: 'Helena', initial: 'H', color: '#224488', clue: 'She was with Denise. Both were not beside a tree.', gender: 'woman', traits: [], isVictim: false },
+        { id: 'Denise', name: 'Denise', initial: 'D', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
+      ],
+    };
+    // Helena at (0,1) is beside the tree at (0,0) -> broken even while Denise is unplaced
+    expect(checkClues(bothPuzzle, placePerson(emptyBoard(), gTree, 'Helena', '0,1').board).broken).toHaveLength(1);
+    // Helena at (2,2) is not beside the tree -> waiting for Denise
+    expect(checkClues(bothPuzzle, placePerson(emptyBoard(), gTree, 'Helena', '2,2').board).broken).toHaveLength(0);
+
+    // 10. “on the same island” rejects non-island rooms such as Sea
+    const gIsl = createPuzzle(4, 4).grids[0]!;
+    gIsl.rooms = [
+      { id: 'sea', name: 'Sea', tint: '#c8dce8', squares: ['0,0', '0,1', '1,0', '1,1', '2,0', '2,1', '3,0', '3,1'] },
+      { id: 'isl1', name: 'Desert Island', type: 'Island', tint: '#e8e0c8', squares: ['0,2', '0,3', '1,2', '1,3', '2,2', '2,3', '3,2', '3,3'] },
+    ];
+    const islPuzzle: Puzzle = {
+      ...createPuzzle(4, 4),
+      grids: [gIsl],
+      people: [
+        { id: 'Irene', name: 'Irene', initial: 'I', color: '#224488', clue: 'She was north of Nikita and on the same island.', gender: 'woman', traits: [], isVictim: false },
+        { id: 'Nikita', name: 'Nikita', initial: 'N', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
+      ],
+    };
+    // Both in Sea -> broken (Sea is not an Island)
+    let ibBad = placePerson(emptyBoard(), gIsl, 'Irene', '0,0').board;
+    ibBad = placePerson(ibBad, gIsl, 'Nikita', '2,1').board;
+    expect(checkClues(islPuzzle, ibBad).broken).toHaveLength(1);
+    // Both on Desert Island with Irene north of Nikita -> fits
+    let ibOk = placePerson(emptyBoard(), gIsl, 'Irene', '0,2').board;
+    ibOk = placePerson(ibOk, gIsl, 'Nikita', '2,3').board;
+    expect(checkClues(islPuzzle, ibOk).broken).toHaveLength(0);
   });
 });
