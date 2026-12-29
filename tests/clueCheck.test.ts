@@ -1596,5 +1596,19 @@ describe('checking clues', () => {
     sb = placePerson(sb, gSpa, 'Joana', '1,1').board; // Joana in same room (Kitchen), not in chair
     sb = placePerson(sb, gSpa, 'Dennis', '2,2').board; // Dennis (man) in Kitchen
     expect(checkClues(spaPuzzle, sb).broken).toHaveLength(0);
+
+    // 8. “beside a water square” does not match standing ON a water square
+    const gWater = house();
+    gWater.floors['0,0'] = 'water';
+    gWater.floors['0,1'] = 'water';
+    const waterPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gWater],
+      people: [
+        { id: 'Anna', name: 'Anna', initial: 'A', color: '#224488', clue: 'She was beside a water square.', gender: 'woman', traits: [], isVictim: false },
+      ],
+    };
+    expect(checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '0,0').board).broken).toHaveLength(1);
+    expect(checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '1,0').board).broken).toHaveLength(0);
   });
 });

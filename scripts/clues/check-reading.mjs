@@ -229,6 +229,16 @@ function countArrangements(puzzle, sentences, limit) {
       ) {
         need = Math.max(need, 1);
       }
+      const nPeopleAreaM = /\b(?:in|on) a (two|three|four|five|six|\d+) people (?:room|area|island|hole)\b/i.exec(s);
+      if (nPeopleAreaM) {
+        const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
+        const w = nPeopleAreaM[1].toLowerCase();
+        const total = /^\d+$/.test(w) ? Number(w) : words.indexOf(w);
+        if (total > 1) {
+          need = Math.max(need, total - 1);
+          cap = Math.min(cap, total - 1);
+        }
+      }
     }
     if (p.isVictim && /\bin the last remaining (?:square|position|space)\b/i.test(p.clue)) {
       need = Math.max(need, 1);
@@ -413,13 +423,43 @@ function countArrangements(puzzle, sentences, limit) {
       }
     }
   }
+  // Hole parity constraints (e.g. The Golf Course: even holes -> even count, odd holes -> odd count).
+  const holeParityRules = [];
+  for (const rule of [...puzzle.generalClues, ...puzzle.specialRules]) {
+    if (/even-numbered holes have an even number of occupants/i.test(rule)) {
+      for (const g of puzzle.grids) {
+        for (const r of g.rooms) {
+          const hm = /\bhole (\d+)\b/i.exec(r.name);
+          if (hm && Number(hm[1]) % 2 === 0) holeParityRules.push({ rid: r.id, parity: 0 });
+        }
+      }
+    }
+    if (/odd-numbered holes have an odd number of occupants/i.test(rule)) {
+      for (const g of puzzle.grids) {
+        for (const r of g.rooms) {
+          const hm = /\bhole (\d+)\b/i.exec(r.name);
+          if (hm && Number(hm[1]) % 2 === 1) holeParityRules.push({ rid: r.id, parity: 1 });
+        }
+      }
+    }
+  }
   // Exact row/column tightening on mustFill single-grid boards for “Exactly N people were north/south/east/west of him/her.”
   if (puzzle.grids.length === 1 && fullGridCap) {
     const g0 = puzzle.grids[0];
     const officeRows = new Set();
+    const officeBounds = [];
     for (const r of g0.rooms) {
       if (!/^office$/i.test(r.type ?? '')) continue;
-      for (const sq of r.squares) officeRows.add(Number(sq.split(',')[0]));
+      let minR = Infinity, maxR = -Infinity, minC = Infinity, maxC = -Infinity;
+      for (const sq of r.squares) {
+        const [rr, cc] = sq.split(',').map(Number);
+        officeRows.add(rr);
+        if (rr < minR) minR = rr;
+        if (rr > maxR) maxR = rr;
+        if (cc < minC) minC = cc;
+        if (cc > maxC) maxC = cc;
+      }
+      officeBounds.push({ minR, maxR, minC, maxC });
     }
     for (const p of puzzle.people) {
       let cur = initialChoices.get(p);
@@ -438,6 +478,34 @@ function countArrangements(puzzle, sentences, limit) {
         }
         if (officeRows.size && /exactly one row south of an office owner/i.test(s)) {
           cur = cur.filter((o) => officeRows.has(o.row - 1));
+        }
+        if (officeBounds.length) {
+          const ownDirM = /^(?:only|there were exactly) (one|two|three|four|five|\d+) office owners? (?:who )?(?:was|were) (north|south|east|west) of (?:him|her|them)$/i.exec(s);
+          if (ownDirM) {
+            const n = numWord(ownDirM[1]);
+            const way = ownDirM[2].toLowerCase();
+            if (n >= 0) {
+              cur = cur.filter((o) => {
+                let must = 0, can = 0;
+                for (const b of officeBounds) {
+                  if (way === 'south') {
+                    if (b.minR > o.row) must++;
+                    if (b.maxR > o.row) can++;
+                  } else if (way === 'north') {
+                    if (b.maxR < o.row) must++;
+                    if (b.minR < o.row) can++;
+                  } else if (way === 'west') {
+                    if (b.maxC < o.column) must++;
+                    if (b.minC < o.column) can++;
+                  } else if (way === 'east') {
+                    if (b.minC > o.column) must++;
+                    if (b.maxC > o.column) can++;
+                  }
+                }
+                return must <= n && can >= n;
+              });
+            }
+          }
         }
       }
       if (!cur.length) return '0';
@@ -1002,6 +1070,35 @@ function countArrangements(puzzle, sentences, limit) {
                 left.set(p, next);
                 roomChanged = true;
               }
+            }
+          }
+        }
+        // 4. Room parity propagation (even/odd holes)
+        for (let hi = 0; hi < holeParityRules.length; hi++) {
+          const { rid, parity } = holeParityRules[hi];
+          let curCount = 0;
+          for (const s of spots.values()) if (s.room === rid) curCount++;
+          if (curCount % 2 === parity) continue;
+          let onlyP = null;
+          let reachCount = 0;
+          for (const [p, opts] of left) {
+            for (let i = 0; i < opts.length; i++) {
+              if (opts[i].room === rid) {
+                onlyP = p;
+                reachCount++;
+                break;
+              }
+            }
+            if (reachCount > 1) break;
+          }
+          if (reachCount === 0) return;
+          if (reachCount === 1) {
+            const cur = left.get(onlyP);
+            const next = cur.filter((o) => o.room === rid);
+            if (!next.length) return;
+            if (next.length < cur.length) {
+              left.set(onlyP, next);
+              roomChanged = true;
             }
           }
         }

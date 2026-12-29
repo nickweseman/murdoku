@@ -1609,7 +1609,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
       };
     }
     if (/^(?:beside|next to) (?:a )?water(?: square)?$/.test(words)) {
-      return (me) => nextTo(me).some((sq) => marked.water!.get(me.gridId)!.has(sq));
+      return (me) => {
+        const w = marked.water!.get(me.gridId)!;
+        return !w.has(me.square) && nextTo(me).some((sq) => w.has(sq));
+      };
     }
     const floorMatch = /^on (?:the |a )?(grass|sand)(?: square)?$/.exec(words);
     if (floorMatch) {
@@ -6130,6 +6133,115 @@ export function readClues(puzzle: Puzzle): ClueReader {
         return inRoom(crowned)(me, spots) === (kind === 'noble');
       },
     });
+  }
+  // --- Office owners existential validation (The CEO’s Office: 5 owners, 1 per office, exact owner counts) ---
+  if (hasOfficeOwnerRule && officeRoomIds.length >= 2 && ceoRoomIds.length) {
+    const ownerRuleIdxs: number[] = [];
+    const ownerWomanMateIds: string[] = [];
+    const withCeoIds: string[] = [];
+    const oneRowSouthIds: string[] = [];
+    const countDirSpecs: { pid: string; n: number; way: Way }[] = [];
+    for (let i = 0; i < sentences.length; i++) {
+      const s = sentences[i]!;
+      const t = s.text.trim().replace(/[’`]/g, "'");
+      if (!s.person) {
+        if (/^all owners occupy their own office/i.test(t)) ownerRuleIdxs.push(i);
+        continue;
+      }
+      if (/same area as the only woman office owner/i.test(t)) {
+        ownerWomanMateIds.push(s.person.id);
+        ownerRuleIdxs.push(i);
+      } else if (/^he was with the ceo\.?$/i.test(t) || /^she was with the ceo\.?$/i.test(t)) {
+        withCeoIds.push(s.person.id);
+        ownerRuleIdxs.push(i);
+      } else if (/exactly one row south of an office owner/i.test(t)) {
+        oneRowSouthIds.push(s.person.id);
+        ownerRuleIdxs.push(i);
+      } else {
+        const cdm = new RegExp(
+          `^(?:only|there were exactly) (${COUNT}) office owners? (?:who )?(?:was|were) (${WAY}) of (?:him|her|them)\\.?$`,
+          'i',
+        ).exec(t);
+        if (cdm) {
+          countDirSpecs.push({
+            pid: s.person.id,
+            n: numberOf(cdm[1]!.toLowerCase())!,
+            way: cdm[2]!.toLowerCase() as Way,
+          });
+          ownerRuleIdxs.push(i);
+        }
+      }
+    }
+    if (ownerRuleIdxs.length) {
+      const evalOfficeOwners = (spots: Spots): Truth => {
+        const byOffice = new Map<string, Spot[]>();
+        for (const rid of officeRoomIds) byOffice.set(rid, []);
+        for (const s of spots.values()) {
+          if (s.room && byOffice.has(s.room)) byOffice.get(s.room)!.push(s);
+        }
+        const rem = people.length - spots.size;
+        let emptyOffices = 0;
+        for (const list of byOffice.values()) if (!list.length) emptyOffices++;
+        if (emptyOffices > rem) return false;
+        // Early checks for placed Aylin/Carter
+        for (const pid of ownerWomanMateIds) {
+          const me = spots.get(pid);
+          if (me && (!me.room || !officeRoomIds.includes(me.room))) return false;
+        }
+        for (const pid of withCeoIds) {
+          const me = spots.get(pid);
+          if (me && (!me.room || !ceoRoomIds.includes(me.room))) return false;
+        }
+        if (!everybody(spots)) return 'waiting';
+        if (emptyOffices > 0) return false;
+        const lists = officeRoomIds.map((rid) => byOffice.get(rid)!);
+        const chosen: Spot[] = [];
+        const dfs = (idx: number): boolean => {
+          if (idx === lists.length) {
+            // Check only-woman-office-owner mates
+            if (ownerWomanMateIds.length) {
+              const womenOwners = chosen.filter((o) => genderOf(o.person) === 'woman');
+              if (womenOwners.length !== 1) return false;
+              const wo = womenOwners[0]!;
+              for (const pid of ownerWomanMateIds) {
+                const me = spots.get(pid)!;
+                if (me.person.id === wo.person.id || me.room !== wo.room) return false;
+              }
+            }
+            // Check with-CEO
+            const ceoOwner = chosen.find((o) => ceoRoomIds.includes(o.room!));
+            if (!ceoOwner) return false;
+            for (const pid of withCeoIds) {
+              const me = spots.get(pid)!;
+              if (me.person.id === ceoOwner.person.id || me.room !== ceoOwner.room) return false;
+            }
+            // Check 1 row south of an office owner
+            for (const pid of oneRowSouthIds) {
+              const me = spots.get(pid)!;
+              if (!chosen.some((o) => o.person.id !== pid && me.row === o.row + 1)) return false;
+            }
+            // Check directional owner counts (Irene, Jolly)
+            for (const { pid, n, way } of countDirSpecs) {
+              const me = spots.get(pid)!;
+              let c = 0;
+              for (const o of chosen) {
+                if (o.person.id !== pid && distance(way, o, me) > 0) c++;
+              }
+              if (c !== n) return false;
+            }
+            return true;
+          }
+          for (const cand of lists[idx]!) {
+            chosen.push(cand);
+            if (dfs(idx + 1)) return true;
+            chosen.pop();
+          }
+          return false;
+        };
+        return dfs(0);
+      };
+      for (const idx of ownerRuleIdxs) sentences[idx]!.test = evalOfficeOwners;
+    }
   }
   // --- Unidentified ??? locations existential validation (The Prison Ship, Uncharted Islands, Smugglers' Cove, The Maelstrom) ---
 
