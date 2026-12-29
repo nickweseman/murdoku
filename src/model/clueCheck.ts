@@ -495,9 +495,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
   /** Lowercase text in which a name is «0», so that words inside names can't be misread. */
   const spoken = (sentence: string): string => {
     names = [];
+    const hasChaabane =
+      people.some((p) => p.name === 'Chaâbane') && !people.some((p) => p.name === 'Chika');
     const expanded = expandRooms(
       sentence
         .replace(/[’`]/g, "'")
+        .replace(/\bChika\b/g, (whole) => (hasChaabane ? 'Chaâbane' : whole))
         .replace(TWO_LINES, '$1 $4 or $2$3 $4')
         .replace(TWO_NUM_LINES, '$1 $2 or $1 $3'),
     );

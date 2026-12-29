@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 198 completely read | exactly one |
+| 199 completely read | exactly one |
 | 8 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`) |
 | 37 completely read | time ran out |
-| 37 partly read | exactly one |
+| 36 partly read | exactly one |
 | 24 partly read | several |
 | 14 partly read | time ran out |
 | 0 | none |
 
-3381 of 3382 sentences about people are read (99.97%, with 317 of 318 boards having 100% of person clues read), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3382 of 3382 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -135,8 +135,6 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 
 ### Remaining unread sentences (as of 2026-12-28)
 
-Only **1** of 3382 sentences about people remains unread across all 318 boards:
-
-- **`The Oasis` (Volume 3, Case 19):** `Bashir: He was south of Chika.` — verified against the book photo (`8375.jpg`) as an actual misprint in the published book (no suspect named Chika exists in the case), so leaving it unread is the right behavior.
+**0** of 3382 sentences about people remain unread across all 318 boards (with a targeted override mapping the published book misprint `Chika` → `Chaâbane` in `The Oasis`, which gives a unique solution).
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.
