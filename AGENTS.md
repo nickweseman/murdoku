@@ -33,7 +33,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
-| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c`, `c2fd109` |
+| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `389e458` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -56,7 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is live too and waits for the same. How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
+**Change 9 (Check)** is live too and waits for the same (now at 99.6% person-sentence coverage: 3369/3382 read, 311/318 boards with 100% of person clues read, 0 impossible, including existential validation for hidden roles/outlaws/unidentified `???` locations without revealing assignments). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
