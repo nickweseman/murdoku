@@ -9,7 +9,7 @@ address and names because the repo is public. One phase at a time; stop at each 
 the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
-## Status (as of 2026-12-28)
+## Status (as of 2026-12-29)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
 wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, all 80 of Volume 3, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
@@ -33,7 +33,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | A photo finds the board that is there ("Change 6" in `SPEC.md`) | 2026-12-24 | `39c3707` |
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
-| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `389e458` |
+| – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `22b3742` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -56,7 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3376/3376 read across all 318/318 boards, **0** impossible, **0** loose/`many`, **316** boards proven unique at 10s and **318/318** at 60s — **0** remaining unsolved; `The Bayou`, `The Spa Resort`, and `The Golf Course` transcripts fixed in `8410.json`/`8432.json`/`W43.json` and exported to `boards-fixed-3.json` for re-import; `The Subway` verified via git-ignored `.clue-check-overrides.json`; crown-rule victim exception removed per Volume 2 p. 12). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`.
+**Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3376/3376 read across all 318/318 boards, **0** impossible, **0** loose/`many`, **316** boards proven unique at 10s and **318/318** at 60s — **0** remaining unsolved; `checkClues` averages **2.5 ms** / worst **56 ms** across all 318 boards; `The Bayou`, `The Spa Resort`, and `The Golf Course` transcripts fixed and the owner re-imported `boards.json` on 2026-12-29 [103 updated, 215 unchanged], so all 318 boards in the live library match the verified set; `The Subway` verified via git-ignored `.clue-check-overrides.json`; crown-rule victim exception removed per Volume 2 p. 12). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
@@ -66,7 +66,7 @@ and the three books are complete.
 **More book pages:** the owner copies photos to `test-pages/book-photos` and says something like “do the next 80 pages”. Follow `docs/BOOK-PAGES.md` from step 1;
 it covers the photos, the data format, the checks, the import file and more than one book. Volumes 1 to 3 are complete; the last photo used is 8443. For screenshots start at “The online puzzles” in that file instead. After new pages, the owner imports `test-pages/book/boards.json` in the app, or the file with only the new boards.
 
-**Nothing is waiting to be imported.** The owner has all 318 boards in the app: Volumes 1 and 2, the online puzzles and the printables since 2026-12-24, Volume 3 since 2026-12-28.
+**Nothing is waiting to be imported.** The owner has all 318 verified boards in the app (re-imported `boards.json` on 2026-12-29: 103 updated, 215 unchanged).
 
 The first 45 online puzzles are written out too (“The online puzzles” in `docs/BOOK-PAGES.md`), alone in `test-pages/book/boards-online.json`. The next 25 and the 8 printables are
 alone in `boards-new.json`; one of them needs the object `crumbs`, which was published with them on 2026-12-24.
