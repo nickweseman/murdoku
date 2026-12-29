@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 199 completely read | exactly one |
-| 8 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`) |
-| 37 completely read | time ran out |
-| 36 partly read | exactly one |
-| 24 partly read | several |
-| 14 partly read | time ran out |
+| 208 completely read | exactly one |
+| 11 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`, `High Stakes`, `The Ski Resort`, `A Crowded House`) |
+| 38 completely read | time ran out |
+| 34 partly read | exactly one |
+| 14 partly read | several |
+| 13 partly read | time ran out |
 | 0 | none |
 
-3382 of 3382 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3382 of 3382 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and 242 boards proven unique at 2.5s), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
