@@ -51,11 +51,36 @@ function countArrangements(puzzle, sentences, limit) {
     (a.row === b.row && (a.gridId === b.gridId || rowsRun)) ||
     (a.column === b.column && (a.gridId === b.gridId || columnsRun));
 
+  // Grids where every row or every column must be occupied (pigeonhole: N people, N lines).
+  const fullGridCap =
+    puzzle.grids.length === 1 ||
+    (run === 'separate' &&
+      puzzle.grids.reduce((sum, g) => sum + Math.min(g.rows, g.columns), 0) ===
+        puzzle.people.length);
+  const mustFillRows = new Map(
+    puzzle.grids.map((g) => [
+      g.id,
+      fullGridCap &&
+        (puzzle.grids.length === 1 ? puzzle.people.length === g.rows : g.rows <= g.columns),
+    ]),
+  );
+  const mustFillCols = new Map(
+    puzzle.grids.map((g) => [
+      g.id,
+      fullGridCap &&
+        (puzzle.grids.length === 1 ? puzzle.people.length === g.columns : g.columns <= g.rows),
+    ]),
+  );
+
   const spots = new Map();
   const end = Date.now() + limit * 1000;
   let found = 0;
   let isLate = false;
-  const isPossible = () => sentences.every(({ test }) => test(spots) !== false);
+  // Put cheap per-person tests first and shared existential tests (appearing on multiple sentences) last so every() short-circuits early.
+  const testCounts = new Map();
+  for (const { test } of sentences) testCounts.set(test, (testCounts.get(test) ?? 0) + 1);
+  const tests = [...testCounts.keys()].sort((a, b) => testCounts.get(a) - testCounts.get(b));
+  const isPossible = () => tests.every((test) => test(spots) !== false);
   const search = (choices) => {
     if (Date.now() > end) isLate = true;
     if (found > 1 || isLate) return;
@@ -63,9 +88,9 @@ function countArrangements(puzzle, sentences, limit) {
       found++;
       return;
     }
-    // Drop every place that already makes a clue false, then go on with whoever has the fewest left.
+    // Drop every place that already makes a clue false, then pick the tightest branch (person or required line).
     const left = new Map();
-    let next;
+    let best = null;
     for (const [person, options] of choices) {
       const kept = options.filter((place) => {
         spots.set(person.id, { person, ...place });
@@ -74,9 +99,75 @@ function countArrangements(puzzle, sentences, limit) {
       spots.delete(person.id);
       if (!kept.length) return;
       left.set(person, kept);
-      if (!next || kept.length < left.get(next).length) next = person;
+      if (!best || kept.length < best.length) {
+        best = kept.map((place) => [person, place]);
+      }
     }
-    for (const place of left.get(next)) {
+    // Unit propagation: if multiple people have only 1 option left, place them all at once.
+    const forced = [...left].filter(([, opts]) => opts.length === 1);
+    if (forced.length > 1) {
+      const placed = [];
+      let ok = true;
+      for (const [person, [place]] of forced) {
+        if (placed.some(([, prev]) => clash(prev, place))) {
+          ok = false;
+          break;
+        }
+        spots.set(person.id, { person, ...place });
+        placed.push([person, place]);
+        if (!isPossible()) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) {
+        const forcedSet = new Set(placed.map(([p]) => p));
+        const nextChoices = new Map();
+        for (const [p, list] of left) {
+          if (forcedSet.has(p)) continue;
+          const filtered = list.filter((other) => placed.every(([, pl]) => !clash(other, pl)));
+          if (!filtered.length) {
+            ok = false;
+            break;
+          }
+          nextChoices.set(p, filtered);
+        }
+        if (ok) search(nextChoices);
+      }
+      for (const [person] of placed) spots.delete(person.id);
+      return;
+    }
+    if (fullGridCap && best.length > 1) {
+      for (const grid of puzzle.grids) {
+        if (mustFillRows.get(grid.id)) {
+          const used = new Set();
+          for (const s of spots.values()) if (s.gridId === grid.id) used.add(s.row);
+          const byRow = Array.from({ length: grid.rows }, () => []);
+          for (const [person, opts] of left) {
+            for (const pl of opts) if (pl.gridId === grid.id) byRow[pl.row].push([person, pl]);
+          }
+          for (let r = 0; r < grid.rows; r++) {
+            if (used.has(r)) continue;
+            if (!byRow[r].length) return;
+            if (byRow[r].length < best.length) best = byRow[r];
+          }
+        }
+        if (mustFillCols.get(grid.id)) {
+          const used = new Set();
+          for (const s of spots.values()) if (s.gridId === grid.id) used.add(s.column);
+          const byCol = Array.from({ length: grid.columns }, () => []);
+          for (const [person, opts] of left) {
+            for (const pl of opts) if (pl.gridId === grid.id) byCol[pl.column].push([person, pl]);
+          }
+          for (let c = 0; c < grid.columns; c++) {
+            if (used.has(c)) continue;
+            if (!byCol[c].length) return;
+            if (byCol[c].length < best.length) best = byCol[c];
+          }
+        }
+      }
+    }
+    for (const [next, place] of best) {
       spots.set(next.id, { person: next, ...place });
       const rest = [...left].filter(([person]) => person !== next);
       search(new Map(rest.map(([p, list]) => [p, list.filter((other) => !clash(other, place))])));

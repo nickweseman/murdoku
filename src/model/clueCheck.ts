@@ -247,7 +247,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
     dynamicGroups.set(k, set);
   };
   const CARD_LABEL =
-    /^(?:driver|jockey|chef|roman|gorilla|spectator|role unknown|the (?:yetis|wolves)['’] mascot|the ringmaster|the clown|the firebreather)\.?$/i;
+    /^(?:driver|jockey|chef|roman|gorilla|spectator|role unknown|the ringmaster|the clown|the firebreather)\.?$/i;
   for (const p of people) {
     for (const s of p.clue.split(/(?<!\bSt\.)(?<=[.!?])\s+(?=[“"(\p{Lu}])/u)) {
       const m = /^(driver|jockey|chef|roman|gorilla)\.?$/i.exec(s.trim());
@@ -302,10 +302,16 @@ export function readClues(puzzle: Puzzle): ClueReader {
       }
     }
   }
-  const teamColRanges: { min: number; max: number }[] = [];
+  const teamColRanges: { name: string; min: number; max: number }[] = [];
   for (const rule of allRulesText) {
-    const tm = /every suspect in columns (\d+) to (\d+) was on team /i.exec(rule);
-    if (tm) teamColRanges.push({ min: Number(tm[1]) - 1, max: Number(tm[2]) - 1 });
+    const tm = /every suspect in columns (\d+) to (\d+) was on team (\p{L}+)/iu.exec(rule);
+    if (tm) {
+      teamColRanges.push({
+        name: tm[3]!.toLowerCase(),
+        min: Number(tm[1]) - 1,
+        max: Number(tm[2]) - 1,
+      });
+    }
   }
   const teamOfSpot = (spot: Spot): number | undefined => {
     if (teamColRanges.length < 2) return undefined;
@@ -989,16 +995,16 @@ export function readClues(puzzle: Puzzle): ClueReader {
     (ids: string[]): Test =>
     (me) => {
       const near = nextTo(me);
-      const allAdj = beltPlatesBeside
-        ? neighbors(me.square, grids.get(me.gridId)!.onBoard)
-            .map(({ square }) => square)
-            .filter((s): s is string => !!s)
-        : near;
-      // Something that fills a walled area of its own has nobody beside it in the usual sense.
-      let isUnsure = ids.some((id) => closedIn.has(id));
+      const anyAdj = () =>
+        neighbors(me.square, grids.get(me.gridId)!.onBoard)
+          .map(({ square }) => square)
+          .filter((s): s is string => !!s);
+      let allAdj: string[] | undefined;
+      let isUnsure = false;
       for (const id of ids) {
         const { gridId, squares, type } = objects.get(id)!;
-        const reach = beltPlatesBeside && PLATE_TYPES.has(type) ? allAdj : near;
+        const crossWall = closedIn.has(id) || (beltPlatesBeside && PLATE_TYPES.has(type));
+        const reach = crossWall ? (allAdj ??= anyAdj()) : near;
         if (gridId !== me.gridId || !squares.some((square) => reach.includes(square))) continue;
         if (!squares.includes(me.square)) return true;
         isUnsure = true;
@@ -1026,7 +1032,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
             const run = puzzle.multiGridShading;
             const upright = way === 'north' || way === 'south';
             const runs = run === 'continuous' || run === (upright ? 'rows' : 'columns');
-            if (me.gridId !== other.gridId && !runs) return 'unclear';
+            if (me.gridId !== other.gridId && !runs) return false;
             const far = distance(way, me, other);
             return count === undefined ? far > 0 : far === count;
           }),
@@ -2499,6 +2505,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
 
   const readSentence = (sentence: string, me: Person, prevSentence?: string): Test | undefined => {
     const words = spoken(sentence).replace(/[.!*,]+$/, '');
+    const mascot = /^the (?:(\p{L}+)|«(\d+)»)'s? mascot$/u.exec(words);
+    if (mascot) {
+      const teamName = (mascot[1] ?? names[Number(mascot[2])]?.text ?? '').toLowerCase();
+      const range = teamColRanges.find((r) => r.name === teamName);
+      if (range) return (spot) => spot.column >= range.min && spot.column <= range.max;
+    }
     const myGender = genderOf(me);
     const leadPronoun = /^(he|she|they|it) (?:was|is|were) /.exec(words)?.[1];
     // Cross-sentence references (uses `prevSentence` when present; standalone pronouns stay unread).
@@ -3954,7 +3966,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
       return (spots) => {
         const used = new Set([...spots.values()].map(({ room }) => room));
         const empty = ids.filter((id) => !used.has(id)).length;
-        return empty < count ? false : everybody(spots) ? empty === count : 'waiting';
+        const left = people.length - spots.size;
+        if (empty < count || empty - left > count) return false;
+        return everybody(spots) ? empty === count : 'waiting';
       };
     }
     const emptyOfKind = new RegExp(
@@ -3967,7 +3981,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
         return (spots) => {
           const used = new Set([...spots.values()].map(({ room }) => room));
           const empty = ids.filter((id) => !used.has(id)).length;
-          return empty < count ? false : everybody(spots) ? empty === count : 'waiting';
+          const left = people.length - spots.size;
+          if (empty < count || empty - left > count) return false;
+          return everybody(spots) ? empty === count : 'waiting';
         };
       }
     }
@@ -3977,12 +3993,13 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (noRoomWith) {
       const n = numberOf(noRoomWith[1]!)!;
       return (spots) => {
-        if (!everybody(spots)) return 'waiting';
         const counts = new Map<string, number>();
         for (const spot of spots.values()) {
           if (spot.room) counts.set(spot.room, (counts.get(spot.room) ?? 0) + 1);
         }
-        return ![...counts.values()].includes(n);
+        const stuck = [...counts.values()].filter((c) => c === n).length;
+        if (stuck > people.length - spots.size) return false;
+        return everybody(spots) ? stuck === 0 : 'waiting';
       };
     }
     const atLeastPerRoom = new RegExp(
@@ -3997,8 +4014,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
           for (const spot of spots.values()) {
             if (spot.room) counts.set(spot.room, (counts.get(spot.room) ?? 0) + 1);
           }
-          if (ids.every((id) => (counts.get(id) ?? 0) >= n)) return true;
-          return everybody(spots) ? false : 'waiting';
+          const needed = ids.reduce((sum, id) => sum + Math.max(0, n - (counts.get(id) ?? 0)), 0);
+          if (needed === 0) return true;
+          if (needed > people.length - spots.size) return false;
+          return 'waiting';
         };
       }
     }
@@ -4024,7 +4043,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
     }
     // “Either the top row or the bottom row was empty.”
     if (
-      /^either the top row or the bottom row was empty$/.test(words) &&
+      /^either (?:the )?(?:top row|<row \d+>) or (?:the )?(?:bottom row|<row \d+>) was empty$/.test(
+        words,
+      ) &&
       puzzle.grids.length === 1
     ) {
       const grid = puzzle.grids[0]!;
@@ -4033,6 +4054,89 @@ export function readClues(puzzle: Puzzle): ClueReader {
         const botEmpty = ![...spots.values()].some((s) => s.row === grid.rows - 1);
         if (!topEmpty && !botEmpty) return false;
         return everybody(spots) || 'waiting';
+      };
+    }
+    // “A penguin can only be occupied by Hopper.”
+    const onlyOccupiedBy = /^(?:a|an) («\d+») can only be occupied by («\d+»)$/.exec(words);
+    if (onlyOccupiedBy) {
+      const objs = objectsIn(onlyOccupiedBy[1]!);
+      const who = whoIn(onlyOccupiedBy[2]!);
+      if (objs && who?.exact && who.ids.length === 1) {
+        const allowedId = who.ids[0]!;
+        const on = onObject(objs);
+        return (spots) => {
+          for (const s of spots.values()) {
+            if (s.person.id !== allowedId && on(s, spots) === true) return false;
+          }
+          return everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “Annie, Ben, and Carl were in their respective apartments.”
+    const respectiveApts =
+      /^(.+?) were in their respective (?:apartments?|rooms?|areas?|offices?|houses?)$/.exec(words);
+    if (respectiveApts) {
+      const tokens = respectiveApts[1]!.split(/, and |, | and /).map((t) => t.trim());
+      const pairs = tokens
+        .map((t) => {
+          const w = whoIn(t);
+          if (!w?.exact || w.ids.length !== 1) return undefined;
+          const person = people.find((p) => p.id === w.ids[0]);
+          if (!person) return undefined;
+          const rids = ownRoomsOf(person);
+          return rids.length ? { id: person.id, rids } : undefined;
+        })
+        .filter((x): x is { id: string; rids: string[] } => !!x);
+      if (pairs.length >= 2 && pairs.length === tokens.length) {
+        return (spots) =>
+          all(
+            pairs.map(({ id, rids }) => {
+              const s = spots.get(id);
+              return s ? inRoom(rids)(s, spots) : 'waiting';
+            }),
+          );
+      }
+    }
+    // “Chefs: Ayumi and Bunta were chefs, alone together in the Chefs’ Island.”
+    const aloneTogetherIn =
+      /^(?:(?:[\p{L} ]+|«\d+»):\s*)?(«\d+») and («\d+») were (?:chefs|«\d+»|\p{L}+), alone together in (.+)$/u.exec(
+        words,
+      );
+    if (aloneTogetherIn) {
+      const w1 = whoIn(aloneTogetherIn[1]!);
+      const w2 = whoIn(aloneTogetherIn[2]!);
+      const rids = roomsIn(aloneTogetherIn[3]!);
+      if (w1?.exact && w2?.exact && w1.ids.length === 1 && w2.ids.length === 1 && rids) {
+        const pair = new Set([w1.ids[0]!, w2.ids[0]!]);
+        return (spots) => {
+          for (const s of spots.values()) {
+            const inIt = !!s.room && rids.includes(s.room);
+            if (pair.has(s.person.id) ? !inIt : inIt) return false;
+          }
+          return everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “Reading: Six of these people were on book squares, reading their latest discovery.”
+    const onBookCount = new RegExp(
+      `^(?:reading:\\s*)?(${COUNT}) of these people were on book squares(?:, .+)?$`,
+    ).exec(words);
+    if (onBookCount && bookObjs().length) {
+      const n = numberOf(onBookCount[1]!)!;
+      const onBook = onObject(bookObjs());
+      return (spots) => {
+        const count = [...spots.values()].filter((s) => onBook(s, spots) === true).length;
+        return counted(count, spots, n, n);
+      };
+    }
+    // “All owners occupy their own office, including the CEO.”
+    if (/^all owners occupy their own office(?:, including the ceo)?$/.test(words) && officeRoomIds.length) {
+      return (spots) => {
+        const used = new Set([...spots.values()].map((s) => s.room));
+        const missing = officeRoomIds.filter((id) => !used.has(id)).length;
+        if (missing === 0) return true;
+        if (missing > people.length - spots.size) return false;
+        return 'waiting';
       };
     }
     // “Even-numbered holes have an even number of occupants…” / “Odd-numbered holes have an odd number of occupants.”
@@ -4051,11 +4155,13 @@ export function readClues(puzzle: Puzzle): ClueReader {
       );
       if (holeIds.length) {
         return (spots) => {
-          if (!everybody(spots)) return 'waiting';
-          return holeIds.every((id) => {
+          let wrong = 0;
+          for (const id of holeIds) {
             const c = [...spots.values()].filter((s) => s.room === id).length;
-            return c % 2 === wantParity;
-          });
+            if (c % 2 !== wantParity) wrong++;
+          }
+          if (wrong > people.length - spots.size) return false;
+          return everybody(spots) ? wrong === 0 : 'waiting';
         };
       }
     }
@@ -4180,14 +4286,16 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const perObj = numberOf(nObjsBeside[3]!)!;
       if (objs) {
         return (spots) => {
-          if (!everybody(spots)) return 'waiting';
           let matchCount = 0;
+          let possible = 0;
           for (const id of objs) {
             const check = besideObject([id]);
             const c = [...spots.values()].filter((s) => check(s, spots) === true).length;
             if (c === perObj) matchCount++;
+            if (c <= perObj) possible++;
           }
-          return matchCount >= wantObjs;
+          if (possible < wantObjs) return false;
+          return everybody(spots) ? matchCount >= wantObjs : 'waiting';
         };
       }
     }
@@ -4199,14 +4307,14 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const objs = objectsIn(noneBesideOther[2]!);
       if (objs) {
         return (spots) => {
-          if (!everybody(spots)) return 'waiting';
           let zeroCount = 0;
           for (const id of objs) {
             const check = besideObject([id]);
             const c = [...spots.values()].filter((s) => check(s, spots) === true).length;
             if (c === 0) zeroCount++;
           }
-          return zeroCount >= wantEmpty;
+          if (zeroCount < wantEmpty) return false;
+          return everybody(spots) ? zeroCount >= wantEmpty : 'waiting';
         };
       }
     }
@@ -4238,14 +4346,14 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const axis = nObjEmptyLine[3] as 'row' | 'column';
       if (objs) {
         return (spots) => {
-          if (!everybody(spots)) return 'waiting';
           const used = new Set([...spots.values()].map((s) => s[axis]));
           let count = 0;
           for (const id of objs) {
             const linesOfObj = new Set(objects.get(id)!.squares.map((sq) => parseSquare(sq)[axis]));
             if ([...linesOfObj].every((l) => !used.has(l))) count++;
           }
-          return count >= n;
+          if (count < n) return false;
+          return everybody(spots) ? count >= n : 'waiting';
         };
       }
     }
@@ -4259,12 +4367,13 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const axis = (objInTwoEmpty[2] ?? objInTwoEmpty[4]) as 'row' | 'column';
       if (objs) {
         return (spots) => {
-          if (!everybody(spots)) return 'waiting';
           const used = new Set([...spots.values()].map((s) => s[axis]));
-          return objs.some((id) => {
+          const ok = objs.some((id) => {
             const linesOfObj = new Set(objects.get(id)!.squares.map((sq) => parseSquare(sq)[axis]));
             return [...linesOfObj].every((l) => !used.has(l));
           });
+          if (!ok) return false;
+          return everybody(spots) || 'waiting';
         };
       }
     }
@@ -4625,9 +4734,18 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const rids = roomsIn(uniquePerRoom[1]!) ?? roomFamilies.get(uniquePerRoom[1]!);
       if (rids && rids.length > 1) {
         return (spots) => {
-          if (!everybody(spots)) return 'waiting';
-          const counts = rids.map((id) => [...spots.values()].filter((s) => s.room === id).length);
-          return new Set(counts).size === counts.length;
+          const counts = rids
+            .map((id) => [...spots.values()].filter((s) => s.room === id).length)
+            .sort((a, b) => a - b);
+          let needed = 0;
+          let prev = -1;
+          for (const c of counts) {
+            const target = Math.max(c, prev + 1);
+            needed += target - c;
+            prev = target;
+          }
+          if (needed > people.length - spots.size) return false;
+          return everybody(spots) ? needed === 0 : 'waiting';
         };
       }
     }
@@ -5276,6 +5394,21 @@ export function readClues(puzzle: Puzzle): ClueReader {
               perms([...arr.slice(0, i), ...arr.slice(i + 1)]).map((r) => [x, ...r]),
             );
       const evalMahjong = (spots: Spots): Truth => {
+        const aiSpot0 = spots.get(ai.id);
+        if (aiSpot0 && besideAnyTable(aiSpot0, spots) !== true) return false;
+        const bingSpot0 = spots.get(bing.id);
+        if (bingSpot0 && besideAnyTable(bingSpot0, spots) !== true) return false;
+        const enSpot0 = spots.get(en.id);
+        if (enSpot0 && besideAnyTable(enSpot0, spots) !== true) return false;
+        const guangSpot0 = spots.get(guang.id);
+        if (guangSpot0 && besideAnyTable(guangSpot0, spots) === true) return false;
+        const chSpot0 = spots.get(chunhua.id);
+        if (chSpot0 && (!obsIds.includes(chSpot0.room ?? '') || mates(chSpot0, spots).length > 1)) {
+          return false;
+        }
+        const placedBeside = [...spots.values()].filter((s) => besideAnyTable(s, spots) === true);
+        if (placedBeside.length > 5) return false;
+        if (placedBeside.length + (people.length - spots.size) < 5) return false;
         if (!everybody(spots)) return 'waiting';
         const players = people.filter((p) => besideAnyTable(spots.get(p.id)!, spots) === true);
         if (players.length !== 5) return false;
@@ -5333,6 +5466,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
       for (const idx of mahjongIdxs) sentences[idx]!.test = evalMahjong;
     }
   }
+
+  let hasExactFindOutValidator =
+    bookObjs().length > 0 && allRulesText.some((r) => /reading their latest discovery/i.test(r));
 
   // --- Mystery Roles existential validation (The Domino Club & The Circus: assign N named suspects to N roles) ---
 
@@ -5452,6 +5588,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         }
       }
       if (roleConstraints.length) {
+        hasExactFindOutValidator = true;
         const perms = <T>(arr: T[]): T[][] =>
           arr.length <= 1
             ? [arr]
@@ -5510,7 +5647,6 @@ export function readClues(puzzle: Puzzle): ClueReader {
   // --- Unidentified ??? locations existential validation (The Prison Ship, Uncharted Islands, Smugglers' Cove, The Maelstrom) ---
 
   const mysteryRooms = puzzle.grids.flatMap((g) => g.rooms.filter((r) => r.name === '???'));
-  let hasExactFindOutValidator = false;
   if (mysteryRooms.length >= 2 && mysteryRooms.length <= 4) {
     const mysteryIds = mysteryRooms.map((r) => r.id);
     const listRule = allRulesText.find((r) =>
@@ -5732,30 +5868,55 @@ export function readClues(puzzle: Puzzle): ClueReader {
     }
     const onIds: string[] = [];
     const offIds: string[] = [];
+    const notAloneIds: string[] = [];
+    const aloneWithMurdIds: string[] = [];
     const gfIdxs: number[] = [];
     for (let i = 0; i < sentences.length; i++) {
       const s = sentences[i]!;
-      if (s.test || !s.person) continue;
-      if (/^(?:he|she) was on the ghost frigate\.?$/i.test(s.text)) {
+      if (!s.person) continue;
+      if (!s.test && /^(?:he|she) was on the ghost frigate\.?$/i.test(s.text)) {
         onIds.push(s.person.id);
         gfIdxs.push(i);
-      } else if (/^(?:he|she) was not on the ghost frigate\.?$/i.test(s.text)) {
+      } else if (!s.test && /^(?:he|she) was not on the ghost frigate\.?$/i.test(s.text)) {
         offIds.push(s.person.id);
+        gfIdxs.push(i);
+      } else if (/^(?:he|she) was not alone\.?$/i.test(s.text)) {
+        notAloneIds.push(s.person.id);
+        gfIdxs.push(i);
+      } else if (/^(?:he|she) was alone with the murderer\.?$/i.test(s.text)) {
+        aloneWithMurdIds.push(s.person.id);
         gfIdxs.push(i);
       }
     }
     if (rects.length && gfIdxs.length) {
       hasExactFindOutValidator = true;
+      const effRoom = (s: Spot, rect: Set<string>) => (rect.has(s.square) ? '__ghost_frigate__' : s.room);
       const evalGF = (spots: Spots): Truth => {
-        const onSpots = onIds.map((id) => spots.get(id));
-        const offSpots = offIds.map((id) => spots.get(id));
-        const someValid = rects.some(
-          (rect) =>
-            onSpots.every((s) => !s || rect.has(s.square)) &&
-            offSpots.every((s) => !s || !rect.has(s.square)),
-        );
+        const allPlaced = everybody(spots);
+        const placed = [...spots.values()];
+        const someValid = rects.some((rect) => {
+          if (!onIds.every((id) => !spots.has(id) || rect.has(spots.get(id)!.square))) return false;
+          if (!offIds.every((id) => !spots.has(id) || !rect.has(spots.get(id)!.square))) return false;
+          for (const id of aloneWithMurdIds) {
+            const s = spots.get(id);
+            if (!s) continue;
+            const r = effRoom(s, rect);
+            const roomMates = placed.filter((o) => o.person.id !== id && effRoom(o, rect) === r);
+            if (roomMates.length > 1) return false;
+            if (allPlaced && roomMates.length !== 1) return false;
+          }
+          if (allPlaced) {
+            for (const id of notAloneIds) {
+              const s = spots.get(id);
+              if (!s) continue;
+              const r = effRoom(s, rect);
+              if (!placed.some((o) => o.person.id !== id && effRoom(o, rect) === r)) return false;
+            }
+          }
+          return true;
+        });
         if (!someValid) return false;
-        return [...onSpots, ...offSpots].every(Boolean) || 'waiting';
+        return allPlaced || 'waiting';
       };
       for (const idx of gfIdxs) sentences[idx]!.test = evalGF;
     }

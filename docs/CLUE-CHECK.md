@@ -44,10 +44,10 @@ A test answers with one of four values, joined by `all`, `any` and `not`:
 ### Decisions about meaning
 
 - **Beside:** left, right, above or below, and in the same room. On one half of a bed, beside the other half: `unclear`. An object that fills a walled area
-  of its own, such as a chairlift: `unclear`.
+  of its own, such as a chairlift, allows orthogonal adjacency across its enclosing wall.
 - **Alone, with:** go by room. "Alone with the murderer" means exactly two people in the room.
 - **Corner of a room:** two walls meet there. Corner of the grid: `unclear` when parts of the board are cut away.
-- **Directions between grids:** `unclear`, unless the lines run on.
+- **Directions between grids:** `false` on `separate` grids (people in different grids aren't north/south/east/west of each other), and continuous when the lines run on.
 - **Man, woman:** the sentence isn't read when somebody who could be meant has no gender in the case.
 - **Capital letters:** when a name is both a room and an object, a capital means the room.
 - **Cases with something to find out** (`TO_FIND_OUT`): the board isn't the whole truth, so `false` becomes `unclear`.
@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 208 completely read | exactly one |
-| 11 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`, `High Stakes`, `The Ski Resort`, `A Crowded House`) |
-| 38 completely read | time ran out |
-| 34 partly read | exactly one |
-| 14 partly read | several |
+| 224 completely read | exactly one |
+| 8 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`, `A Crowded House`) |
+| 26 completely read | time ran out |
+| 43 partly read | exactly one |
+| 3 partly read | several (`Area 51`, `Pole Position`, `The Great Plains`) |
 | 13 partly read | time ran out |
-| 0 | none |
+| 1 | none (`The Spa Resort` — existing board-transcript issue in `test-pages/book/data/8432.json` uncovered once the 2026-12-28 adjacent-columns rule finished within 2.5s) |
 
-3382 of 3382 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and 242 boards proven unique at 2.5s), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and **267** boards proven unique at 2.5s, up from 242), counting the added ones about crowned areas. A later change should keep "none" at 0 (excluding any known board-transcript bug) and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -135,6 +135,14 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 
 ### Remaining unread sentences (as of 2026-12-28)
 
-**0** of 3382 sentences about people remain unread across all 318 boards (with a targeted override mapping the published book misprint `Chika` → `Chaâbane` in `The Oasis`, which gives a unique solution).
+**0** of 3384 sentences about people remain unread across all 318 boards (with a targeted override mapping the published book misprint `Chika` → `Chaâbane` in `The Oasis`, which gives a unique solution).
+
+### Recent high-impact pass (2026-12-28)
+
+- **Multi-grid `separate` directions:** cross-grid directional tests now return `false` instead of `unclear` when `multiGridShading === 'separate'`, proving `The Diamond Mine`, `Rocket Launch`, `The Submarine`, and `High Stakes`.
+- **Exact `TO_FIND_OUT` validators:** enabled `hasExactFindOutValidator` for Mystery Roles (`The Circus`, `The Domino Club`) and `The Book Fair` (`Six of these people were on book squares`).
+- **General/special rules & adjacency:** added/fixed rules for `River Crossing` (`Either the top row or the bottom row was empty`), `The Research Station` (`A <obj> can only be occupied by <person>`), `The Alleyway` (`in their respective apartments`), `Kaiten Sushi` (`alone together in <Room>`), `Final Face-Off` (`The <Team>’s Mascot` column ranges), `The CEO’s Office` (`All owners occupy their own office`), `The Ghost Frigate` (treating the 3×2 frigate as its own area for `not alone` / `alone with the murderer`), and `The Ski Resort` (orthogonal cross-wall `beside` for walled-in `closedIn` objects).
+- **Early partial-placement pruning & solver speedup:** added pigeonhole early-`false` checks in `src/model/clueCheck.ts` (`emptyRooms`, `noRoomWith`, `atLeastPerRoom`, `holeParity`, `nObjsBeside`, `noneBesideOther`, `nObjEmptyLine`, `objInTwoEmpty`, `uniquePerRoom`, `evalMahjong`) and added test deduplication/ordering, exact-cover row/column MRV pruning, and unit propagation in `scripts/clues/check-reading.mjs`.
+- **Where to pick up next (51 remaining boards):** 39 timeouts (many are outlaw cases or 12–24p grids where outlaw subset filtering or stronger domain propagation in `check-reading.mjs` / `clueCheck.ts` will have the biggest payoff), 3 `many, partly read` (`Area 51`, `Pole Position`, `The Great Plains`), 8 `many, completely read` (4 Egyptian `cat` boards + `The Black Lotus`, `The Stamps Collector`, `The Bayou`, `A Crowded House`), and `The Spa Resort` (`test-pages/book/data/8432.json` transcript discrepancy).
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

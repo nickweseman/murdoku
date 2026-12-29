@@ -943,4 +943,234 @@ describe('checking clues', () => {
       ]),
     ).toBe('broken');
   });
+
+  it('checks new general rules, mascot teams, closed-in beside, cross-grid directions, and early pruning', () => {
+    // 1. “Either the top row or the bottom row was empty.”
+    const runGen = (generalClues: string[], places: [string, string][], grid = house()) => {
+      const ppl: Person[] = [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ];
+      const p: Puzzle = { ...createPuzzle(6, 6), grids: [grid], people: ppl, generalClues };
+      const b = places.reduce(
+        (now, [name, sq]) => placePerson(now, grid, name, sq).board,
+        emptyBoard(),
+      );
+      const r = checkClues(p, b);
+      return r.broken.length
+        ? 'broken'
+        : r.unread.length
+          ? 'unread'
+          : r.waiting.length
+            ? 'waiting'
+            : 'fits';
+    };
+    expect(
+      runGen(
+        ['Either the top row or the bottom row was empty.'],
+        [
+          ['Ann', '0,0'],
+          ['Bob', '2,1'],
+        ],
+      ),
+    ).toBe('fits');
+    expect(
+      runGen(
+        ['Either the top row or the bottom row was empty.'],
+        [
+          ['Ann', '0,0'],
+          ['Bob', '5,1'],
+        ],
+      ),
+    ).toBe('broken');
+
+    // 2. “A <obj> can only be occupied by <person>.”
+    const pg = addObject(house(), 'chair', ['1,1'], 'c1');
+    expect(
+      runGen(
+        ['A chair can only be occupied by Ann.'],
+        [
+          ['Ann', '1,1'],
+          ['Bob', '3,4'],
+        ],
+        pg,
+      ),
+    ).toBe('fits');
+    expect(
+      runGen(
+        ['A chair can only be occupied by Ann.'],
+        [
+          ['Ann', '3,4'],
+          ['Bob', '1,1'],
+        ],
+        pg,
+      ),
+    ).toBe('broken');
+
+    // 3. “Ann and Bob were in their respective apartments.”
+    const aptGrid: Grid = {
+      ...house(),
+      rooms: house().rooms.map((r, i) =>
+        i === 0 ? { ...r, name: "Ann's Apartment" } : { ...r, name: "Bob's Apartment" },
+      ),
+    };
+    expect(
+      runGen(
+        ['Ann and Bob were in their respective apartments.'],
+        [
+          ['Ann', '1,1'],
+          ['Bob', '3,4'],
+        ],
+        aptGrid,
+      ),
+    ).toBe('fits');
+    expect(
+      runGen(
+        ['Ann and Bob were in their respective apartments.'],
+        [
+          ['Ann', '3,4'],
+          ['Bob', '1,1'],
+        ],
+        aptGrid,
+      ),
+    ).toBe('broken');
+
+    // 4. “Chefs: Ann and Bob were chefs, alone together in the Kitchen.”
+    expect(
+      runGen(
+        ['Chefs: Ann and Bob were chefs, alone together in the Kitchen.'],
+        [
+          ['Ann', '1,1'],
+          ['Bob', '2,0'],
+        ],
+      ),
+    ).toBe('fits');
+    expect(
+      runGen(
+        ['Chefs: Ann and Bob were chefs, alone together in the Kitchen.'],
+        [
+          ['Ann', '1,1'],
+          ['Bob', '3,4'],
+        ],
+      ),
+    ).toBe('broken');
+
+    // 5. Mascot team column ranges
+    const mascotGrid = house();
+    const runMascot = (sq: string) => {
+      const p: Puzzle = {
+        ...createPuzzle(6, 6),
+        grids: [mascotGrid],
+        people: [
+          {
+            id: 'Ann',
+            name: 'Ann',
+            initial: 'A',
+            color: '#224488',
+            clue: 'The Yetis’ Mascot.',
+            gender: 'woman',
+            traits: [],
+            isVictim: false,
+          },
+        ],
+        generalClues: [
+          'Every suspect in columns 1 to 3 was on Team Yetis (as a fan, mascot, or player).',
+          'Every suspect in columns 4 to 6 was on Team Wolves.',
+        ],
+      };
+      const b = placePerson(emptyBoard(), mascotGrid, 'Ann', sq).board;
+      const r = checkClues(p, b);
+      return r.broken.length ? 'broken' : r.fits === 1 ? 'fits' : 'unread';
+    };
+    expect(runMascot('1,2')).toBe('fits');
+    expect(runMascot('1,4')).toBe('broken');
+
+    // 6. Cross-grid direction returns false (broken) on separate grids
+    const g1: Grid = { ...house(), id: 'g1', name: 'East Wing' };
+    const g2: Grid = { ...house(), id: 'g2', name: 'West Wing' };
+    const sepPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [g1, g2],
+      multiGridShading: 'separate',
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was north of Bob.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    let sepBoard = placePerson(emptyBoard(), g1, 'Ann', '1,1').board;
+    sepBoard = placePerson(sepBoard, g2, 'Bob', '3,2').board;
+    expect(checkClues(sepPuzzle, sepBoard).broken).toHaveLength(1);
+
+    // 7. Early pruning on unique room counts catches impossible partial placements
+    const gRooms: Grid = {
+      ...house(),
+      rooms: house().rooms.map((r, i) => ({ ...r, name: `Bedroom ${i + 1}` })),
+    };
+    const uniqPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gRooms],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+      generalClues: ['There was a different number of people in each bedroom.'],
+    };
+    let uniqBoard = placePerson(emptyBoard(), gRooms, 'Ann', '1,1').board;
+    uniqBoard = placePerson(uniqBoard, gRooms, 'Bob', '3,4').board;
+    expect(checkClues(uniqPuzzle, uniqBoard).broken).toHaveLength(1);
+  });
 });
