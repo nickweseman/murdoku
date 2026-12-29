@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 114 completely read | exactly one |
-| 3 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`) |
-| 4 completely read | time ran out |
-| 19 partly read | exactly one |
-| 161 partly read | several |
-| 17 partly read | time ran out |
+| 165 completely read | exactly one |
+| 7 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`) |
+| 24 completely read | time ran out |
+| 26 partly read | exactly one |
+| 82 partly read | several |
+| 14 partly read | time ran out |
 | 0 | none |
 
-2919 of 3418 sentences about people are read (85%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3165 of 3417 sentences about people are read (92.6%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -133,26 +133,17 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 4. Run the script again and compare with the table above. A new "none" means the new pattern is wrong somewhere.
 5. Update the numbers here.
 
-### Additional areas for improvement (as of 2026-12-28)
+### Remaining unread sentences (as of 2026-12-28)
 
-Of the remaining 499 unread sentences about people, the main groups fall into three buckets:
-
-**Can be added directly in `clueCheck.ts`:**
-
-- **Adjacent and empty rooms / areas (~16 sentences):** "beside an empty area", "beside the Road, in another area", "beside Damien's area", "there was an empty Cell beside his", "the room directly south of his was occupied". Needs a room-adjacency helper (two rooms sharing a wall edge, or a square bordering another room's wall).
-- **Multi-grid, floor, and island relations (~24 sentences):** "in the same position as Fatima, on another floor", "on a higher/lower floor than …", "in different rooms/cities", "same car as A and B", "four people per car", "unique number of people per island".
-- **Standing / not sitting (~12 sentences):** "she was standing", "he was not sitting", "no one in her room was sitting". Needs a clear list of which objects count as seats (chairs, sofas, horses, cars — and respecting case notes like "Dragon boat seats do not count as chairs").
-- **Sea / land and inside / outside (~13 sentences):** "at sea", "on land", "not Outside", "neither both inside nor both outside" — mostly driven by room types or water/land rooms.
-- **Cross-sentence and pronoun references (~38 sentences):** "he was not beside it", "both were sitting in a chair", "they were in the same room", "the other column was empty", "someone else was beside the same TV/tree/table", "everyone there …". Right now each sentence is read on its own with no memory of the previous sentence.
-- **Compound and comparative wordings:** "either he or Betsy was on a bed", "she and Claire were both in a Vineyard, but not the same one", "he was not beside a table, but someone else in his area was", "he was beside exactly two cacti", "each camera had exactly one person beside it", "at least five rows north of a bear and in the same column".
+Of the remaining 252 unread sentences about people, almost all fall into buckets that cannot be read from the board alone:
 
 **Blocked by missing board or person data:**
 
-- **Missing `gender` on a suspect with no pronoun in their clue (~20 sentences):** `genderFromClue` now infers gender from `him`/`his`/`her` as well as `he`/`she` (and `clueCheck.ts` falls back to it on already-imported boards), leaving only suspects whose clues have no pronoun at all (e.g. `"The Hunter."` or `"The victim."`).
+- **Missing `gender` on a suspect with no pronoun in their clue (~15 sentences):** `genderFromClue` infers gender from `him`/`his`/`her` as well as `he`/`she`, leaving only suspects whose clues have no pronoun at all (e.g. `"The Hunter."` or `"The victim."`).
 - **Appearance traits (~27 sentences):** "everyone in his area had a beard", "wore glasses", "wearing a cap/hoodie/headphones/necklace". `Person.traits` exists on the model, so once populated on the boards these can be checked directly.
 - **Vehicle / boat seat orientation (~11 sentences):** "front seat of a car/truck", "back of a car", "driver's seat", "westernmost seat of a dragon boat" — depends on knowing which square of a multi-square vehicle is its front.
-- **Possessive / own rooms (~9 sentences):** "in his own hut", "in one of her own rooms", "each in their respective areas" — depends on matching a person's name to a room name.
-- **Three loose completely-read cases:** `The Scribes’ Workshop`, `Alexandria`, and `The Bayou` are worth checking against the printed pages (for example, the 4-square `cat` in `The Scribes’ Workshop`).
+- **Unidentified `???` locations (~13 sentences):** `The Prison Ship`, `Uncharted Islands`, `Smugglers' Cove`, `The Maelstrom` — the room names themselves are what the player deduces.
+- **Race / track order (~6 sentences):** `Desert Rally`, `Pole Position`, `Horse Racing` — "ahead of / behind" depends on custom track direction and finish line.
 
 **Needs player input (not stored on the board):**
 

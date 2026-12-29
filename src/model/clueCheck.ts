@@ -115,9 +115,75 @@ export function readClues(puzzle: Puzzle): ClueReader {
   };
   const objects = new Map(
     puzzle.grids.flatMap(({ id: gridId, objects: on }) =>
-      on.map((object) => [object.id, { gridId, squares: object.squares }] as const),
+      on.map(
+        (object) => [object.id, { gridId, squares: object.squares, type: object.type }] as const,
+      ),
     ),
   );
+  const SEAT_TYPES = new Set([
+    'chair',
+    'armchair',
+    'deckchair',
+    'throne',
+    'sofa',
+    'bench',
+    'stool',
+  ]);
+  const UNSURE_SEAT_TYPES = new Set([
+    'horse',
+    'car',
+    'bluecar',
+    'whitecar',
+    'racecar',
+    'greenracecar',
+    'bus',
+    'jeep',
+    'golfcart',
+  ]);
+  const isSitting: Test = (me) => {
+    const { grid } = grids.get(me.gridId)!;
+    const onHere = grid.objects.filter((o) => o.squares.includes(me.square));
+    if (onHere.some((o) => SEAT_TYPES.has(o.type))) return true;
+    if (onHere.some((o) => UNSURE_SEAT_TYPES.has(o.type))) return 'unclear';
+    return false;
+  };
+  const floorNumber = (gridId: string): number | undefined => {
+    const name = grids.get(gridId)?.grid.name ?? '';
+    const m = /\b(\d+)(?:st|nd|rd|th)?\s*floor\b/i.exec(name);
+    return m ? Number(m[1]) : undefined;
+  };
+  const roomNumber = (roomId?: string): number | undefined => {
+    if (!roomId) return undefined;
+    for (const g of puzzle.grids) {
+      const r = g.rooms.find((x) => x.id === roomId);
+      if (r) {
+        const m = /\b(\d+)\b/.exec(r.name);
+        return m ? Number(m[1]) : undefined;
+      }
+    }
+    return undefined;
+  };
+  const roomNameOf = (roomId?: string): string | undefined => {
+    if (!roomId) return undefined;
+    for (const g of puzzle.grids) {
+      const r = g.rooms.find((x) => x.id === roomId);
+      if (r) return r.name;
+    }
+    return undefined;
+  };
+  const ownRoomsOf = (person: Person, kind?: string): string[] => {
+    const prefix = `${person.name.toLowerCase()}'s`;
+    return puzzle.grids.flatMap((g) =>
+      g.rooms
+        .filter((r) => {
+          const rn = r.name.toLowerCase().replace(/[’`]/g, "'");
+          if (!rn.startsWith(prefix)) return false;
+          if (!kind) return true;
+          return rn.includes(kind.toLowerCase());
+        })
+        .map((r) => r.id),
+    );
+  };
   const closedIn = new Set(
     puzzle.grids.flatMap((grid) =>
       grid.objects
@@ -153,6 +219,112 @@ export function readClues(puzzle: Puzzle): ClueReader {
     ),
   );
 
+  /** Rooms orthogonally touching a square across a wall (excluding the square's own room). */
+  const adjRoomsOfSquare = ({ gridId, square, room }: Spot): string[] => {
+    const { onBoard, roomOf } = grids.get(gridId)!;
+    const found = new Set<string>();
+    for (const { square: other } of neighbors(square, onBoard)) {
+      if (!other) continue;
+      const otherRoom = roomOf.get(other);
+      if (otherRoom && otherRoom !== room) found.add(otherRoom);
+    }
+    return [...found];
+  };
+  /** Rooms sharing an orthogonal edge with a room (excluding itself). */
+  const adjRoomsOfRoom = (gridId: string, roomId: string): string[] => {
+    const { grid, onBoard, roomOf } = grids.get(gridId)!;
+    const room = grid.rooms.find((r) => r.id === roomId);
+    if (!room) return [];
+    const found = new Set<string>();
+    for (const sq of room.squares) {
+      for (const { square: other } of neighbors(sq, onBoard)) {
+        if (!other) continue;
+        const otherRoom = roomOf.get(other);
+        if (otherRoom && otherRoom !== roomId) found.add(otherRoom);
+      }
+    }
+    return [...found];
+  };
+  const roomIsEmpty = (roomId: string, spots: Spots): Truth => {
+    for (const s of spots.values()) if (s.room === roomId) return false;
+    return everybody(spots) || 'waiting';
+  };
+  const roomIsOccupied = (roomId: string, spots: Spots): Truth => not(roomIsEmpty(roomId, spots));
+
+  // Sea vs land rooms (for pirate / island cases).
+  const seaRooms = new Set(
+    puzzle.grids.flatMap((g) =>
+      g.rooms
+        .filter((r) => /^(?:water|sea)$/i.test(r.name) || /^ship$/i.test(r.type ?? ''))
+        .map((r) => r.id),
+    ),
+  );
+  // Outside vs inside rooms when a case rule explicitly names which rooms are outside.
+  const outsideRule = [...puzzle.generalClues, ...puzzle.specialRules]
+    .flatMap((r) => r.split(/(?<=[.!?])\s+/))
+    .map((r) => /^the (.+) (?:is|are) outside\.?$/i.exec(r.trim()))
+    .find(Boolean);
+  const outsideRooms = new Set<string>();
+  if (outsideRule) {
+    const parts = outsideRule[1]!
+      .toLowerCase()
+      .split(/, and |, | and /)
+      .map((s) => s.trim());
+    for (const g of puzzle.grids) {
+      for (const r of g.rooms) {
+        if (parts.includes(r.name.toLowerCase())) outsideRooms.add(r.id);
+      }
+    }
+  }
+  const atSea: Test = (me) => (seaRooms.size && me.room ? seaRooms.has(me.room) : 'unclear');
+  const isOutside: Test = (me) =>
+    outsideRooms.size && me.room ? outsideRooms.has(me.room) : 'unclear';
+
+  // Room families by standalone capitalized word (e.g. "Bedroom" -> Bedroom 1/2/3, "Fort" -> Fort Laramie/Kearny).
+  const roomFamilies = new Map<string, string[]>();
+  const addFamily = (key: string, id: string) => {
+    const k = key.toLowerCase();
+    if (k.length < 3) return;
+    const list = roomFamilies.get(k) ?? [];
+    if (!list.includes(id)) list.push(id);
+    roomFamilies.set(k, list);
+  };
+  for (const g of puzzle.grids) {
+    for (const r of g.rooms) {
+      const words = r.name.match(/\p{L}+/gu) ?? [];
+      for (const w of words) {
+        addFamily(w, r.id);
+        addFamily(`${w}s`, r.id);
+        addFamily(`${w}es`, r.id);
+        if (w.endsWith('y')) addFamily(`${w.slice(0, -1)}ies`, r.id);
+      }
+      if (r.type) {
+        addFamily(r.type, r.id);
+        addFamily(`${r.type}s`, r.id);
+        addFamily(`${r.type}es`, r.id);
+        addFamily(`${r.name} ${r.type}`, r.id);
+      }
+      if (/^restroom \(m\)$/i.test(r.name)) addFamily("men's restroom", r.id);
+      if (/^restroom \(w\)$/i.test(r.name)) addFamily("women's restroom", r.id);
+      if (/^sand$/i.test(r.name)) addFamily('sand', r.id);
+    }
+  }
+  // Drop generic words that shouldn't act as room families unless they are actual room names.
+  for (const generic of [
+    'the',
+    'and',
+    'north',
+    'south',
+    'east',
+    'west',
+    'main',
+    'area',
+    'areas',
+    'section',
+  ]) {
+    roomFamilies.delete(generic);
+  }
+
   const sameRoom = (a: Spot, b: Spot) => !!a.room && a.room === b.room;
   const mates = (me: Spot, spots: Spots) => others(me, spots).filter((o) => sameRoom(me, o));
 
@@ -162,13 +334,21 @@ export function readClues(puzzle: Puzzle): ClueReader {
   /** Expands “Room 1, 2, or 3” and “West or East Cave” only when every expanded name is a real room. */
   const expandRooms = (text: string): string =>
     text
+      .replace(/\bMen['’]s Restroom\b/g, (whole) =>
+        roomNames.has('Restroom (M)') ? 'Restroom (M)' : whole,
+      )
+      .replace(/\bWomen['’]s Restroom\b/g, (whole) =>
+        roomNames.has('Restroom (W)') ? 'Restroom (W)' : whole,
+      )
       .replace(
-        /\b(\p{Lu}[\p{L} ]*?) ([A-Z]|\d{1,2})((?:, (?:[A-Z]|\d{1,2}))*),? or ([A-Z]|\d{1,2})\b/gu,
+        /\b(\p{Lu}\p{L}*(?: \p{Lu}\p{L}*)*) ([A-Z]|\d{1,2})((?:, (?:[A-Z]|\d{1,2}))*),? or ([A-Z]|\d{1,2})\b/gu,
         (whole, prefix: string, first: string, mid: string, last: string) => {
           const tags = [first, ...mid.split(', ').filter(Boolean), last];
           const names = tags.map((tag) => `${prefix} ${tag}`);
           return names.every((name) => roomNames.has(name))
-            ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
+            ? names.length > 2
+              ? `${names.slice(0, -1).join(', ')}, or ${names.at(-1)}`
+              : `${names[0]} or ${names[1]}`
             : whole;
         },
       )
@@ -176,6 +356,13 @@ export function readClues(puzzle: Puzzle): ClueReader {
         roomNames.has(`${a} ${suffix}`) && roomNames.has(`${b} ${suffix}`)
           ? `${a} ${suffix} or ${b} ${suffix}`
           : whole,
+      )
+      .replace(
+        /\bone of the (\p{Lu}\p{L}+?)s \((West|East|North|South) or (West|East|North|South)\)/gu,
+        (whole, base: string, a: string, b: string) =>
+          roomNames.has(`${base} (${a})`) && roomNames.has(`${base} (${b})`)
+            ? `${base} (${a}) or ${base} (${b})`
+            : whole,
       );
 
   let names: ClueSegment[] = [];
@@ -183,35 +370,100 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const spoken = (sentence: string): string => {
     names = [];
     const expanded = expandRooms(
-      sentence.replace(TWO_LINES, '$1 $4 or $2$3 $4').replace(TWO_NUM_LINES, '$1 $2 or $1 $3'),
+      sentence
+        .replace(/[’`]/g, "'")
+        .replace(TWO_LINES, '$1 $4 or $2$3 $4')
+        .replace(TWO_NUM_LINES, '$1 $2 or $1 $3'),
     );
     // Keep “top/bottom/leftmost/rightmost row/column of …” out of lineAt so room-relative lines work.
     const guarded = expanded.replace(
       /\b(top|bottom|leftmost|rightmost) (row|column)(?= of (?:his|her|their|a|an|the|\p{Lu}))|\bin its (top|bottom|leftmost|rightmost) (row|column)\b/giu,
       (m) => m.replace(/ (row|column)$/i, ' 0$1'),
     );
-    return clueSegments(puzzle, guarded)
-      .map((segment) => {
-        const { rooms, objects: things, people: named, grids: boards, term, line } = segment;
-        if (line) return `<${line.kind} ${line.number}>`;
-        const isCapital = /^\p{Lu}/u.test(segment.text);
-        // “Window” and “row” keep their usual meaning, also when an object has that name.
-        if (boards.length) return `«?»`;
-        if (term && !(isCapital && rooms.length)) return segment.text.toLowerCase();
-        if (!rooms.length && !things.length && !named.length) return segment.text.toLowerCase();
+    const segs = clueSegments(puzzle, guarded);
+    const out: string[] = [];
+    for (let i = 0; i < segs.length; i++) {
+      const segment = segs[i]!;
+      const { rooms, objects: things, people: namedPeople, grids: boards, term, line } = segment;
+      if (line) {
+        out.push(`<${line.kind} ${line.number}>`);
+        continue;
+      }
+      const isCapital = /^\p{Lu}/u.test(segment.text);
+      if (boards.length && !rooms.length && !things.length && !namedPeople.length) {
         names.push(segment);
-        return `«${names.length - 1}»`;
-      })
+        out.push(`«${names.length - 1}»`);
+        continue;
+      }
+      if (term && !(isCapital && (rooms.length || boards.length))) {
+        // Capitalized “Room” / “Rooms” only when the board actually has rooms named “Room …”.
+        if (
+          isCapital &&
+          /^rooms?$/i.test(segment.text) &&
+          [...roomNames].some((n) => /^Room\b/.test(n)) &&
+          roomFamilies.has(segment.text.toLowerCase())
+        ) {
+          const fam = roomFamilies.get(segment.text.toLowerCase())!;
+          names.push({ text: segment.text, rooms: fam, objects: [], people: [], grids: [] });
+          out.push(`«${names.length - 1}»`);
+          continue;
+        }
+        out.push(segment.text.toLowerCase());
+        continue;
+      }
+      if (!rooms.length && !things.length && !namedPeople.length && !boards.length) {
+        // Check for capitalized room-family names inside plain text (never swallowing leading articles).
+        let text = segment.text;
+        text = text.replace(/\b\p{Lu}[\p{L}'’]+\b/gu, (m) => {
+          const fam = roomFamilies.get(m.toLowerCase());
+          if (!fam?.length) return m;
+          names.push({ text: m, rooms: fam, objects: [], people: [], grids: [] });
+          return `«${names.length - 1}»`;
+        });
+        out.push(text.toLowerCase());
+        continue;
+      }
+      names.push(segment);
+      // Consume a dangling ")" left after a room name with parentheses like "Forest (West)".
+      if (
+        segment.text.includes('(') &&
+        !segment.text.includes(')') &&
+        segs[i + 1]?.text.startsWith(')')
+      ) {
+        segs[i + 1] = { ...segs[i + 1]!, text: segs[i + 1]!.text.slice(1) };
+      }
+      out.push(`«${names.length - 1}»`);
+    }
+    return out
       .join('')
       .replace(/ 0(row|column)\b/g, ' $1')
       .replace(/[’`]/g, "'")
       .replace(/\s+/g, ' ')
       .trim();
   };
-  const NAME = /^(?:(?:the|a|an|some|any|another|one of the|either of the) )?«(\d+)»$/;
+  const NAME =
+    /^(?:(?:the|a|an|some|any|another|either|one of the(?: (?:two|three|four|five))?|either of the) )?«(\d+)»$/;
   const named = (words: string): ClueSegment | undefined => {
-    const at = NAME.exec(words.replace(/(?<=») (?:room|area|section|square|rack|tile)$/, ''))?.[1];
+    const cleaned = words
+      .replace(/(?<=») (?:room|area|areas|section|square|rack|tile|aisle|kiosk)$/, '')
+      .replace(/^((?:the|a|an) )?(?:framed|mud) (?=«)/, '$1');
+    const twoSegs = /^(?:the )?«(\d+)» «(\d+)»$/.exec(cleaned);
+    if (twoSegs) {
+      const a = names[Number(twoSegs[1])];
+      const b = names[Number(twoSegs[2])];
+      if (a?.rooms.length && b?.rooms.length) {
+        const both = a.rooms.filter((id) => b.rooms.includes(id));
+        if (both.length) return { ...a, rooms: both };
+      }
+    }
+    const at = NAME.exec(cleaned)?.[1];
     return at === undefined ? undefined : names[Number(at)];
+  };
+  /** True when a token is literally one of the words or a «n» whose original text is one of them. */
+  const isWord = (token: string, pattern: RegExp): boolean => {
+    if (pattern.test(token)) return true;
+    const m = /^«(\d+)»$/.exec(token);
+    return !!m && pattern.test(names[Number(m[1])]?.text ?? '');
   };
   const isUpper = (segment: ClueSegment) => /^\p{Lu}/u.test(segment.text);
   const roomsIn = (words: string): string[] | undefined => {
@@ -219,6 +471,11 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (!found?.rooms.length || found.people.length) return undefined;
     // “The boat” can be an object and “the Boat” a room of the same case.
     return found.objects.length && !isUpper(found) ? undefined : found.rooms;
+  };
+  const gridsIn = (words: string): string[] | undefined => {
+    const found = named(words);
+    if (!found?.grids.length || found.people.length) return undefined;
+    return found.grids;
   };
   const objectsIn = (words: string): string[] | undefined => {
     const found = named(words);
@@ -350,25 +607,55 @@ export function readClues(puzzle: Puzzle): ClueReader {
         ? { ids, exact: false, match: (other, _me, spots) => test(other, spots) }
         : undefined;
     }
-    // “someone who was beside a statue”, “a woman who was south of him”
+    // “a noble woman”, “a noble man”
+    const groupGender = /^(?:a|another) («\d+») (man|woman)$/.exec(words);
+    if (groupGender) {
+      const gFits = kindFilter(groupGender[1]!);
+      const sFits = kindFilter(groupGender[2]!);
+      if (gFits && sFits) {
+        const candidates = people.filter(({ id }) => id !== selfId);
+        if (!candidates.some((p) => gFits(p) === undefined || sFits(p) === undefined)) {
+          const ids = candidates.filter((p) => gFits(p) && sFits(p)).map(({ id }) => id);
+          return ids.length ? { ids, exact: false } : undefined;
+        }
+      }
+    }
+    // “the person at the Summit”
+    const thePerson = /^the (person|man|woman|suspect) (.+)$/.exec(words);
+    if (thePerson) {
+      const fits = kindFilter(thePerson[1]!);
+      const pred = readAtom(thePerson[2]!, undefined, selfId ?? ownerId);
+      if (fits && pred && !people.some((p) => fits(p) === undefined)) {
+        const ids = people.filter((p) => p.id !== selfId && fits(p)).map(({ id }) => id);
+        return ids.length
+          ? { ids, exact: false, match: (other, _me, spots) => pred(other, spots) }
+          : undefined;
+      }
+    }
+    // “someone who was beside a statue”, “a woman who was south of him”, “someone else in his room who was not beside a table or a shelf”
     const rel = /^(.+?) who (?:was|is) (not )?(.+)$/.exec(words);
     if (rel) {
-      const base = baseWho(rel[1]!, selfId, ownerId);
+      const base = whoIn(rel[1]!, selfId, ownerId);
       if (!base || base.exact) return undefined;
-      const pred = readAtom(rel[3]!, undefined, selfId ?? ownerId);
+      const pred = readPhrase(rel[3]!, undefined, selfId ?? ownerId);
       if (!pred) return undefined;
       const test: Test = rel[2] ? (spot, spots) => not(pred(spot, spots)) : pred;
-      return { ...base, match: (other, _me, spots) => test(other, spots) };
+      const prevMatch = base.match;
+      return {
+        ...base,
+        match: (other, me, spots) =>
+          prevMatch ? all([prevMatch(other, me, spots), test(other, spots)]) : test(other, spots),
+      };
     }
-    // “someone sitting in a chair”, “someone on a carpet”, “a man inside a car”
+    // “someone sitting in a chair”, “someone on a carpet”, “a man inside a car”, “someone one row north of her”
     const part =
-      /^(.+?) ((?:(?:sitting|standing|lying) (?:on|in|inside)|on|in|inside|beside|next to|in front of) .+)$/.exec(
+      /^(.+?) ((?:(?:sitting|standing|lying) (?:on|in|inside)|on|in|inside|beside|next to|in front of|alone|(?:exactly )?(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:rows?|columns?) (?:north|south|east|west)|(?:north|south)? ?(?:east|west)|north|south) .+)$/.exec(
         words,
       );
     if (part) {
       const base = baseWho(part[1]!, selfId, ownerId);
       if (!base || base.exact) return undefined;
-      const pred = readAtom(part[2]!, undefined, selfId ?? ownerId);
+      const pred = readPhrase(part[2]!, undefined, selfId ?? ownerId);
       if (!pred) return undefined;
       return { ...base, match: (other, _me, spots) => pred(other, spots) };
     }
@@ -394,15 +681,25 @@ export function readClues(puzzle: Puzzle): ClueReader {
         const { gridId, squares } = objects.get(id)!;
         return gridId === me.gridId && squares.includes(me.square);
       });
+  const beltPlatesBeside = [...puzzle.generalClues, ...puzzle.specialRules].some((r) =>
+    /considered to be beside that plate/i.test(r),
+  );
+  const PLATE_TYPES = new Set(['temaki', 'makiplate', 'nigiriplate']);
   const besideObject =
     (ids: string[]): Test =>
     (me) => {
       const near = nextTo(me);
+      const allAdj = beltPlatesBeside
+        ? neighbors(me.square, grids.get(me.gridId)!.onBoard)
+            .map(({ square }) => square)
+            .filter((s): s is string => !!s)
+        : near;
       // Something that fills a walled area of its own has nobody beside it in the usual sense.
       let isUnsure = ids.some((id) => closedIn.has(id));
       for (const id of ids) {
-        const { gridId, squares } = objects.get(id)!;
-        if (gridId !== me.gridId || !squares.some((square) => near.includes(square))) continue;
+        const { gridId, squares, type } = objects.get(id)!;
+        const reach = beltPlatesBeside && PLATE_TYPES.has(type) ? allAdj : near;
+        if (gridId !== me.gridId || !squares.some((square) => reach.includes(square))) continue;
         if (!squares.includes(me.square)) return true;
         isUnsure = true;
       }
@@ -413,6 +710,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
     (ids: string[]): Test =>
     (me) =>
       !!me.room && ids.includes(me.room);
+  const inGrid =
+    (ids: string[]): Test =>
+    (me) =>
+      ids.includes(me.gridId);
   const alone: Test = (me, spots) =>
     !me.room ? 'unclear' : mates(me, spots).length ? false : everybody(spots) || 'waiting';
 
@@ -515,20 +816,68 @@ export function readClues(puzzle: Puzzle): ClueReader {
     return things && directionOfObject(steps, things);
   };
 
-  const ON = '(?:sitting |standing |lying )?(?:on|in|inside)';
   /** One statement, such as “beside a table”. */
   const readAtom = (words: string, selfId?: string, ownerId?: string): Test | undefined => {
-    if (ownerId && /^in (?:his|her|their|the same) (?:room|area)$/.test(words)) {
+    const selfPerson = selfId ? people.find((p) => p.id === selfId) : undefined;
+    if (/^sitting$/.test(words)) return isSitting;
+    if (/^standing$/.test(words)) return (me, spots) => not(isSitting(me, spots));
+    // “in his own hut”, “in one of his own rooms”, “in his Living Room”
+    if (selfPerson) {
+      const ownRoom =
+        /^(?:in|on) (?:one of )?(?:his|her|their) (?:own )?(rooms?|areas?|huts?|units?|apartments?|«\d+»)$/.exec(
+          words,
+        );
+      if (ownRoom) {
+        const w = ownRoom[1]!;
+        const isGeneric = /^(?:rooms?|areas?|huts?|units?|apartments?)$/.test(w);
+        const kind = isGeneric ? undefined : named(w)?.text;
+        const ids = ownRoomsOf(selfPerson, kind);
+        if (ids.length) return inRoom(ids);
+      }
+    }
+    const possRooms =
+      /^(?:in|on) (?:one of )?(«\d+»)'s (?:rooms?|areas?|huts?|units?|apartments?|«\d+»)$/.exec(
+        words,
+      );
+    if (possRooms) {
+      const who = whoIn(possRooms[1]!, undefined);
+      if (who?.exact && who.ids.length === 1) {
+        const target = people.find((p) => p.id === who.ids[0]);
+        if (target) {
+          const tail = words.split("'s ")[1]!;
+          const isGeneric = /^(?:rooms?|areas?|huts?|units?|apartments?)$/.test(tail);
+          const kind = isGeneric ? undefined : named(tail)?.text;
+          const ids = ownRoomsOf(target, kind);
+          if (ids.length) return inRoom(ids);
+        }
+      }
+    }
+    if (ownerId && /^in (?:his|her|their|the same) (?:room|area|hole)$/.test(words)) {
       return (me, spots) => {
         const owner = spots.get(ownerId);
         return !owner ? 'waiting' : !me.room || !owner.room ? 'unclear' : sameRoom(me, owner);
       };
     }
-    if (ownerId && /^in (?:another|a different) (?:room|area)$/.test(words)) {
+    if (ownerId && /^in (?:another|a different) (?:room|area|hole)$/.test(words)) {
       return (me, spots) => {
         const owner = spots.get(ownerId);
         return !owner ? 'waiting' : !me.room || !owner.room ? 'unclear' : !sameRoom(me, owner);
       };
+    }
+    const compassLine = /^(?:in )?(?:the )?(north|south|east|west)(?:ern)?most (row|column)$/.exec(
+      words,
+    );
+    if (compassLine) {
+      const w = compassLine[1] as Way;
+      const axis = compassLine[2] as 'row' | 'column';
+      if ((axis === 'row') === (w === 'north' || w === 'south')) {
+        return (me) => {
+          const { grid } = grids.get(me.gridId)!;
+          const want =
+            w === 'north' || w === 'west' ? 0 : (axis === 'row' ? grid.rows : grid.columns) - 1;
+          return me[axis] === want;
+        };
+      }
     }
     const line =
       /^(?:in )?(?:the )?<(row|column) (\d+)>(?: of (?:his|her|their) (?:grid|board|car|train car|floor))?$/.exec(
@@ -574,6 +923,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
       if (validAxis) {
         const isOwnRoom = /^(?:his|her|their) (?:room|area)$/.test(target);
         const rooms = isOwnRoom ? undefined : roomsIn(target);
+        const gids = isOwnRoom || rooms ? undefined : gridsIn(target);
         if (isOwnRoom || rooms) {
           return (me) => {
             if (!me.room) return 'unclear';
@@ -583,6 +933,19 @@ export function readClues(puzzle: Puzzle): ClueReader {
             const want = { top: b.minR, bottom: b.maxR, leftmost: b.minC, rightmost: b.maxC }[
               edge as 'top' | 'bottom' | 'leftmost' | 'rightmost'
             ];
+            return me[axis] === want;
+          };
+        }
+        if (gids) {
+          return (me) => {
+            if (!gids.includes(me.gridId)) return false;
+            const { grid } = grids.get(me.gridId)!;
+            const want = {
+              top: 0,
+              bottom: grid.rows - 1,
+              leftmost: 0,
+              rightmost: grid.columns - 1,
+            }[edge as 'top' | 'bottom' | 'leftmost' | 'rightmost'];
             return me[axis] === want;
           };
         }
@@ -669,13 +1032,90 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (/^alone(?: in (?:his|her|their|the) (?:room|area))?$/.test(words)) return alone;
     if (/^the only person in (?:his|her|their) (?:room|area)$/.test(words)) return alone;
 
-    const place = new RegExp(`^(?:${ON}|at) (.+)$`).exec(words)?.[1];
+    if (/^at sea$/.test(words)) return atSea;
+    if (/^on land$/.test(words)) return (me, spots) => not(atSea(me, spots));
+    if (/^outside$/.test(words)) {
+      if (outsideRooms.size) return isOutside;
+    }
+    if (/^inside$/.test(words)) {
+      if (outsideRooms.size) return (me, spots) => not(isOutside(me, spots));
+    }
+    // Bare room names without preposition: “Outside”, “Upstairs”.
+    if (/^«\d+»$/.test(words)) {
+      const bareRooms = roomsIn(words);
+      if (bareRooms && /^(?:outside|upstairs)$/i.test(named(words)!.text)) {
+        return inRoom(bareRooms);
+      }
+    }
+    // “sitting in a chair that was beside a trashcan”
+    const chairBeside = /^sitting (?:in|on) (.+?) that was (?:directly )?beside (.+)$/.exec(words);
+    if (chairBeside) {
+      const a = objectsIn(chairBeside[1]!);
+      const b = objectsIn(chairBeside[2]!);
+      if (a && b) return (me, spots) => all([onObject(a)(me, spots), besideObject(b)(me, spots)]);
+    }
+    // “occupied the golf tee on either the Hole 6, 7 or 8” / “on the flag for either Hole 3, 4 or 5”
+    const occObj = /^(?:occupied|to occupy) (.+)$/.exec(words);
+    if (occObj) {
+      const things = objectsIn(occObj[1]!);
+      if (things) return onObject(things);
+      const onRoom = /^(.+?) (?:in|on|for) (.+)$/.exec(occObj[1]!);
+      if (onRoom) {
+        const objIds = objectsIn(onRoom[1]!);
+        const evenOdd = /^an (even|odd)-numbered (hole|«\d+»)$/.exec(onRoom[2]!);
+        if (objIds && evenOdd && isWord(evenOdd[2]!, /^hole$/i)) {
+          const wantEven = evenOdd[1] === 'even';
+          return (me, spots) => {
+            const num = roomNumber(me.room);
+            if (num === undefined) return 'unclear';
+            return all([onObject(objIds)(me, spots), (num % 2 === 0) === wantEven]);
+          };
+        }
+        const roomTest = readPhrase(
+          `in ${onRoom[2]!.replace(/^either the /, 'either ')}`,
+          selfId,
+          ownerId,
+        );
+        if (objIds && roomTest) {
+          return (me, spots) => all([onObject(objIds)(me, spots), roomTest(me, spots)]);
+        }
+      }
+    }
+    const objForRoom = /^(?:on|in) (.+?) for (.+)$/.exec(words);
+    if (objForRoom) {
+      const objIds = objectsIn(objForRoom[1]!);
+      const roomTest = readPhrase(
+        `in ${objForRoom[2]!.replace(/^either the /, 'either ')}`,
+        selfId,
+        ownerId,
+      );
+      if (objIds && roomTest) {
+        return (me, spots) => all([onObject(objIds)(me, spots), roomTest(me, spots)]);
+      }
+    }
+    const place = /^(?:(?:sitting|standing|lying) )?(?:on|in|inside|within|at) (.+)$/.exec(
+      words,
+    )?.[1];
     if (place) {
       const rooms = roomsIn(place);
-      // “Sitting in a Shop” is about sitting too, and on what isn't said.
-      if (rooms) return /^(?:sitting|standing|lying)/.test(words) ? undefined : inRoom(rooms);
-      const things = /^at /.test(words) ? undefined : objectsIn(place);
+      if (rooms) {
+        if (/^sitting /.test(words)) {
+          // Only allow “sitting in any <Room>” (when sitting is checked via SEATS), leaving “sitting in the Kitchen” unread if ambiguous.
+          return /^sitting (?:in|on) any /.test(words)
+            ? (me, spots) => all([inRoom(rooms)(me, spots), isSitting(me, spots)])
+            : undefined;
+        }
+        return /^(?:standing|lying)/.test(words) ? undefined : inRoom(rooms);
+      }
+      const gids = gridsIn(place);
+      if (gids) return /^(?:sitting|standing|lying)/.test(words) ? undefined : inGrid(gids);
+      const things = /(?:^| )at /.test(words) ? undefined : objectsIn(place);
       if (things) return onObject(things);
+      if (/^sitting at /.test(words)) {
+        const atThings = objectsIn(place);
+        if (atThings)
+          return (me, spots) => all([isSitting(me, spots), besideObject(atThings)(me, spots)]);
+      }
     }
     if (/^in (?:a|the) corner(?: of (?:his|her|their|a|the) (?:room|area))?$/.test(words)) {
       return (me) => (me.room ? marked.corner!.get(me.gridId)!.has(me.square) : 'unclear');
@@ -697,13 +1137,38 @@ export function readClues(puzzle: Puzzle): ClueReader {
     const opening =
       /^(?:directly )?(?:beside|in front of|next to|at) (?:a|the|any) (door|window)$/.exec(words);
     if (opening) return (me) => marked[opening[1]!]!.get(me.gridId)!.has(me.square);
-    if (/^(?:beside|next to|against) (?:a|any) wall$/.test(words)) {
+    if (
+      /^(?:beside|next to|against) (?:(?:a|any) wall|the border of (?:his|her|their) (?:room|area))$/.test(
+        words,
+      )
+    ) {
       return (me) => {
         const { grid, onBoard } = grids.get(me.gridId)!;
         return neighbors(me.square, onBoard).some(
           ({ square, edge }) => !square || isWallEdge(edge, grid, onBoard),
         );
       };
+    }
+    if (
+      /^(?:directly )?beside an empty (?:room|area)$/.test(words) ||
+      /^beside a wall, there was an empty (?:room|area) on the other side$/.test(words)
+    ) {
+      return (me, spots) => {
+        const adj = adjRoomsOfSquare(me);
+        if (!adj.length) return false;
+        return any(adj.map((r) => roomIsEmpty(r, spots)));
+      };
+    }
+    const besidePersonsRoom = /^(?:directly )?beside («\d+»)'s (?:room|area)$/.exec(words);
+    if (besidePersonsRoom) {
+      const who = whoIn(besidePersonsRoom[1]!, selfId, ownerId);
+      if (who) {
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) => {
+            if (o.gridId !== me.gridId || !o.room) return false;
+            return adjRoomsOfSquare(me).includes(o.room);
+          });
+      }
     }
     const besideDir =
       /^beside (.+?), (?:directly )?(north|south|east|west|to its left|to its right|north or south|east or west)(?: of it)?$/.exec(
@@ -745,10 +1210,105 @@ export function readClues(puzzle: Puzzle): ClueReader {
         };
       }
     }
-    const near = /^(?:directly )?(?:beside|next to|adjacent to) (.+)$/.exec(words)?.[1];
+    // “beside exactly two cacti” / “beside at least one animal (horse, pig, or cow)” / “beside an empty boat”
+    const besideCount = new RegExp(
+      `^(?:directly )?beside (exactly|at least) (${COUNT}) (.+?)(?: \\([^)]+\\))?$`,
+    ).exec(words);
+    if (besideCount) {
+      const mode = besideCount[1]!;
+      const n = numberOf(besideCount[2]!)!;
+      const target = besideCount[3]!;
+      if (
+        target === 'of the same object or animal' ||
+        (/^of the same object or («\d+»)$/.test(target) &&
+          isWord(target.slice('of the same object or '.length), /^animal$/i))
+      ) {
+        return (me) => {
+          const near = nextTo(me);
+          const byType = new Map<string, number>();
+          for (const { gridId, squares, type } of objects.values()) {
+            if (gridId !== me.gridId || squares.includes(me.square)) continue;
+            if (squares.some((sq) => near.includes(sq))) {
+              byType.set(type, (byType.get(type) ?? 0) + 1);
+            }
+          }
+          const counts = [...byType.values()];
+          return mode === 'exactly' ? counts.includes(n) : counts.some((c) => c >= n);
+        };
+      }
+      const things = objectsIn(target);
+      if (things) {
+        return (me) => {
+          const near = nextTo(me);
+          let count = 0;
+          for (const id of things) {
+            const { gridId, squares } = objects.get(id)!;
+            if (gridId !== me.gridId || squares.includes(me.square)) continue;
+            if (squares.some((sq) => near.includes(sq))) count++;
+          }
+          return mode === 'exactly' ? count === n : count >= n;
+        };
+      }
+    }
+    const besideEmptyObj = /^(?:directly )?beside an empty (.+)$/.exec(words);
+    if (besideEmptyObj) {
+      const things = objectsIn(besideEmptyObj[1]!);
+      if (things) {
+        return (me, spots) => {
+          const near = nextTo(me);
+          const adj = things.filter((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            return (
+              gridId === me.gridId &&
+              !squares.includes(me.square) &&
+              squares.some((sq) => near.includes(sq))
+            );
+          });
+          if (!adj.length) return false;
+          return any(
+            adj.map((id) => {
+              const { gridId, squares } = objects.get(id)!;
+              const occ = [...spots.values()].some(
+                (s) => s.gridId === gridId && squares.includes(s.square),
+              );
+              return occ ? false : everybody(spots) || 'waiting';
+            }),
+          );
+        };
+      }
+    }
+    const besideSameType = /^beside the same object type as (.+)$/.exec(words);
+    if (besideSameType) {
+      const who = whoIn(besideSameType[1]!, selfId, ownerId);
+      if (who) {
+        const adjTypes = (spot: Spot) => {
+          const near = nextTo(spot);
+          const types = new Set<string>();
+          for (const { gridId, squares, type } of objects.values()) {
+            if (gridId !== spot.gridId || squares.includes(spot.square)) continue;
+            if (squares.some((sq) => near.includes(sq))) types.add(type);
+          }
+          return types;
+        };
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) => {
+            const a = adjTypes(me);
+            const b = adjTypes(o);
+            return [...a].some((t) => b.has(t));
+          });
+      }
+    }
+    const near =
+      /^(?:directly )?(?:beside|next to|adjacent to) (.+?)(?:, in another (?:room|area))?$/.exec(
+        words,
+      )?.[1];
     if (near) {
       const things = objectsIn(near);
       if (things) return besideObject(things);
+      const adjRooms = roomsIn(near);
+      if (adjRooms) {
+        return (me) => adjRoomsOfSquare(me).some((r) => adjRooms.includes(r));
+      }
       const who = whoIn(near, selfId, ownerId);
       if (who) {
         return (me, spots) =>
@@ -826,9 +1386,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
         return all([present, everybody(spots) ? count === parts.length : 'waiting']);
       };
     }
+    const sameRoomWord = /^in the same (room|area|hole|island|«\d+») as (.+)$/.exec(words);
     const company =
       /^with (.+)$/.exec(words)?.[1] ??
-      /^in the same (?:room|area) as (.+)$/.exec(words)?.[1] ??
+      (sameRoomWord && isWord(sameRoomWord[1]!, /^(?:room|area|hole|island)$/i)
+        ? sameRoomWord[2]
+        : undefined) ??
       /^in a (?:room|area) with (.+)$/.exec(words)?.[1];
     if (company) {
       const parts = company.split(/ and /).map((part) => whoIn(part, selfId, ownerId));
@@ -842,10 +1405,230 @@ export function readClues(puzzle: Puzzle): ClueReader {
             : all(parts.map((who) => anyOf(who!, me, spots, (o) => sameRoom(me, o))));
       }
     }
-    const sameGrid = /^(?:in|on) the same (?:grid|city|train car|house|floor) as (.+)$/.exec(words);
-    if (sameGrid && puzzle.grids.length > 1) {
-      const who = whoIn(sameGrid[1]!, selfId, ownerId);
-      return who && ((me, spots) => anyOf(who, me, spots, (o) => me.gridId === o.gridId));
+    // “on the same grid/car/House/city/floor as A (and B)”
+    const sameGrid =
+      /^(?:in|on) the same (grid|city|car|train car|house|floor|«\d+») as (.+)$/.exec(words);
+    if (
+      sameGrid &&
+      puzzle.grids.length > 1 &&
+      isWord(sameGrid[1]!, /^(?:grid|city|car|train car|house|floor)$/i)
+    ) {
+      const parts = sameGrid[2]!.split(/ and /).map((p) => whoIn(p, selfId, ownerId));
+      if (!parts.some((w) => !w)) {
+        return (me, spots) =>
+          all(parts.map((who) => anyOf(who!, me, spots, (o) => me.gridId === o.gridId)));
+      }
+    }
+    // “in the same position as Fatima, on another floor” / “in the same position as Jules”
+    const samePos =
+      /^in the same position as (.+?)(?:, (?:on|in) (another|a different|the same) (?:grid|floor|city|house|train car))?$/.exec(
+        words,
+      );
+    if (samePos && puzzle.grids.length > 1) {
+      const who = whoIn(samePos[1]!, selfId, ownerId);
+      if (who) {
+        const diffGrid = samePos[2] === 'another' || samePos[2] === 'a different';
+        return (me, spots) =>
+          anyOf(
+            who,
+            me,
+            spots,
+            (o) =>
+              me.row === o.row && me.column === o.column && (!diffGrid || me.gridId !== o.gridId),
+          );
+      }
+    }
+    // “on a lower/higher floor than Bushra(, in the same position)”
+    const floorCmp = /^on a (higher|lower) floor than (.+?)(, in the same position)?$/.exec(words);
+    if (floorCmp && puzzle.grids.length > 1) {
+      const who = whoIn(floorCmp[2]!, selfId, ownerId);
+      if (who) {
+        const higher = floorCmp[1] === 'higher';
+        const sameSq = !!floorCmp[3];
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) => {
+            const a = floorNumber(me.gridId);
+            const b = floorNumber(o.gridId);
+            if (a === undefined || b === undefined) return 'unclear';
+            const ok = higher ? a > b : a < b;
+            return ok && (!sameSq || (me.row === o.row && me.column === o.column));
+          });
+      }
+    }
+    // “in the same row/column as Ishani, on another train car”
+    const sameLineOtherGrid =
+      /^in the same (row|column) as (.+?), (?:on|in) (another|a different) (?:grid|floor|city|house|train car)$/.exec(
+        words,
+      );
+    if (sameLineOtherGrid && puzzle.grids.length > 1) {
+      const axis = sameLineOtherGrid[1] as 'row' | 'column';
+      const who = whoIn(sameLineOtherGrid[2]!, selfId, ownerId);
+      if (who) {
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) => me.gridId !== o.gridId && me[axis] === o[axis]);
+      }
+    }
+    // “more than two columns away from Gark”
+    const moreAway = new RegExp(`^more than (${COUNT}) (rows?|columns?) away from (.+)$`).exec(
+      words,
+    );
+    if (moreAway) {
+      const n = numberOf(moreAway[1]!)!;
+      const axis = moreAway[2]!.startsWith('row') ? 'row' : 'column';
+      const who = whoIn(moreAway[3]!, selfId, ownerId);
+      if (who) {
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) =>
+            me.gridId !== o.gridId ? 'unclear' : Math.abs(me[axis] - o[axis]) > n,
+          );
+      }
+    }
+    // “at least five rows north of a bear and in the same column”
+    const atLeastDirObj = new RegExp(
+      `^at least (${COUNT}) (rows?|columns?) (${WAY}) of (.+?) and in the same (row|column)$`,
+    ).exec(words);
+    if (atLeastDirObj) {
+      const n = numberOf(atLeastDirObj[1]!)!;
+      const way = atLeastDirObj[3] as Way;
+      const things = objectsIn(atLeastDirObj[4]!);
+      const sameAxis = atLeastDirObj[5] as 'row' | 'column';
+      if (things && atLeastDirObj[2]!.startsWith('row') === (way === 'north' || way === 'south')) {
+        return (me) =>
+          things.some((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            if (gridId !== me.gridId) return false;
+            return squares.some((sq) => {
+              const c = parseSquare(sq);
+              return (
+                c[sameAxis] === me[sameAxis] &&
+                distance(way, me, { ...me, row: c.row, column: c.column }) >= n
+              );
+            });
+          });
+      }
+    }
+    // “in a catapult's column”
+    const objPossLine = /^in (?:a |the )?(.+?)'s (row|column)$/.exec(words);
+    if (objPossLine) {
+      const things = objectsIn(objPossLine[1]!);
+      const axis = objPossLine[2] as 'row' | 'column';
+      if (things) {
+        return (me) =>
+          things.some((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            return gridId === me.gridId && squares.some((sq) => parseSquare(sq)[axis] === me[axis]);
+          });
+      }
+    }
+    // “west of the Nile” / “east of the River” (direction of a room)
+    const dirRoom = new RegExp(`^(${WAY}) of (.+)$`).exec(words);
+    if (dirRoom) {
+      const rids = roomsIn(dirRoom[2]!);
+      if (rids && rids.length === 1) {
+        const b = roomBounds.get(rids[0]!);
+        const way = dirRoom[1] as Way;
+        if (b) {
+          return (me) => {
+            if (way === 'west') return me.column < b.minC;
+            if (way === 'east') return me.column > b.maxC;
+            if (way === 'north') return me.row < b.minR;
+            return me.row > b.maxR;
+          };
+        }
+      }
+    }
+    // “one of exactly two people on a glyph square”
+    const oneOfCount = new RegExp(`^one of exactly (${COUNT}) people (.+)$`).exec(words);
+    if (oneOfCount) {
+      const n = numberOf(oneOfCount[1]!)!;
+      const pred = readAtom(oneOfCount[2]!, undefined);
+      if (pred) {
+        return (me, spots) => {
+          const mine = pred(me, spots);
+          if (mine !== true) return mine;
+          const truths = [...spots.values()].map((s) => pred(s, spots));
+          if (truths.includes('unclear')) return 'unclear';
+          const count = truths.filter((t) => t === true).length;
+          return count > n ? false : everybody(spots) ? count === n : 'waiting';
+        };
+      }
+    }
+    // “higher on the mountain than every other man/woman”
+    const higherMtn = /^higher on the mountain than every other (man|woman|person|suspect)$/.exec(
+      words,
+    );
+    if (higherMtn) {
+      const fits = kindFilter(higherMtn[1]!);
+      if (fits && !people.some((p) => fits(p) === undefined)) {
+        return (me, spots) => {
+          if (!fits(me.person)) return false;
+          const peers = others(me, spots).filter((o) => fits(o.person));
+          if (peers.some((o) => o.gridId === me.gridId && o.row <= me.row)) return false;
+          return everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “in a four people island of exactly three women” -> “beside a tree on a four people island of exactly three women”
+    const islandCounts = new RegExp(
+      `^(?:in|on) a (${COUNT}) people (room|area|island|«\\d+») of (?:exactly )?(${COUNT}) (men|women)$`,
+    ).exec(words);
+    if (islandCounts && isWord(islandCounts[2]!, /^(?:room|area|island)$/i)) {
+      const total = numberOf(islandCounts[1]!)!;
+      const want = numberOf(islandCounts[3]!)!;
+      const fits = kindFilter(islandCounts[4]!)!;
+      if (!people.some((p) => fits(p) === undefined)) {
+        return (me, spots) => {
+          if (!me.room) return 'unclear';
+          const inHere = [me, ...mates(me, spots)];
+          if (inHere.length > total) return false;
+          const matching = inHere.filter((s) => fits(s.person)).length;
+          if (matching > want) return false;
+          return everybody(spots) ? inHere.length === total && matching === want : 'waiting';
+        };
+      }
+    }
+    // “had a higher hole number than Harry” / “did not occupy the hole immediately before Naomi's hole”
+    const holeCmp = /^had a (higher|lower) (hole|«\d+») number than (.+)$/.exec(words);
+    if (holeCmp && isWord(holeCmp[2]!, /^hole$/i)) {
+      const who = whoIn(holeCmp[3]!, selfId, ownerId);
+      if (who) {
+        const higher = holeCmp[1] === 'higher';
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) => {
+            const a = roomNumber(me.room);
+            const b = roomNumber(o.room);
+            if (a === undefined || b === undefined) return 'unclear';
+            return higher ? a > b : a < b;
+          });
+      }
+    }
+    const holeBefore =
+      /^did not occupy the (hole|«\d+») immediately before (.+?)'s (hole|«\d+»)$/.exec(words);
+    if (holeBefore && isWord(holeBefore[1]!, /^hole$/i) && isWord(holeBefore[3]!, /^hole$/i)) {
+      const who = whoIn(holeBefore[2]!, selfId, ownerId);
+      if (who) {
+        return (me, spots) =>
+          anyOf(who, me, spots, (o) => {
+            const a = roomNumber(me.room);
+            const b = roomNumber(o.room);
+            if (a === undefined || b === undefined) return 'unclear';
+            return a !== b - 1;
+          });
+      }
+    }
+    // “northwest/southeast of everyone else in that area”
+    const dirAllInRoom = /^(north|south) ?(east|west) of everyone else in that (?:room|area)$/.exec(
+      words,
+    );
+    if (dirAllInRoom) {
+      const steps = [{ way: dirAllInRoom[1] as Way }, { way: dirAllInRoom[2] as Way }];
+      return (me, spots) => {
+        if (!me.room) return 'unclear';
+        const peers = mates(me, spots);
+        const bad = peers.some((o) => !steps.every(({ way }) => distance(way, me, o) > 0));
+        if (bad) return false;
+        return everybody(spots) || 'waiting';
+      };
     }
     const sameObjLine =
       /^in the same (row|column) as (.+?)(?:,? (?:and )?in (the same|his|her|their) (?:room|area))?$/.exec(
@@ -985,7 +1768,59 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (whole) return whole;
 
     const only = /^the only (person|suspect|man|woman|«\d+») (?:who (?:was|is) )?(.+)$/.exec(words);
-    if (only) return onlyTest(only[1]!, only[2]!);
+    if (only) {
+      // “the only person beside a pumpkin in her room” / “the only person sitting in a chair in any Sauna”
+      const inOwn = /^(.+?) in (?:his|her|their) (?:room|area)$/.exec(only[2]!);
+      if (inOwn) {
+        const pred = readAtom(inOwn[1]!);
+        const fits = kindFilter(only[1]!);
+        if (pred && fits && !people.some((p) => fits(p) === undefined)) {
+          return (me, spots) => {
+            if (!me.room) return 'unclear';
+            return all([
+              pred(me, spots),
+              !!fits(me.person),
+              not(
+                any(
+                  mates(me, spots)
+                    .filter((o) => fits(o.person))
+                    .map((o) => pred(o, spots)),
+                ),
+              ),
+              everybody(spots) || 'waiting',
+            ]);
+          };
+        }
+      }
+      // “the only person on a bed in the house” / “the only person on a bed in either House”
+      const inScope = /^(.+?) in (?:the house|either (?:house|«\d+»)|any («\d+»))$/.exec(only[2]!);
+      if (inScope) {
+        const pred = readAtom(inScope[1]!);
+        const fits = kindFilter(only[1]!);
+        const scopeRooms = inScope[2] ? roomsIn(inScope[2]) : undefined;
+        if (pred && fits && !people.some((p) => fits(p) === undefined)) {
+          const combined: Test = scopeRooms
+            ? (s, sp) => all([pred(s, sp), inRoom(scopeRooms)(s, sp)])
+            : pred;
+          return (me, spots) =>
+            all([
+              combined(me, spots),
+              !!fits(me.person),
+              not(
+                any(
+                  others(me, spots)
+                    .filter((o) => fits(o.person))
+                    .map((o) => combined(o, spots)),
+                ),
+              ),
+              everybody(spots) || 'waiting',
+            ]);
+        }
+      }
+      // “the only person in a corner of any area”
+      if (only[2] === 'in a corner of any area') return onlyTest(only[1]!, 'in a corner');
+      return onlyTest(only[1]!, only[2]!);
+    }
 
     /** Joins parts. A part without its own preposition takes the one before it. */
     const join = (parts: string[], how: (truths: Truth[]) => Truth): Test | undefined => {
@@ -1003,31 +1838,85 @@ export function readClues(puzzle: Puzzle): ClueReader {
       }
       return (me, spots) => how(tests.map((test) => test(me, spots)));
     };
-    // “She was beside a cat and she was alone.”
-    const repeated = /^(.+?) and (?:he|she|they) (?:was|were|is) (.+)$/.exec(words);
+    // “She was sitting, either in a chair or on a horse.”
+    const sittingEither = /^sitting, (either .+)$/.exec(words);
+    if (sittingEither) return readPhrase(sittingEither[1]!, selfId, ownerId);
+
+    // “He was exactly two rows north of Heidi, and he was west of her.”
+    const repeatedSameTarget =
+      /^(.+? of («\d+»))(?:, and | and )(?:he|she) was (.+? of) (?:him|her)$/.exec(words);
+    if (repeatedSameTarget) {
+      return join(
+        [repeatedSameTarget[1]!, `${repeatedSameTarget[3]!} ${repeatedSameTarget[2]!}`],
+        all,
+      );
+    }
+
+    // “She was beside a cat and she was alone.” / “She was on a carpet and was directly beside an empty room.”
+    const repeated = /^(.+?)(?:, and | and )(?:(?:he|she|they) )?(?:was|were|is) (.+)$/.exec(words);
     if (repeated) return join([repeated[1]!, repeated[2]!], all);
 
-    // “West of Fely and in the same area”, “south of Giselle, in a different room”, “southwest of the TV and in the same room”.
+    // “She was in the North Stands, and not sitting in a chair.”
+    const andNot = /^(.+?),? and not (.+)$/.exec(words);
+    if (andNot) {
+      const a = readPhrase(andNot[1]!, selfId, ownerId);
+      const b = readPhrase(andNot[2]!, selfId, ownerId);
+      if (a && b) return (me, spots) => all([a(me, spots), not(b(me, spots))]);
+    }
+
+    // “He was beside a camera, he was directly left of it.”
+    const besideAndDir =
+      /^beside (.+?), (?:he|she) was (?:directly )?(left|right|above|below|north|south|east|west) of it$/.exec(
+        words,
+      );
+    if (besideAndDir) {
+      const dirMap: Record<string, string> = {
+        left: 'to its left',
+        right: 'to its right',
+        above: 'north',
+        below: 'south',
+        north: 'north',
+        south: 'south',
+        east: 'east',
+        west: 'west',
+      };
+      return readAtom(
+        `beside ${besideAndDir[1]!}, directly ${dirMap[besideAndDir[2]!]}`,
+        selfId,
+        ownerId,
+      );
+    }
+
+    // “West of Fely and in the same area”, “south of Giselle, in a different room”, “south of Gauri and on the same train car”,
+    // “six rows south of Joseph, who was on the same island”, “west of Kyler, on the same grid”.
     const withRoom =
-      /^(.+?)(?:, and | and |, )in (the same|a different|another) (?:room|area)$/.exec(words);
-    if (withRoom) {
+      /^(.+?)(?:, and | and |, (?:who was )?)(?:in|on) (the same|a different|another) (room|area|hole|island|grid|train car|car|city|house|floor|«\d+»)$/.exec(
+        words,
+      );
+    if (
+      withRoom &&
+      isWord(withRoom[3]!, /^(?:room|area|hole|island|grid|train car|car|city|house|floor)$/i)
+    ) {
       const dir = readDirection(withRoom[1]!, selfId, ownerId);
       const target = / of (.+)$/.exec(withRoom[1]!)?.[1];
       const who = target && whoIn(target, selfId, ownerId);
+      const isGridScope = isWord(withRoom[3]!, /^(?:grid|train car|car|city|house|floor)$/i);
       if (dir && who && who.exact && who.ids.length === 1) {
         const wantSame = withRoom[2] === 'the same';
         return (me, spots) => {
           const other = spots.get(who.ids[0]!);
-          const roomMatch: Truth = !other
+          const scopeMatch: Truth = !other
             ? 'waiting'
-            : !me.room || !other.room
-              ? 'unclear'
-              : sameRoom(me, other) === wantSame;
-          return all([dir(me, spots), roomMatch]);
+            : isGridScope
+              ? (me.gridId === other.gridId) === wantSame
+              : !me.room || !other.room
+                ? 'unclear'
+                : sameRoom(me, other) === wantSame;
+          return all([dir(me, spots), scopeMatch]);
         };
       }
       const things = target && objectsIn(target);
-      if (things && withRoom[2] === 'the same') {
+      if (things && withRoom[2] === 'the same' && !isGridScope) {
         const diag = /^(north|south) ?(east|west) of /.exec(withRoom[1]!);
         const plain = new RegExp(`^(${WAY}|to the left|to the right) of `).exec(withRoom[1]!);
         const steps = diag
@@ -1037,6 +1926,87 @@ export function readClues(puzzle: Puzzle): ClueReader {
             : undefined;
         if (steps) return directionOfObject(steps, things, true);
       }
+    }
+
+    // “He was north of every knight and every other noble.”
+    const dirTwoEvery = new RegExp(`^(${WAY}) of (every .+?) and (every .+)$`).exec(words);
+    if (dirTwoEvery) {
+      return join(
+        [`${dirTwoEvery[1]} of ${dirTwoEvery[2]}`, `${dirTwoEvery[1]} of ${dirTwoEvery[3]}`],
+        all,
+      );
+    }
+
+    // “She was alone in either Al's or Beth's Dining Room.”
+    const eitherPoss = /^(alone )?(?:in|on) either («\d+»)'s or («\d+»)$/.exec(words);
+    if (eitherPoss) {
+      const who = whoIn(eitherPoss[2]!, undefined);
+      const secondRooms = roomsIn(eitherPoss[3]!);
+      const secondText = named(eitherPoss[3]!)?.text ?? '';
+      const kind = secondText.replace(/^.+?['’]s /, '');
+      if (who?.exact && who.ids.length === 1 && secondRooms && kind && kind !== secondText) {
+        const firstPerson = people.find((p) => p.id === who.ids[0]);
+        const firstRooms = firstPerson ? ownRoomsOf(firstPerson, kind) : [];
+        if (firstRooms.length) {
+          const allIds = [...new Set([...firstRooms, ...secondRooms])];
+          const test = inRoom(allIds);
+          return eitherPoss[1] ? (me, spots) => all([alone(me, spots), test(me, spots)]) : test;
+        }
+      }
+    }
+    // “She was sitting in a chair in one of Beth's rooms.”
+    const insidePoss = /^(.+») (in one of «\d+»'s (?:rooms|areas))$/.exec(words);
+    if (insidePoss) return join([insidePoss[1]!, insidePoss[2]!], all);
+    // “She was alone in her Living Room.”
+    const aloneOwn = /^alone (in (?:his|her|their) (?:own )?(?:«\d+»|huts?|rooms?|areas?))$/.exec(
+      words,
+    );
+    if (aloneOwn) return join(['alone', aloneOwn[1]!], all);
+
+    // “He was in the Kitchen with Aylin or Jolly, who was sitting in a chair.”
+    const withEitherRel = /^((?:in|on|at) .+?) with («\d+») or («\d+»), who (?:was|is) (.+)$/.exec(
+      words,
+    );
+    if (withEitherRel) {
+      const loc = readAtom(withEitherRel[1]!, selfId, ownerId);
+      const a = whoIn(withEitherRel[2]!, selfId, ownerId);
+      const b = whoIn(withEitherRel[3]!, selfId, ownerId);
+      const pred = readAtom(withEitherRel[4]!);
+      if (loc && a?.exact && b?.exact && pred) {
+        const checkOne =
+          (id: string): Test =>
+          (me, spots) => {
+            const o = spots.get(id);
+            if (!o) return 'waiting';
+            return all([sameRoom(me, o), pred(o, spots)]);
+          };
+        return (me, spots) =>
+          all([
+            loc(me, spots),
+            any([checkOne(a.ids[0]!)(me, spots), checkOne(b.ids[0]!)(me, spots)]),
+          ]);
+      }
+    }
+
+    // “She was on the Plaza alone with a man and another woman.” / “He was at the Barber with a man who was sitting in a chair.”
+    const atWith = /^((?:in|on|at) .+?») ((?:alone )?with .+|beside .+)$/.exec(words);
+    if (atWith) {
+      const joined = join([atWith[1]!, atWith[2]!], all);
+      if (joined) return joined;
+    }
+
+    // “She was beside a tree on a four people island of exactly three women.”
+    const besideOnIsland =
+      /^(.+?) ((?:in|on) a (?:\d{1,2}|[a-z]+) people (?:room|area|island|«\d+») of .+)$/.exec(
+        words,
+      );
+    if (besideOnIsland) return join([besideOnIsland[1]!, besideOnIsland[2]!], all);
+
+    // “He was alone with three men in one of the Plains.”
+    const aloneCountIn = /^(alone with .+?) ((?:in|on) .+)$/.exec(words);
+    if (aloneCountIn && isRoomPhrase(aloneCountIn[2]!)) {
+      const joined = join([aloneCountIn[1]!, aloneCountIn[2]!], all);
+      if (joined) return joined;
     }
 
     // Before anything is split at “and”: “alone with Ann and Bob in the Kitchen”.
@@ -1066,7 +2036,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (/ or /.test(either) && / and /.test(either)) return undefined;
     if (/ or /.test(either)) return join(either.split(' or '), any);
     if (/ and /.test(either)) return join(either.split(' and '), all);
-    // “Beside a table in the Kitchen”, “sitting in a chair in the top row”.
+    // “Beside a table in the Kitchen”, “sitting in a chair in the top row”, “beside a tree in London”.
     const inside =
       /^(.+») ((?:in|on) (?:the |a |an |one of the )?(?:«\d+»(?: room| area)?|<(?:row|column) \d+>))$/.exec(
         words,
@@ -1074,10 +2044,16 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (inside) {
       const second = readAtom(inside[2]!, selfId, ownerId);
       const isLine = /<(?:row|column) \d+>$/.test(inside[2]!);
-      if (second && (isLine || roomsIn(inside[2]!.replace(/^(?:in|on) /, '')))) {
+      const target = inside[2]!.replace(/^(?:in|on) /, '');
+      if (second && (isLine || roomsIn(target) || gridsIn(target))) {
         const first = readAtom(inside[1]!, selfId, ownerId);
         return first && ((me, spots) => all([first(me, spots), second(me, spots)]));
       }
+    }
+    const gridCorner = /^in a corner of the (?:grid|board) in («\d+»)$/.exec(words);
+    if (gridCorner) {
+      const gids = gridsIn(gridCorner[1]!);
+      if (gids) return join(['in a corner of the grid', `in ${gridCorner[1]!}`], all);
     }
     // “In the Kitchen alone with a man”, “in the Kitchen beside the table”, “sitting in a chair beside a plant”.
     const company = /^((?:in|on|sitting in|sitting on) .+?») ((?:alone )?with .+|beside .+)$/.exec(
@@ -1099,15 +2075,1010 @@ export function readClues(puzzle: Puzzle): ClueReader {
     return undefined;
   };
 
-  const readSentence = (sentence: string, me: Person): Test | undefined => {
-    const words = spoken(sentence).replace(/[.!]$/, '');
-    const own = /^(?:(?:he|she|they) (?:was|is|were) )?(not )?(.+)$/.exec(words)!;
+  const readSentence = (sentence: string, me: Person, prevSentence?: string): Test | undefined => {
+    const words = spoken(sentence).replace(/[.!*,]+$/, '');
+    const myGender = genderOf(me);
+    const leadPronoun = /^(he|she|they|it) (?:was|is|were) /.exec(words)?.[1];
+    // Cross-sentence references (uses `prevSentence` when present; standalone pronouns stay unread).
+    if (prevSentence) {
+      // 1. “He was in the Lounge. Someone else was in the room.”
+      if (/^someone else was in the room$/.test(words))
+        return (spot, spots) => not(alone(spot, spots));
+      // 2. “She was on the Rampart. Everyone there was beside a barrel.”
+      const everyoneThere = /^everyone there was (.+)$/.exec(words);
+      if (everyoneThere) {
+        const pred = readAtom(everyoneThere[1]!);
+        if (pred) {
+          return (spot, spots) => {
+            if (!spot.room) return 'unclear';
+            const truths = [spot, ...mates(spot, spots)].map((p) => pred(p, spots));
+            if (truths.includes(false)) return false;
+            if (truths.includes('unclear')) return 'unclear';
+            return everybody(spots) ? all(truths) : 'waiting';
+          };
+        }
+      }
+      // 3. “He was in a room with three women. He was in its rightmost column.”
+      const itsLine = /^(?:he|she) was in its (top|bottom|leftmost|rightmost) (row|column)$/.exec(
+        words,
+      );
+      if (itsLine) {
+        return readAtom(`in the ${itsLine[1]} ${itsLine[2]} of his room`, me.id);
+      }
+      // 4. “He was beside a wall. The room/area on the other side was the Kitchen / empty.”
+      const otherSide = /^the (?:room|area) on the other side was (.+)$/.exec(words);
+      if (otherSide && /\bbeside a wall\b/i.test(prevSentence)) {
+        if (otherSide[1] === 'empty') {
+          return (spot, spots) => {
+            const adj = adjRoomsOfSquare(spot);
+            if (!adj.length) return false;
+            return any(adj.map((r) => roomIsEmpty(r, spots)));
+          };
+        }
+        const rids = roomsIn(otherSide[1]!);
+        if (rids) return (spot) => adjRoomsOfSquare(spot).some((r) => rids.includes(r));
+      }
+      // 5. “She was in an Elevator. There was a woman in the other Elevator.”
+      const inOtherRoom = /^there was (.+?) in the other («\d+»)$/.exec(words);
+      if (inOtherRoom) {
+        const who = whoIn(inOtherRoom[1]!, me.id);
+        const rids = roomsIn(inOtherRoom[2]!);
+        if (who && rids && rids.length > 1) {
+          return (spot, spots) =>
+            anyOf(
+              who,
+              spot,
+              spots,
+              (o) => !!o.room && rids.includes(o.room) && o.room !== spot.room,
+            );
+        }
+      }
+      // 6. “He was on a Terrace. The Terrace one number lower was empty.”
+      const oneLower = /^the («\d+») one number lower was empty$/.exec(words);
+      if (oneLower) {
+        const rids = roomsIn(oneLower[1]!);
+        if (rids) {
+          return (spot, spots) => {
+            const num = roomNumber(spot.room);
+            if (num === undefined) return 'unclear';
+            const lower = rids.find((id) => roomNumber(id) === num - 1);
+            if (!lower) return false;
+            return roomIsEmpty(lower, spots);
+          };
+        }
+      }
+      // 7. “She was in either the first or last column. The other column / The one she wasn't in was empty.”
+      //    “She was in either the top or bottom row. The other row was empty.”
+      if (
+        /^the other (row|column) was empty$/.test(words) ||
+        /^the one (?:he|she) wasn't in was empty$/.test(words)
+      ) {
+        const prevLow = prevSentence.toLowerCase();
+        const isCol =
+          words.includes('column') ||
+          /\b(?:first|leftmost) or (?:the )?(?:last|rightmost) column\b/.test(prevLow);
+        const isRow =
+          words.includes('row') ||
+          /\b(?:first|top) or (?:the )?(?:last|bottom) row\b/.test(prevLow);
+        if (isCol || isRow) {
+          const axis = isCol ? 'column' : 'row';
+          return (spot, spots) => {
+            const { grid } = grids.get(spot.gridId)!;
+            const lastIdx = (axis === 'row' ? grid.rows : grid.columns) - 1;
+            if (spot[axis] !== 0 && spot[axis] !== lastIdx) return false;
+            const otherIdx = spot[axis] === 0 ? lastIdx : 0;
+            const occ = [...spots.values()].some(
+              (s) => s.gridId === spot.gridId && s[axis] === otherIdx,
+            );
+            return occ ? false : everybody(spots) || 'waiting';
+          };
+        }
+      }
+      // 8. “She was in the first or last column. The adjacent column was empty.”
+      if (
+        /^the adjacent (row|column) was empty$/.test(words) &&
+        /\b(?:first|top|leftmost) or (?:the )?(?:last|bottom|rightmost)\b/i.test(prevSentence)
+      ) {
+        const axis = words.includes('row') ? 'row' : 'column';
+        return (spot, spots) => {
+          const { grid } = grids.get(spot.gridId)!;
+          const lastIdx = (axis === 'row' ? grid.rows : grid.columns) - 1;
+          if (spot[axis] !== 0 && spot[axis] !== lastIdx) return false;
+          const adjIdx = spot[axis] === 0 ? 1 : lastIdx - 1;
+          const occ = [...spots.values()].some(
+            (s) => s.gridId === spot.gridId && s[axis] === adjIdx,
+          );
+          return occ ? false : everybody(spots) || 'waiting';
+        };
+      }
+      // 9. “Someone else (north of him) was beside the same TV/plant/tree/table.” / “A man was beside the same table.”
+      const sameObj = /^(.+?) was beside the same («\d+»)$/.exec(words);
+      if (sameObj) {
+        const objs = objectsIn(sameObj[2]!);
+        let whoPart = sameObj[1]!;
+        let extraPred: Test | undefined;
+        const dirInWho = new RegExp(`^(.+?) ((?:${WAY}) of (?:him|her|them))$`).exec(whoPart);
+        if (dirInWho) {
+          whoPart = dirInWho[1]!;
+          extraPred = readDirection(dirInWho[2]!, undefined, me.id);
+        }
+        const who = whoIn(whoPart, me.id, me.id);
+        if (objs && who && (!dirInWho || extraPred)) {
+          return (spot, spots) =>
+            any(
+              objs.map((id) => {
+                const mine = besideObject([id])(spot, spots);
+                if (mine !== true) return mine;
+                return anyOf(who, spot, spots, (o) =>
+                  extraPred
+                    ? all([extraPred(o, spots), besideObject([id])(o, spots)])
+                    : besideObject([id])(o, spots),
+                );
+              }),
+            );
+        }
+      }
+      // 10. “He was in a bed. The other bed was in an empty row.” / “There was a cannon in his row. The other cannon was in an empty row.”
+      const otherObjEmpty = /^the other («\d+») was in an empty (row|column)$/.exec(words);
+      if (otherObjEmpty) {
+        const objs = objectsIn(otherObjEmpty[1]!);
+        const axis = otherObjEmpty[2] as 'row' | 'column';
+        if (objs && objs.length >= 2) {
+          const prevLow = prevSentence.toLowerCase();
+          const byLine = /\bin (?:his|her|their) (?:row|column)\b/.test(prevLow);
+          return (spot, spots) => {
+            const othersObjs = objs.filter((id) => {
+              const { gridId, squares } = objects.get(id)!;
+              if (gridId !== spot.gridId) return true;
+              return byLine
+                ? !squares.some((sq) => parseSquare(sq)[axis] === spot[axis])
+                : !squares.includes(spot.square);
+            });
+            if (!othersObjs.length) return false;
+            return any(
+              othersObjs.map((id) => {
+                const { gridId, squares } = objects.get(id)!;
+                const lines = new Set(squares.map((sq) => parseSquare(sq)[axis]));
+                const occ = [...spots.values()].some(
+                  (s) => s.gridId === gridId && lines.has(s[axis]),
+                );
+                return occ ? false : everybody(spots) || 'waiting';
+              }),
+            );
+          };
+        }
+      }
+      // 11. “There was a catapult in his row. He was not beside it.” / “There was a carpet in her area. No one was on it.”
+      if (/^(?:he|she) was not beside it$/.test(words) || /^no one was on it$/.test(words)) {
+        const savedNames = names;
+        const prevWords = spoken(prevSentence).replace(/[.!*,]+$/, '');
+        const prevObjMatch =
+          /^there was (?:a|an) («\d+») (?:somewhere )?in (?:his|her|their) (row|column|room|area)$/.exec(
+            prevWords,
+          );
+        const prevObjs = prevObjMatch ? objectsIn(prevObjMatch[1]!) : undefined;
+        names = savedNames;
+        if (prevObjs && prevObjMatch) {
+          const scope = prevObjMatch[2]!;
+          if (/^no one was on it$/.test(words)) {
+            return (spot, spots) => {
+              const { roomOf } = grids.get(spot.gridId)!;
+              const scoped = prevObjs.filter((id) => {
+                const { gridId, squares } = objects.get(id)!;
+                if (gridId !== spot.gridId) return false;
+                return scope === 'row' || scope === 'column'
+                  ? squares.some((sq) => parseSquare(sq)[scope] === spot[scope])
+                  : squares.some((sq) => roomOf.get(sq) === spot.room);
+              });
+              if (!scoped.length) return false;
+              const check = onObject(scoped);
+              const hits = [...spots.values()].map((s) => check(s, spots));
+              if (hits.includes(true)) return false;
+              return everybody(spots) || 'waiting';
+            };
+          }
+          return (spot, spots) => not(besideObject(prevObjs)(spot, spots));
+        }
+      }
+      // 12. Pronoun referring to a person named in `prevSentence`:
+      //     “She was with Gogg. She was south of him.” / “She was north of Hope. They were in the same room.”
+      //     “She was alone with a man. Both were sitting in a chair.” / “She was on a Sidewalk with someone. They were both beside a lamppost.”
+      //     “He was with Denise. Both were not beside a tree or cactus.”
+      //     “There was a woman one row north of him. She was on a ship.”
+      if (/^(?:both|they) were (?:both )?/.test(words)) {
+        const body = words.replace(/^(?:both|they) were (?:both )?/, '');
+        const neg = /^not (.+)$/.exec(body);
+        const savedNames = names;
+        const pred = neg ? readPhrase(neg[1]!) : readPhrase(body);
+        const finalPred: Test | undefined = pred && (neg ? (s, sp) => not(pred(s, sp)) : pred);
+        const isSameRoom = /^in the same (?:room|area)$/.test(body);
+        const prevWords = spoken(prevSentence).replace(/[.!*,]+$/, '');
+        const prevNamed = [...prevWords.matchAll(/«(\d+)»/g)]
+          .map((m) => names[Number(m[1]!)])
+          .filter(
+            (seg): seg is ClueSegment =>
+              !!seg && seg.people.length === 1 && !seg.rooms.length && !seg.objects.length,
+          );
+        const prevRoomMate = /\b(?:alone )?with (a man|a woman|someone|somebody)\b/.exec(prevWords);
+        names = savedNames;
+        if (prevNamed.length === 1) {
+          const otherId = prevNamed[0]!.people[0]!;
+          if (isSameRoom) {
+            return (spot, spots) => {
+              const o = spots.get(otherId);
+              return !o ? 'waiting' : !spot.room || !o.room ? 'unclear' : sameRoom(spot, o);
+            };
+          }
+          if (finalPred) {
+            return (spot, spots) => {
+              const o = spots.get(otherId);
+              if (!o) return 'waiting';
+              return all([finalPred(spot, spots), finalPred(o, spots)]);
+            };
+          }
+        }
+        if (prevRoomMate && finalPred) {
+          const mateWho = whoIn(prevRoomMate[1]!, me.id);
+          if (mateWho) {
+            return (spot, spots) =>
+              all([
+                finalPred(spot, spots),
+                !spot.room
+                  ? 'unclear'
+                  : anyOf(mateWho, spot, spots, (o) =>
+                      all([sameRoom(spot, o), finalPred(o, spots)]),
+                    ),
+              ]);
+          }
+        }
+      }
+      // “She was with Gogg. She was south of him.” / “He was alone with Iliana. He was north of her.”
+      const dirRefPrev = /^(?:he|she) was (.+? of) (him|her)$/.exec(words);
+      if (dirRefPrev) {
+        const savedNames = names;
+        const prevWords = spoken(prevSentence).replace(/[.!*,]+$/, '');
+        const prevNamed = [...prevWords.matchAll(/«(\d+)»/g)]
+          .map((m) => names[Number(m[1]!)])
+          .filter(
+            (seg): seg is ClueSegment =>
+              !!seg && seg.people.length === 1 && !seg.rooms.length && !seg.objects.length,
+          );
+        names = savedNames;
+        if (prevNamed.length === 1) {
+          const targetId = prevNamed[0]!.people[0]!;
+          const targetPerson = people.find((p) => p.id === targetId);
+          if (targetPerson) {
+            const fake = readSentence(
+              sentence.replace(/\b(him|her)\b(?=[.!]?$)/i, targetPerson.name),
+              me,
+            );
+            if (fake) return fake;
+          }
+        }
+      }
+      // “There was a woman one row north of him. She was on a ship.”
+      if (
+        (leadPronoun === 'she' && myGender === 'man') ||
+        (leadPronoun === 'he' && myGender === 'woman')
+      ) {
+        const body = words.replace(/^(?:he|she) (?:was|is) /, '');
+        const pred = readPhrase(body);
+        if (pred) {
+          const savedNames = names;
+          const prevWords = spoken(prevSentence).replace(/[.!*,]+$/, '');
+          const prevThere = /^there was (a (?:man|woman)) (.+)$/.exec(prevWords);
+          const prevWho = prevThere && whoIn(prevThere[1]!, me.id, me.id);
+          const prevPred = prevThere && readPhrase(prevThere[2]!, undefined, me.id);
+          names = savedNames;
+          if (prevWho && prevPred) {
+            return (spot, spots) =>
+              anyOf(prevWho, spot, spots, (o) => all([prevPred(o, spots), pred(o, spots)]));
+          }
+        }
+      }
+    }
+    // “There was a woman one row north of him. She was on a ship.” — “She” is not him.
+    if (
+      (leadPronoun === 'she' && myGender === 'man') ||
+      (leadPronoun === 'he' && myGender === 'woman') ||
+      leadPronoun === 'they'
+    ) {
+      return undefined;
+    }
+    const own =
+      /^(?:(?:he|she|they|it) (?:was|is|were) |(?:his|her|their) square was )?(not )?(.+)$/.exec(
+        words,
+      )!;
     const test = readPhrase(own[2]!, me.id);
     if (test) {
       if (!own[1]) return test;
       // “Not in the Kitchen, beside a table” can be meant in two ways.
       const isList = / or /.test(own[2]!) || !/, | and |» (?:in|on|with) /.test(own[2]!);
       return isList ? (spot, spots) => not(test(spot, spots)) : undefined;
+    }
+    // “There was an empty Cell beside his.”
+    const emptyAdjRoom = /^there was an empty («\d+») beside (?:his|her|their)s?$/.exec(words);
+    if (emptyAdjRoom) {
+      const fam = roomsIn(emptyAdjRoom[1]!);
+      if (fam) {
+        return (spot, spots) => {
+          if (!spot.room) return 'unclear';
+          const adj = adjRoomsOfRoom(spot.gridId, spot.room).filter((r) => fam.includes(r));
+          if (!adj.length) return false;
+          return any(adj.map((r) => roomIsEmpty(r, spots)));
+        };
+      }
+    }
+    // “The room directly south of his was occupied.” / “The area directly north of him was empty.”
+    const dirAdjRoom =
+      /^the (?:room|area) directly (north|south|east|west) of (him|her|them|his|her|their) was (empty|occupied)$/.exec(
+        words,
+      );
+    if (dirAdjRoom) {
+      const way = dirAdjRoom[1] as Way;
+      const byRoom = ['his', 'her', 'their'].includes(dirAdjRoom[2]!);
+      const wantEmpty = dirAdjRoom[3] === 'empty';
+      const dr = way === 'north' ? -1 : way === 'south' ? 1 : 0;
+      const dc = way === 'west' ? -1 : way === 'east' ? 1 : 0;
+      return (spot, spots) => {
+        if (!spot.room) return 'unclear';
+        const { grid, roomOf } = grids.get(spot.gridId)!;
+        const found = new Set<string>();
+        if (byRoom) {
+          const sources = grid.rooms.find((r) => r.id === spot.room)?.squares ?? [];
+          for (const sq of sources) {
+            const { row, column } = parseSquare(sq);
+            const otherRoom = roomOf.get(`${row + dr},${column + dc}`);
+            if (otherRoom && otherRoom !== spot.room) found.add(otherRoom);
+          }
+        } else {
+          // Walk in direction (dr, dc) from spot until entering another room.
+          let r = spot.row + dr;
+          let c = spot.column + dc;
+          while (r >= 0 && r < grid.rows && c >= 0 && c < grid.columns) {
+            const otherRoom = roomOf.get(`${r},${c}`);
+            if (otherRoom && otherRoom !== spot.room) {
+              found.add(otherRoom);
+              break;
+            }
+            r += dr;
+            c += dc;
+          }
+        }
+        if (!found.size) return false;
+        const check = wantEmpty ? roomIsEmpty : roomIsOccupied;
+        return any([...found].map((r) => check(r, spots)));
+      };
+    }
+    // “Either she or Basil was at sea; the other was on land.” / “Either he or Frek was at sea.”
+    const eitherSea = /^either (?:he|she) or («\d+») was at sea(; the other was on land)?$/.exec(
+      words,
+    );
+    if (eitherSea) {
+      const who = whoIn(eitherSea[1]!, me.id);
+      if (who?.exact && who.ids.length === 1) {
+        const xor = !!eitherSea[2];
+        return (spot, spots) => {
+          const other = spots.get(who.ids[0]!);
+          if (!other) return 'waiting';
+          const a = atSea(spot, spots);
+          const b = atSea(other, spots);
+          if (a === 'unclear' || b === 'unclear') return 'unclear';
+          return xor ? a !== b : any([a, b]);
+        };
+      }
+    }
+    // “He and Dalika were either both at sea or both on land.”
+    const bothSea = /^(?:he|she) and («\d+») were either both at sea or both on land$/.exec(words);
+    if (bothSea) {
+      const who = whoIn(bothSea[1]!, me.id);
+      if (who?.exact && who.ids.length === 1) {
+        return (spot, spots) => {
+          const other = spots.get(who.ids[0]!);
+          if (!other) return 'waiting';
+          const a = atSea(spot, spots);
+          const b = atSea(other, spots);
+          if (a === 'unclear' || b === 'unclear') return 'unclear';
+          return a === b;
+        };
+      }
+    }
+    // “She and Kim were neither both inside nor both outside.”
+    const xorInside = /^(?:he|she) and («\d+») were neither both inside nor both outside$/.exec(
+      words,
+    );
+    if (xorInside) {
+      const who = whoIn(xorInside[1]!, me.id);
+      if (who?.exact && who.ids.length === 1) {
+        return (spot, spots) => {
+          const other = spots.get(who.ids[0]!);
+          if (!other) return 'waiting';
+          const a = isOutside(spot, spots);
+          const b = isOutside(other, spots);
+          if (a === 'unclear' || b === 'unclear') return 'unclear';
+          return a !== b;
+        };
+      }
+    }
+    // “Either he or Betsy was on a bed.”
+    const eitherWho = /^either (?:he|she) or («\d+») was (.+)$/.exec(words);
+    if (eitherWho) {
+      const who = whoIn(eitherWho[1]!, me.id);
+      const pred = readPhrase(eitherWho[2]!);
+      if (who?.exact && who.ids.length === 1 && pred) {
+        return (spot, spots) => {
+          const other = spots.get(who.ids[0]!);
+          if (!other) return 'waiting';
+          const a = pred(spot, spots);
+          const b = pred(other, spots);
+          return any([a, b]);
+        };
+      }
+    }
+    // “He was not in water, but he was beside water.” / “He was not beside a plant, ..., nor was he on a carpet.”
+    const notBut = /^(?:he|she) was not (.+?), but (?:he|she) was (.+)$/.exec(words);
+    if (notBut) {
+      const a = readPhrase(notBut[1]!, me.id);
+      const b = readPhrase(notBut[2]!, me.id);
+      if (a && b) return (spot, spots) => all([not(a(spot, spots)), b(spot, spots)]);
+    }
+    const notNor = /^(?:he|she) was not (.+?), nor was (?:he|she) (.+)$/.exec(words);
+    if (notNor) {
+      const a = readPhrase(notNor[1]!, me.id);
+      const b = readPhrase(notNor[2]!, me.id);
+      if (a && b) return (spot, spots) => all([not(a(spot, spots)), not(b(spot, spots))]);
+    }
+    // “He was not beside a table, but someone else in his area was.” / “He was not on a horse but at least one person was.”
+    const notButSomeone =
+      /^(?:he|she) was not (.+?),? but (someone else in (?:his|her|their) (?:room|area)|at least one person) was$/.exec(
+        words,
+      );
+    if (notButSomeone) {
+      const pred = readAtom(notButSomeone[1]!);
+      if (pred) {
+        const inMyRoom = notButSomeone[2]!.includes('in ');
+        return (spot, spots) => {
+          const mine = not(pred(spot, spots));
+          const pool = inMyRoom ? mates(spot, spots) : others(spot, spots);
+          const anyOther = any(pool.map((o) => pred(o, spots)));
+          const otherRes: Truth =
+            anyOther === true ? true : everybody(spots) ? anyOther : 'waiting';
+          return all([mine, otherRes]);
+        };
+      }
+    }
+    // “He was in a chair and so was a woman in another room.” / “He was beside a window, as was a woman.”
+    const andSoWas =
+      /^(?:he|she) was (.+?)(?: and so was |, as was )(.+?)( in another (?:room|area))?$/.exec(
+        words,
+      );
+    if (andSoWas) {
+      const pred = readAtom(andSoWas[1]!);
+      const who = whoIn(andSoWas[2]!, me.id);
+      const diffRoom = !!andSoWas[3];
+      if (pred && who) {
+        return (spot, spots) =>
+          all([
+            pred(spot, spots),
+            anyOf(who, spot, spots, (o) =>
+              diffRoom ? all([not(sameRoom(spot, o)), pred(o, spots)]) : pred(o, spots),
+            ),
+          ]);
+      }
+    }
+    // “In total, four people were on a carpet, but he was not one of them.”
+    const inTotalNotMe = new RegExp(
+      `^in total, (${COUNT}) people were (.+?), but (?:he|she) was not one of them$`,
+    ).exec(words);
+    if (inTotalNotMe) {
+      const n = numberOf(inTotalNotMe[1]!)!;
+      const pred = readAtom(inTotalNotMe[2]!);
+      if (pred) {
+        return (spot, spots) => {
+          const mine = not(pred(spot, spots));
+          const truths = [...spots.values()].map((s) => pred(s, spots));
+          if (truths.includes('unclear')) return 'unclear';
+          const count = truths.filter((t) => t === true).length;
+          const totalOk: Truth = count > n ? false : everybody(spots) ? count === n : 'waiting';
+          return all([mine, totalOk]);
+        };
+      }
+    }
+    // “She was not with Igor, but their areas had the same name.”
+    const notWithSameName =
+      /^(?:he|she) was not with («\d+»), but their (?:rooms|areas) had the same name$/.exec(words);
+    if (notWithSameName) {
+      const who = whoIn(notWithSameName[1]!, me.id);
+      if (who?.exact && who.ids.length === 1) {
+        return (spot, spots) => {
+          const o = spots.get(who.ids[0]!);
+          if (!o) return 'waiting';
+          if (!spot.room || !o.room) return 'unclear';
+          return !sameRoom(spot, o) && roomNameOf(spot.room) === roomNameOf(o.room);
+        };
+      }
+    }
+    // “He and Amina were on different grids, in the same position.” / “He and Vincent were in the same city.”
+    // “She and Claire were both in a Vineyard, but not the same one.” / “He and a woman were each on a towel.”
+    // “He and the only person sitting in a chair were in the same area.”
+    const meAndWho = /^(?:he|she) and (.+?) were (.+)$/.exec(words);
+    if (meAndWho) {
+      const who = whoIn(meAndWho[1]!, me.id);
+      const rest = meAndWho[2]!;
+      if (who) {
+        const diffGridPos =
+          /^(?:on|in) (different|the same) (?:grids?|cit(?:y|ies)|houses?|floors?|train cars?)(, in the same position)?$/.exec(
+            rest,
+          );
+        if (diffGridPos && puzzle.grids.length > 1) {
+          const wantSame = diffGridPos[1] === 'the same';
+          const sameSq = !!diffGridPos[2];
+          return (spot, spots) =>
+            anyOf(
+              who,
+              spot,
+              spots,
+              (o) =>
+                (spot.gridId === o.gridId) === wantSame &&
+                (!sameSq || (spot.row === o.row && spot.column === o.column)),
+            );
+        }
+        if (/^in the same (?:room|area)$/.test(rest)) {
+          return (spot, spots) =>
+            !spot.room ? 'unclear' : anyOf(who, spot, spots, (o) => sameRoom(spot, o));
+        }
+        const bothNotSame = /^both (?:in|on) (.+?), but not the same one$/.exec(rest);
+        if (bothNotSame) {
+          const rids = roomsIn(bothNotSame[1]!);
+          if (rids) {
+            return (spot, spots) =>
+              all([
+                inRoom(rids)(spot, spots),
+                anyOf(who, spot, spots, (o) =>
+                  all([inRoom(rids)(o, spots), not(sameRoom(spot, o))]),
+                ),
+              ]);
+          }
+        }
+        const eachPred = /^(?:both|each) (.+)$/.exec(rest);
+        if (eachPred) {
+          const pred = readAtom(eachPred[1]!);
+          if (pred) {
+            return (spot, spots) =>
+              all([pred(spot, spots), anyOf(who, spot, spots, (o) => pred(o, spots))]);
+          }
+        }
+      }
+    }
+    // “Her floor number was higher than Eyad's.” / “His hole number is greater than Naomi's hole number.”
+    const numCmp =
+      /^(?:his|her|their) (floor|hole|«\d+») number (?:was|is) (higher|greater|lower|less) than («\d+»)'s(?: (?:floor|hole|«\d+») number)?$/.exec(
+        words,
+      );
+    if (numCmp && isWord(numCmp[1]!, /^(?:floor|hole)$/i)) {
+      const isFloor = isWord(numCmp[1]!, /^floor$/i);
+      const higher = numCmp[2] === 'higher' || numCmp[2] === 'greater';
+      const who = whoIn(numCmp[3]!, me.id);
+      if (who) {
+        return (spot, spots) =>
+          anyOf(who, spot, spots, (o) => {
+            const a = isFloor ? floorNumber(spot.gridId) : roomNumber(spot.room);
+            const b = isFloor ? floorNumber(o.gridId) : roomNumber(o.room);
+            if (a === undefined || b === undefined) return 'unclear';
+            return higher ? a > b : a < b;
+          });
+      }
+    }
+    // “His column was not adjacent to Dillard's column.”
+    const notAdjLine =
+      /^(?:his|her|their) (row|column) was not adjacent to («\d+»)'s (row|column)$/.exec(words);
+    if (notAdjLine && notAdjLine[1] === notAdjLine[3]) {
+      const axis = notAdjLine[1] as 'row' | 'column';
+      const who = whoIn(notAdjLine[2]!, me.id);
+      if (who) {
+        return (spot, spots) =>
+          anyOf(who, spot, spots, (o) =>
+            spot.gridId !== o.gridId ? 'unclear' : Math.abs(spot[axis] - o[axis]) > 1,
+          );
+      }
+    }
+    // “No one was in the same position in the other city.” / “The square at the same position in the other House was not occupied.”
+    if (
+      puzzle.grids.length > 1 &&
+      (/^no one was in the same position in the other (?:city|house|grid|floor)$/.test(words) ||
+        /^the square at the same position in the other (?:city|house|grid|floor) was not occupied$/.test(
+          words,
+        ))
+    ) {
+      return (spot, spots) => {
+        const occ = [...spots.values()].some(
+          (s) => s.gridId !== spot.gridId && s.row === spot.row && s.column === spot.column,
+        );
+        return occ ? false : everybody(spots) || 'waiting';
+      };
+    }
+    // “At most two people were sitting in chairs in his city.”
+    const countInMyGrid = new RegExp(
+      `^(at most|at least|exactly) (${COUNT}) people were (.+?) in (?:his|her|their) (?:city|grid|house|floor|train car)$`,
+    ).exec(words);
+    if (countInMyGrid && puzzle.grids.length > 1) {
+      const mode = countInMyGrid[1]!;
+      const n = numberOf(countInMyGrid[2]!)!;
+      const pred = readAtom(countInMyGrid[3]!);
+      if (pred) {
+        return (spot, spots) => {
+          const inHere = [...spots.values()].filter((s) => s.gridId === spot.gridId);
+          const truths = inHere.map((s) => pred(s, spots));
+          if (truths.includes('unclear')) return 'unclear';
+          const count = truths.filter((t) => t === true).length;
+          if (mode === 'at most') return count > n ? false : everybody(spots) || 'waiting';
+          if (mode === 'at least') return count >= n ? true : everybody(spots) ? false : 'waiting';
+          return count > n ? false : everybody(spots) ? count === n : 'waiting';
+        };
+      }
+    }
+    // “The top and bottom rows of his grid were empty.” / “The two bottom rows of her grid were empty.”
+    if (/^the top and bottom rows of (?:his|her|their) grid were empty$/.test(words)) {
+      return (spot, spots) => {
+        const { grid } = grids.get(spot.gridId)!;
+        const occ = [...spots.values()].some(
+          (s) => s.gridId === spot.gridId && (s.row === 0 || s.row === grid.rows - 1),
+        );
+        return occ ? false : everybody(spots) || 'waiting';
+      };
+    }
+    const twoBottom = /^the two (top|bottom) rows of (?:his|her|their) grid were empty$/.exec(
+      words,
+    );
+    if (twoBottom) {
+      return (spot, spots) => {
+        const { grid } = grids.get(spot.gridId)!;
+        const rows = twoBottom[1] === 'top' ? [0, 1] : [grid.rows - 2, grid.rows - 1];
+        const occ = [...spots.values()].some(
+          (s) => s.gridId === spot.gridId && rows.includes(s.row),
+        );
+        return occ ? false : everybody(spots) || 'waiting';
+      };
+    }
+    // “To her west, the next two columns were empty.”
+    const nextNEmpty = new RegExp(
+      `^to (?:his|her|their) (${WAY}), the next (${COUNT}) (rows?|columns?) were empty$`,
+    ).exec(words);
+    if (nextNEmpty) {
+      const way = nextNEmpty[1] as Way;
+      const n = numberOf(nextNEmpty[2]!)!;
+      const axis = nextNEmpty[3]!.startsWith('row') ? 'row' : 'column';
+      if ((axis === 'row') === (way === 'north' || way === 'south')) {
+        const step = way === 'north' || way === 'west' ? -1 : 1;
+        return (spot, spots) => {
+          const { grid } = grids.get(spot.gridId)!;
+          const size = axis === 'row' ? grid.rows : grid.columns;
+          const targets: number[] = [];
+          for (let k = 1; k <= n; k++) {
+            const t = spot[axis] + step * k;
+            if (t < 0 || t >= size) return false;
+            targets.push(t);
+          }
+          const occ = [...spots.values()].some(
+            (s) => s.gridId === spot.gridId && targets.includes(s[axis]),
+          );
+          return occ ? false : everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “Everyone else (on the plane) was sitting in a chair (, including Vincent / (including the victim)).”
+    const everyoneElse =
+      /^everyone else(?: on the plane)? was (.+?)(?:, including .+| \(including .+\))?$/.exec(
+        words,
+      );
+    if (everyoneElse) {
+      const pred = readAtom(everyoneElse[1]!);
+      if (pred) {
+        return (spot, spots) => {
+          const truths = others(spot, spots).map((o) => pred(o, spots));
+          if (truths.includes(false)) return false;
+          if (truths.includes('unclear')) return 'unclear';
+          return everybody(spots) ? all(truths) : 'waiting';
+        };
+      }
+    }
+    // “There was a monkey on his square.” / “There was a framed painting on his square.”
+    const onMySquare = /^there was (?:a|an) (.+?) on (?:his|her|their) square$/.exec(words);
+    if (onMySquare) {
+      const objs = objectsIn(onMySquare[1]!);
+      if (objs) return onObject(objs);
+    }
+    // “There was a bear in his column, exactly 4 rows north of him.” / “There was a windmill exactly one row south of her and in the same column.”
+    const objAtOffset = new RegExp(
+      `^there was (?:a|an) (.+?) (?:in (?:his|her|their) (row|column), )?(?:exactly )?(${COUNT}) (rows?|columns?) (${WAY}) of (?:him|her|them)(?: and in the same (row|column))?$`,
+    ).exec(words);
+    if (objAtOffset) {
+      const objs = objectsIn(objAtOffset[1]!);
+      const lineAxis = (objAtOffset[2] ?? objAtOffset[6]) as 'row' | 'column' | undefined;
+      const n = numberOf(objAtOffset[3]!)!;
+      const way = objAtOffset[5] as Way;
+      if (objs && objAtOffset[4]!.startsWith('row') === (way === 'north' || way === 'south')) {
+        // Object is `n` rows/cols `way` of me -> me is `n` rows/cols opposite of object.
+        const opp: Record<Way, Way> = {
+          north: 'south',
+          south: 'north',
+          east: 'west',
+          west: 'east',
+        };
+        return (spot) =>
+          objs.some((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            if (gridId !== spot.gridId) return false;
+            return squares.some((sq) => {
+              const c = parseSquare(sq);
+              if (lineAxis && c[lineAxis] !== spot[lineAxis]) return false;
+              return distance(opp[way], spot, { ...spot, row: c.row, column: c.column }) === n;
+            });
+          });
+      }
+    }
+    // “There was a tree directly to her left and another tree directly to her right.”
+    const leftAndRight =
+      /^there was (?:a|an) («\d+») directly to (?:his|her|their) left and another («\d+») directly to (?:his|her|their) right$/.exec(
+        words,
+      );
+    if (leftAndRight) {
+      const leftObjs = objectsIn(leftAndRight[1]!);
+      const rightObjs = objectsIn(leftAndRight[2]!);
+      if (leftObjs && rightObjs) {
+        const hasAt =
+          (objs: string[], dc: number): Test =>
+          (spot) =>
+            objs.some((id) => {
+              const { gridId, squares } = objects.get(id)!;
+              const target = `${spot.row},${spot.column + dc}`;
+              return gridId === spot.gridId && squares.includes(target);
+            });
+        return (spot, spots) =>
+          all([hasAt(leftObjs, -1)(spot, spots), hasAt(rightObjs, 1)(spot, spots)]);
+      }
+    }
+    // “There was a shelf somewhere in his row, and another shelf in his column.”
+    const rowAndColObj =
+      /^there was (?:a|an) («\d+») (?:somewhere )?in (?:his|her|their) row, and another («\d+») (?:somewhere )?in (?:his|her|their) column$/.exec(
+        words,
+      );
+    if (rowAndColObj) {
+      const rowObjs = objectsIn(rowAndColObj[1]!);
+      const colObjs = objectsIn(rowAndColObj[2]!);
+      if (rowObjs && colObjs) {
+        return (spot) => {
+          const hasIn = (objs: string[], axis: 'row' | 'column') =>
+            objs.some((id) => {
+              const { gridId, squares } = objects.get(id)!;
+              return (
+                gridId === spot.gridId && squares.some((sq) => parseSquare(sq)[axis] === spot[axis])
+              );
+            });
+          return hasIn(rowObjs, 'row') && hasIn(colObjs, 'column');
+        };
+      }
+    }
+    // “A barrel was in his column somewhere.”
+    const objSomewhere = /^(?:a|an) («\d+») was in (?:his|her|their) (row|column) somewhere$/.exec(
+      words,
+    );
+    if (objSomewhere) {
+      const objs = objectsIn(objSomewhere[1]!);
+      const axis = objSomewhere[2] as 'row' | 'column';
+      if (objs) {
+        return (spot) =>
+          objs.some((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            return (
+              gridId === spot.gridId && squares.some((sq) => parseSquare(sq)[axis] === spot[axis])
+            );
+          });
+      }
+    }
+    // “All other columns with a barrel were empty.”
+    const allOtherObjLines = /^all other (row|column)s with (?:a|an) («\d+») were empty$/.exec(
+      words,
+    );
+    if (allOtherObjLines) {
+      const axis = allOtherObjLines[1] as 'row' | 'column';
+      const objs = objectsIn(allOtherObjLines[2]!);
+      if (objs) {
+        return (spot, spots) => {
+          const objLines = new Set<number>();
+          for (const id of objs) {
+            const { gridId, squares } = objects.get(id)!;
+            if (gridId !== spot.gridId) continue;
+            for (const sq of squares) objLines.add(parseSquare(sq)[axis]);
+          }
+          objLines.delete(spot[axis]);
+          const occ = [...spots.values()].some(
+            (s) => s.gridId === spot.gridId && objLines.has(s[axis]),
+          );
+          return occ ? false : everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “No one was beside the crate in his area.”
+    const noOneBesideInMyArea =
+      /^no one was beside (?:the|a|an) («\d+») in (?:his|her|their) (?:room|area)$/.exec(words);
+    if (noOneBesideInMyArea) {
+      const objs = objectsIn(noOneBesideInMyArea[1]!);
+      if (objs) {
+        return (spot, spots) => {
+          if (!spot.room) return 'unclear';
+          const { roomOf } = grids.get(spot.gridId)!;
+          const inMyRoom = objs.filter((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            return gridId === spot.gridId && squares.some((sq) => roomOf.get(sq) === spot.room);
+          });
+          if (!inMyRoom.length) return false;
+          const check = besideObject(inMyRoom);
+          const hits = [spot, ...mates(spot, spots)].map((s) => check(s, spots));
+          if (hits.includes(true)) return false;
+          if (hits.includes('unclear')) return 'unclear';
+          return everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “In his room, he was the person standing farthest east.”
+    const farthest = new RegExp(
+      `^in (?:his|her|their) (?:room|area), (?:he|she) was the person (?:standing )?farthest (${WAY})$`,
+    ).exec(words);
+    if (farthest) {
+      const way = farthest[1] as Way;
+      return (spot, spots) => {
+        if (!spot.room) return 'unclear';
+        const beaten = mates(spot, spots).some((o) => distance(way, spot, o) <= 0);
+        if (beaten) return false;
+        return everybody(spots) || 'waiting';
+      };
+    }
+    // “In her area, someone was northwest of her.” / “In his hole, there was a woman in a cart.”
+    const inMyRoomSomeone =
+      /^in (?:his|her|their) (room|area|hole|«\d+»), (?:there was )?(.+)$/.exec(words);
+    if (inMyRoomSomeone && isWord(inMyRoomSomeone[1]!, /^(?:room|area|hole)$/i)) {
+      const rest = inMyRoomSomeone[2]!;
+      const wasMatch = /^(.+?) was (.+)$/.exec(rest);
+      if (wasMatch) {
+        const who = whoIn(wasMatch[1]!, me.id, me.id);
+        const pred = readPhrase(wasMatch[2]!, undefined, me.id);
+        if (who && pred) {
+          return (spot, spots) =>
+            !spot.room
+              ? 'unclear'
+              : anyOf(who, spot, spots, (o) => all([sameRoom(spot, o), pred(o, spots)]));
+        }
+      } else {
+        const who = whoIn(rest, me.id, me.id);
+        if (who) {
+          return (spot, spots) =>
+            !spot.room ? 'unclear' : anyOf(who, spot, spots, (o) => sameRoom(spot, o));
+        }
+      }
+    }
+    // “Exactly two people were south of her.”
+    const countDirOfMe = new RegExp(
+      `^(exactly|at least|at most) (${COUNT}) people were (${WAY}) of (?:him|her|them)$`,
+    ).exec(words);
+    if (countDirOfMe) {
+      const mode = countDirOfMe[1]!;
+      const n = numberOf(countDirOfMe[2]!)!;
+      const way = countDirOfMe[3] as Way;
+      return (spot, spots) => {
+        const matches = others(spot, spots).filter(
+          (o) => o.gridId === spot.gridId && distance(way, o, spot) > 0,
+        ).length;
+        if (mode === 'at most') return matches > n ? false : everybody(spots) || 'waiting';
+        if (mode === 'at least') return matches >= n ? true : everybody(spots) ? false : 'waiting';
+        return matches > n ? false : everybody(spots) ? matches === n : 'waiting';
+      };
+    }
+    // “There were nobles one row north of her and one row south of her.”
+    const twoDirGroup =
+      /^there were («\d+») (.+? of (?:him|her|them)) and (.+? of (?:him|her|them))$/.exec(words);
+    if (twoDirGroup) {
+      const who = whoIn(`a ${twoDirGroup[1]!}`, me.id, me.id);
+      const d1 = readDirection(twoDirGroup[2]!, undefined, me.id);
+      const d2 = readDirection(twoDirGroup[3]!, undefined, me.id);
+      if (who && d1 && d2) {
+        return (spot, spots) =>
+          all([
+            anyOf(who, spot, spots, (o) => d1(o, spots)),
+            anyOf(who, spot, spots, (o) => d2(o, spots)),
+          ]);
+      }
+    }
+    // “There were two men in her room who were beside a shelf.”
+    const countWhoInRoom = new RegExp(
+      `^there were (${COUNT}) (men|women|people|suspects) in (?:his|her|their) (?:room|area) who were (.+)$`,
+    ).exec(words);
+    if (countWhoInRoom) {
+      const n = numberOf(countWhoInRoom[1]!)!;
+      const fits = kindFilter(countWhoInRoom[2]!)!;
+      const pred = readAtom(countWhoInRoom[3]!);
+      if (pred && !people.some((p) => fits(p) === undefined)) {
+        return (spot, spots) => {
+          if (!spot.room) return 'unclear';
+          const peers = mates(spot, spots).filter((o) => fits(o.person));
+          const truths = peers.map((o) => pred(o, spots));
+          if (truths.includes('unclear')) return 'unclear';
+          const count = truths.filter((t) => t === true).length;
+          return count >= n ? true : everybody(spots) ? false : 'waiting';
+        };
+      }
+    }
+    // “There was another man and woman in his room.”
+    if (
+      /^there was (?:another|a) man and (?:a )?woman in (?:his|her|their) (?:room|area)$/.test(
+        words,
+      )
+    ) {
+      const man = whoIn('a man', me.id);
+      const woman = whoIn('a woman', me.id);
+      if (man && woman) {
+        return (spot, spots) =>
+          !spot.room
+            ? 'unclear'
+            : all([
+                anyOf(man, spot, spots, (o) => sameRoom(spot, o)),
+                anyOf(woman, spot, spots, (o) => sameRoom(spot, o)),
+              ]);
+      }
+    }
+    // “Exactly one person was in her Bedroom.”
+    const exactInOwn = new RegExp(
+      `^exactly (${COUNT}) (?:person|people) (?:was|were) in (?:his|her|their) («\\d+»)$`,
+    ).exec(words);
+    if (exactInOwn) {
+      const n = numberOf(exactInOwn[1]!)!;
+      const kind = named(exactInOwn[2]!)?.text;
+      const ids = ownRoomsOf(me, kind);
+      if (ids.length) {
+        return (_spot, spots) => {
+          const count = [...spots.values()].filter((s) => !!s.room && ids.includes(s.room)).length;
+          return count > n ? false : everybody(spots) ? count === n : 'waiting';
+        };
+      }
+    }
+    // “Someone else was beside the mammoth/statue/bear.” / “Someone was in Jail.”
+    const someoneElse = /^someone else was (.+)$/.exec(words);
+    if (someoneElse) {
+      const pred = readAtom(someoneElse[1]!);
+      if (pred) {
+        return (spot, spots) => {
+          const truths = others(spot, spots).map((o) => pred(o, spots));
+          if (truths.includes(true)) return true;
+          if (truths.includes('unclear')) return 'unclear';
+          return everybody(spots) ? false : 'waiting';
+        };
+      }
+    }
+    const someoneGeneral = /^someone was (.+)$/.exec(words);
+    if (someoneGeneral) {
+      const pred = readAtom(someoneGeneral[1]!);
+      if (pred) {
+        return (_spot, spots) => {
+          const truths = [...spots.values()].map((o) => pred(o, spots));
+          if (truths.includes(true)) return true;
+          if (truths.includes('unclear')) return 'unclear';
+          return everybody(spots) ? false : 'waiting';
+        };
+      }
+    }
+    // “There was a man and a woman on the Altar.”
+    const manAndWomanOn = /^there was a man and a woman ((?:in|on) .+)$/.exec(words);
+    if (manAndWomanOn) {
+      const pred = readAtom(manAndWomanOn[1]!);
+      const man = whoIn('a man');
+      const woman = whoIn('a woman');
+      if (pred && man && woman) {
+        return (spot, spots) =>
+          all([
+            anyOf(man, spot, spots, (o) => pred(o, spots)),
+            anyOf(woman, spot, spots, (o) => pred(o, spots)),
+          ]);
+      }
     }
     const mate =
       /^there was (no|a|another) (man|woman|one else) in (?:his|her|their) (?:room|area)$/.exec(
@@ -1292,7 +3263,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         })();
       if (found) return found;
     }
-    const leadWas = /^(.+?),? (.+?) was (.+)$/.exec(words);
+    const leadWas = /^(.+?), (.+?) was (.+)$/.exec(words);
     if (leadWas) {
       const found = otherCheck(leadWas[2]!, `${leadWas[1]!}, ${leadWas[3]!}`);
       if (found) return found;
@@ -1450,6 +3421,288 @@ export function readClues(puzzle: Puzzle): ClueReader {
         }
       }
     }
+    // “No two people were in adjacent columns.” / “No women were in adjacent columns, and no men were in adjacent columns.”
+    if (/^no two people were in adjacent (row|column)s$/.test(words)) {
+      const axis = words.includes('row') ? 'row' : 'column';
+      return (spots) => {
+        const list = [...spots.values()];
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            if (
+              list[i]!.gridId === list[j]!.gridId &&
+              Math.abs(list[i]![axis] - list[j]![axis]) === 1
+            ) {
+              return false;
+            }
+          }
+        }
+        return everybody(spots) || 'waiting';
+      };
+    }
+    if (/^no women were in adjacent columns, and no men were in adjacent columns$/.test(words)) {
+      if (!people.some((p) => genderOf(p) === undefined)) {
+        return (spots) => {
+          const list = [...spots.values()];
+          for (let i = 0; i < list.length; i++) {
+            for (let j = i + 1; j < list.length; j++) {
+              if (
+                list[i]!.gridId === list[j]!.gridId &&
+                genderOf(list[i]!.person) === genderOf(list[j]!.person) &&
+                Math.abs(list[i]!.column - list[j]!.column) === 1
+              ) {
+                return false;
+              }
+            }
+          }
+          return everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “Each camera had exactly one person beside it.” / “Every camera had at least one person beside it.”
+    const eachObjBeside = new RegExp(
+      `^(?:each|every) («\\d+») had (exactly|at least) (${COUNT}) (?:person|people) beside it$`,
+    ).exec(words);
+    if (eachObjBeside) {
+      const objs = objectsIn(eachObjBeside[1]!);
+      if (objs) {
+        const mode = eachObjBeside[2]!;
+        const n = numberOf(eachObjBeside[3]!)!;
+        return (spots) =>
+          all(
+            objs.map((id) => {
+              const check = besideObject([id]);
+              const truths = [...spots.values()].map((s) => check(s, spots));
+              if (truths.includes('unclear')) return 'unclear';
+              const count = truths.filter((t) => t === true).length;
+              return mode === 'at least'
+                ? count >= n
+                  ? true
+                  : everybody(spots)
+                    ? false
+                    : 'waiting'
+                : count > n
+                  ? false
+                  : everybody(spots)
+                    ? count === n
+                    : 'waiting';
+            }),
+          );
+      }
+    }
+    // “Each empty row/column contains a bear/shark.”
+    const emptyLineHas = /^each empty (row|column)s? contains (?:a|an) («\d+»)$/.exec(words);
+    if (emptyLineHas) {
+      const axis = emptyLineHas[1] as 'row' | 'column';
+      const objs = objectsIn(emptyLineHas[2]!);
+      if (objs && puzzle.grids.length === 1) {
+        const objLines = new Set<number>();
+        for (const id of objs) {
+          for (const sq of objects.get(id)!.squares) objLines.add(parseSquare(sq)[axis]);
+        }
+        return (spots) => {
+          if (!everybody(spots)) return 'waiting';
+          const grid = puzzle.grids[0]!;
+          const size = axis === 'row' ? grid.rows : grid.columns;
+          const used = new Set([...spots.values()].map((s) => s[axis]));
+          for (let i = 0; i < size; i++) {
+            if (!used.has(i) && !objLines.has(i)) return false;
+          }
+          return true;
+        };
+      }
+    }
+    // “All the beds but one were occupied.”
+    const allButOne = /^all (?:the )?(«\d+») but one were occupied$/.exec(words);
+    if (allButOne) {
+      const objs = objectsIn(allButOne[1]!);
+      if (objs) {
+        return (spots) => {
+          const occ = objs.filter((id) => {
+            const { gridId, squares } = objects.get(id)!;
+            return [...spots.values()].some(
+              (s) => s.gridId === gridId && squares.includes(s.square),
+            );
+          }).length;
+          const want = objs.length - 1;
+          return occ > want ? false : everybody(spots) ? occ === want : 'waiting';
+        };
+      }
+    }
+    // “The Moat is the only empty area.”
+    const onlyEmpty = /^the («\d+») is the only empty (?:room|area)$/.exec(words);
+    if (onlyEmpty) {
+      const rids = roomsIn(onlyEmpty[1]!);
+      if (rids && rids.length === 1) {
+        const allIds = puzzle.grids.flatMap((g) => g.rooms.map((r) => r.id));
+        return (spots) => {
+          const targetEmpty = roomIsEmpty(rids[0]!, spots);
+          if (targetEmpty === false) return false;
+          if (!everybody(spots)) return 'waiting';
+          const used = new Set([...spots.values()].map((s) => s.room));
+          return allIds.every((id) => (id === rids[0] ? !used.has(id) : used.has(id)));
+        };
+      }
+    }
+    // “Only men can be in the King's Chamber.” / “Only women can be in the Queen's Chamber.”
+    const onlyKindIn = /^only (men|women) can be in (?:the )?(«\d+»)$/.exec(words);
+    if (onlyKindIn) {
+      const fits = kindFilter(onlyKindIn[1]!)!;
+      const rids = roomsIn(onlyKindIn[2]!);
+      if (rids && !people.some((p) => fits(p) === undefined)) {
+        return (spots) => {
+          for (const s of spots.values()) {
+            if (s.room && rids.includes(s.room) && !fits(s.person)) return false;
+          }
+          return everybody(spots) || 'waiting';
+        };
+      }
+    }
+    // “Each noble was in a different area.”
+    const eachDiffArea = /^each («\d+») was in a different (?:room|area)$/.exec(words);
+    if (eachDiffArea) {
+      const fits = kindFilter(eachDiffArea[1]!);
+      if (fits) {
+        const targets = people.filter((p) => fits(p));
+        if (targets.length) {
+          return (spots) => {
+            const seen = new Set<string>();
+            for (const p of targets) {
+              const s = spots.get(p.id);
+              if (!s?.room) continue;
+              if (seen.has(s.room)) return false;
+              seen.add(s.room);
+            }
+            return everybody(spots) || 'waiting';
+          };
+        }
+      }
+    }
+    // “Each noble was directly to the left of an empty column.”
+    const eachLeftEmpty = /^each («\d+») was directly to the left of an empty column$/.exec(words);
+    if (eachLeftEmpty) {
+      const fits = kindFilter(eachLeftEmpty[1]!);
+      if (fits) {
+        const targets = people.filter((p) => fits(p));
+        const pred = readAtom('one column west of an empty column');
+        if (targets.length && pred) {
+          return (spots) =>
+            all(
+              targets.map((p) => {
+                const s = spots.get(p.id);
+                return s ? pred(s, spots) : 'waiting';
+              }),
+            );
+        }
+      }
+    }
+    // “There was a different number of people in each bedroom.” / “Every island had a unique number of people (0 is possible)”
+    const uniquePerRoom =
+      /^(?:there was a different number of people in each|every) («\d+»)(?: had a unique number of people(?: \(0 is possible\))?)?$/.exec(
+        words,
+      );
+    if (uniquePerRoom) {
+      const rids = roomsIn(uniquePerRoom[1]!);
+      if (rids && rids.length > 1) {
+        return (spots) => {
+          if (!everybody(spots)) return 'waiting';
+          const counts = rids.map((id) => [...spots.values()].filter((s) => s.room === id).length);
+          return new Set(counts).size === counts.length;
+        };
+      }
+    }
+    // “There was exactly one person on a carpet in each room.”
+    const exactPredPerRoom = new RegExp(
+      `^there (?:was|were) exactly (${COUNT}) (?:person|people) (.+?) in each (?:room|area)$`,
+    ).exec(words);
+    if (exactPredPerRoom) {
+      const n = numberOf(exactPredPerRoom[1]!)!;
+      const pred = readAtom(exactPredPerRoom[2]!);
+      if (pred) {
+        const allIds = puzzle.grids.flatMap((g) => g.rooms.map((r) => r.id));
+        return (spots) =>
+          all(
+            allIds.map((id) => {
+              const inHere = [...spots.values()].filter((s) => s.room === id);
+              const truths = inHere.map((s) => pred(s, spots));
+              if (truths.includes('unclear')) return 'unclear';
+              const count = truths.filter((t) => t === true).length;
+              return count > n ? false : everybody(spots) ? count === n : 'waiting';
+            }),
+          );
+      }
+    }
+    // “Six people were at sea, and six people were on land.”
+    const seaAndLand = new RegExp(
+      `^(${COUNT}) people were at sea, and (${COUNT}) people were on land$`,
+    ).exec(words);
+    if (seaAndLand && seaRooms.size) {
+      const nSea = numberOf(seaAndLand[1]!)!;
+      const nLand = numberOf(seaAndLand[2]!)!;
+      return (spots) => {
+        const list = [...spots.values()];
+        const sCount = list.filter((s) => atSea(s, spots) === true).length;
+        const lCount = list.filter((s) => atSea(s, spots) === false).length;
+        if (sCount > nSea || lCount > nLand) return false;
+        return everybody(spots) ? sCount === nSea && lCount === nLand : 'waiting';
+      };
+    }
+    // “There were more men in House A than in House B.”
+    const moreInGrid = /^there were more (men|women|people) in («\d+») than in («\d+»)$/.exec(
+      words,
+    );
+    if (moreInGrid && puzzle.grids.length > 1) {
+      const fits = kindFilter(moreInGrid[1]!);
+      const gA = gridsIn(moreInGrid[2]!);
+      const gB = gridsIn(moreInGrid[3]!);
+      if (fits && gA && gB && !people.some((p) => fits(p) === undefined)) {
+        return (spots) => {
+          if (!everybody(spots)) return 'waiting';
+          const cA = [...spots.values()].filter(
+            (s) => fits(s.person) && gA.includes(s.gridId),
+          ).length;
+          const cB = [...spots.values()].filter(
+            (s) => fits(s.person) && gB.includes(s.gridId),
+          ).length;
+          return cA > cB;
+        };
+      }
+    }
+    // “Alex, Brad, and Cora were in different rooms.”
+    const listDiffRooms = /^(.+?) were in different (?:rooms|areas)$/.exec(words);
+    if (listDiffRooms) {
+      const parts = listDiffRooms[1]!.split(/, and |, | and /).map((p) => whoIn(p));
+      if (parts.length > 1 && parts.every((w) => w?.exact && w.ids.length === 1)) {
+        const ids = parts.map((w) => w!.ids[0]!);
+        return (spots) => {
+          const seen = new Set<string>();
+          for (const id of ids) {
+            const s = spots.get(id);
+            if (!s?.room) continue;
+            if (seen.has(s.room)) return false;
+            seen.add(s.room);
+          }
+          return ids.every((id) => spots.has(id)) || 'waiting';
+        };
+      }
+    }
+    // “There were five people west of the River and five people east of the River.”
+    const splitDirRoom = new RegExp(
+      `^there were (${COUNT}) people (${WAY}) of (.+?) and (${COUNT}) people (${WAY}) of (.+)$`,
+    ).exec(words);
+    if (splitDirRoom) {
+      const n1 = numberOf(splitDirRoom[1]!)!;
+      const p1 = readAtom(`${splitDirRoom[2]} of ${splitDirRoom[3]}`);
+      const n2 = numberOf(splitDirRoom[4]!)!;
+      const p2 = readAtom(`${splitDirRoom[5]} of ${splitDirRoom[6]}`);
+      if (p1 && p2) {
+        return (spots) => {
+          const c1 = [...spots.values()].filter((s) => p1(s, spots) === true).length;
+          const c2 = [...spots.values()].filter((s) => p2(s, spots) === true).length;
+          if (c1 > n1 || c2 > n2) return false;
+          return everybody(spots) ? c1 === n1 && c2 === n2 : 'waiting';
+        };
+      }
+    }
     const crowd = new RegExp(
       `^(?:there (?:was|were) )?(exactly|at least|at most) (${COUNT}) (?:person|people) (?:was |were )?(.+)$`,
     ).exec(words);
@@ -1470,15 +3723,18 @@ export function readClues(puzzle: Puzzle): ClueReader {
 
   const split = (text: string) =>
     text
-      .split(/(?<=[.!?])\s+(?=[“"(\p{Lu}])/u)
+      .split(/(?<!\bSt\.)(?<=[.!?])\s+(?=[“"(\p{Lu}])/u)
       .map((sentence) => sentence.trim())
       .filter(Boolean);
   const sentences: Sentence[] = [];
   const isOpen = [...puzzle.generalClues, ...puzzle.specialRules].some((t) => TO_FIND_OUT.test(t));
   for (const person of people) {
-    for (const text of split(person.clue)) {
+    const parts = split(person.clue);
+    let prev: string | undefined;
+    for (const text of parts) {
       if (/^the victim\.?$/i.test(text)) continue;
-      const test = readSentence(text, person);
+      const test = readSentence(text, person, prev);
+      prev = text;
       sentences.push({
         person,
         text,

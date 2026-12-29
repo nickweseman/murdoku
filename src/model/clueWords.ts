@@ -248,6 +248,7 @@ const ALSO: Record<string, string[]> = {
   present: ['gift'],
   casket: ['coffin'],
   clock: ['clock'],
+  cactus: ['cacti'],
   sign: ['signpost'],
   mud: ['puddle', 'mud', 'mud puddle'],
   waterpuddle: ['puddle'],
