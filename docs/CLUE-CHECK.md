@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 165 completely read | exactly one |
-| 7 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`) |
-| 24 completely read | time ran out |
-| 26 partly read | exactly one |
-| 82 partly read | several |
-| 14 partly read | time ran out |
+| 197 completely read | exactly one |
+| 9 completely read | several (`The Scribes’ Workshop`, `Alexandria`, `The Bayou`, `Riverside Merchants`, `The Submarine`, `The Granaries`, `The Stamps Collector`, `The Black Lotus`, `A Crowded House`) |
+| 31 completely read | time ran out |
+| 30 partly read | exactly one |
+| 35 partly read | several |
+| 16 partly read | time ran out |
 | 0 | none |
 
-3165 of 3417 sentences about people are read (92.6%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3330 of 3382 sentences about people are read (98.5%), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -135,18 +135,11 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
 
 ### Remaining unread sentences (as of 2026-12-28)
 
-Of the remaining 252 unread sentences about people, almost all fall into buckets that cannot be read from the board alone:
+Only 52 of 3382 sentences about people remain unread across all 318 boards:
 
-**Blocked by missing board or person data:**
-
-- **Missing `gender` on a suspect with no pronoun in their clue (~15 sentences):** `genderFromClue` infers gender from `him`/`his`/`her` as well as `he`/`she`, leaving only suspects whose clues have no pronoun at all (e.g. `"The Hunter."` or `"The victim."`).
-- **Appearance traits (~27 sentences):** "everyone in his area had a beard", "wore glasses", "wearing a cap/hoodie/headphones/necklace". `Person.traits` exists on the model, so once populated on the boards these can be checked directly.
-- **Vehicle / boat seat orientation (~11 sentences):** "front seat of a car/truck", "back of a car", "driver's seat", "westernmost seat of a dragon boat" — depends on knowing which square of a multi-square vehicle is its front.
-- **Unidentified `???` locations (~13 sentences):** `The Prison Ship`, `Uncharted Islands`, `Smugglers' Cove`, `The Maelstrom` — the room names themselves are what the player deduces.
-- **Race / track order (~6 sentences):** `Desert Rally`, `Pole Position`, `Horse Racing` — "ahead of / behind" depends on custom track direction and finish line.
-
-**Needs player input (not stored on the board):**
-
-- **Outlaws (~109 sentences)** and **tasks / mystery roles (~179 sentences)** — Gatherer, Fisher, Hunter, Toolmaker, Wolf Tamer, Driver, Jockey, Chef, Roman, Gorilla, Office Owner, Guard/Prisoner, Zookeeper/Visitor, Mystery Roles, etc. Because Check never solves and roles aren't stored on the board, these can only be checked if the player marks roles themselves.
+- **Unidentified `???` locations & Ghost Frigate (~17 sentences):** `The Prison Ship`, `Uncharted Islands`, `Smugglers' Cove`, `The Maelstrom`, `The Ghost Frigate`.
+- **`The PC Bang` portrait-matching puzzle (10 sentences):** Matching portraits A–I to gamer tags.
+- **Race / track order (~8 sentences):** `Desert Rally`, `Pole Position`, `Horse Racing` ("ahead of / behind" / "last").
+- **A handful of one-off wordings (~17 sentences):** e.g., `Parrot Island` ("Squawk!"), `Beach Volleyball` ("same square as the volleyball"), `The Oasis` (typo `Chika` in printed clue), `The Subway` (6 suspects without portrait parts), and a few complex one-off sentences.
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

@@ -796,4 +796,151 @@ describe('checking clues', () => {
       ]),
     ).toBe('broken');
   });
+
+  it('checks portrait parts, vehicle seat orientation, tasks, dynamic groups, and existential outlaw/role clues', () => {
+    // Portrait parts (glasses, beard)
+    expect(
+      judge('Everyone in her room wore glasses.', [
+        ['Ann', '1,1', { portrait: { kind: 'parts', parts: { glasses: 'round' } } }],
+        ['Bob', '3,0', { portrait: { kind: 'parts', parts: { glasses: 'square' } } }],
+      ]),
+    ).toBe('fits');
+    expect(
+      judge('Everyone in her room wore glasses.', [
+        ['Ann', '1,1', { portrait: { kind: 'parts', parts: { glasses: 'round' } } }],
+        ['Bob', '3,0', { portrait: { kind: 'parts', parts: { glasses: 'none' } } }],
+      ]),
+    ).toBe('broken');
+
+    // Vehicle seat orientation (default faces right; flipped faces left)
+    let g = house();
+    g = addObject(g, 'car', ['1,0', '1,1'], 'car1');
+    const makeCarBoard = (clue: string, sq: string, flipped = false) => {
+      const grid: Grid = {
+        ...g,
+        objects: g.objects.map((o) => (o.id === 'car1' ? { ...o, flipped } : o)),
+      };
+      const people: Person[] = [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue,
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+      ];
+      const p: Puzzle = { ...createPuzzle(6, 6), grids: [grid], people };
+      const b = placePerson(emptyBoard(), grid, 'Ann', sq).board;
+      const r = checkClues(p, b);
+      return r.broken.length ? 'broken' : r.unread.length ? 'unread' : 'fits';
+    };
+    expect(makeCarBoard('She was in the front seat of a car.', '1,1', false)).toBe('fits');
+    expect(makeCarBoard('She was in the back of a car.', '1,0', false)).toBe('fits');
+    expect(makeCarBoard('She was in the front seat of a car.', '1,0', false)).toBe('broken');
+    expect(makeCarBoard('She was in the front seat of a car.', '1,0', true)).toBe('fits');
+
+    // Task squares
+    let tg = house();
+    tg = addObject(tg, 'hunttask', ['1,1'], 'ht1');
+    const peopleTask: Person[] = [
+      {
+        id: 'Ann',
+        name: 'Ann',
+        initial: 'A',
+        color: '#224488',
+        clue: 'The Hunter. She had a task.',
+        gender: 'woman',
+        traits: [],
+        isVictim: false,
+      },
+      {
+        id: 'Bob',
+        name: 'Bob',
+        initial: 'B',
+        color: '#224488',
+        clue: 'He had no task.',
+        gender: 'man',
+        traits: [],
+        isVictim: false,
+      },
+    ];
+    const tp: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [tg],
+      people: peopleTask,
+      generalClues: ['One person is a Hunter.'],
+    };
+    let tb = placePerson(emptyBoard(), tg, 'Ann', '1,1').board;
+    tb = placePerson(tb, tg, 'Bob', '3,4').board;
+    expect(checkClues(tp, tb).broken).toHaveLength(0);
+    expect(checkClues(tp, tb).unread).toHaveLength(0);
+
+    // Existential outlaw validation: valid outlaw subset exists vs impossible
+    const runOutlaws = (places: [string, string][]) => {
+      const grid = house();
+      const ppl: Person[] = [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was with the outlaw.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: 'Not an outlaw.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Cid',
+          name: 'Cid',
+          initial: 'C',
+          color: '#224488',
+          clue: 'He was in the Kitchen.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ];
+      const p: Puzzle = {
+        ...createPuzzle(6, 6),
+        grids: [grid],
+        people: ppl,
+        generalClues: ['There is 1 outlaw.', 'The outlaw was in the Kitchen.'],
+      };
+      const b = places.reduce(
+        (now, [name, sq]) => placePerson(now, grid, name, sq).board,
+        emptyBoard(),
+      );
+      const r = checkClues(p, b);
+      return r.broken.length ? 'broken' : r.unread.length ? 'unread' : 'fits';
+    };
+    // Cid can be the outlaw (in Kitchen with Ann)
+    expect(
+      runOutlaws([
+        ['Ann', '1,1'],
+        ['Bob', '3,4'],
+        ['Cid', '3,0'],
+      ]),
+    ).toBe('fits');
+    // Ann is in Garden alone; Bob is not an outlaw; Cid is in Kitchen -> Ann cannot be with the outlaw
+    expect(
+      runOutlaws([
+        ['Ann', '1,4'],
+        ['Bob', '3,4'],
+        ['Cid', '3,0'],
+      ]),
+    ).toBe('broken');
+  });
 });

@@ -125,6 +125,8 @@ export const transcriptSchema = z.strictObject({
         group: z.string().max(80).default(''),
         /** Parts of the portrait, only when a clue depends on how somebody looks: { "beard": "full" }. */
         look: z.record(z.string(), z.string()).optional(),
+        /** Only when a clue needs gender and the person's own clue has no pronoun. */
+        gender: z.enum(['man', 'woman']).optional(),
       }),
     )
     .default([]),
@@ -298,11 +300,12 @@ export function toPuzzle(page: Transcript, book: string, now: Date): Puzzle {
   }
   const id = boardId(book, page.caseNumber);
   const people: Person[] = [];
-  for (const { name, clue, isVictim, group, look } of page.people) {
+  for (const { name, clue, isVictim, group, look, gender } of page.people) {
     people.push({
       ...createPerson({ name, clue, isVictim }, people),
       id: `${id}-${slug(name)}`.slice(-64).replace(/^-/, ''),
       ...(group && { group }),
+      ...(gender && { gender }),
       ...(look && { portrait: { kind: 'parts', parts: look } }),
     });
   }
