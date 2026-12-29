@@ -1304,5 +1304,97 @@ describe('checking clues', () => {
     // Secret Hangar starts at (0,3), so Prototype 1's chair at (0,1) maps to (0,4)
     expect(checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,4').board).broken).toHaveLength(0);
     expect(checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,3').board).broken.length).toBeGreaterThan(0);
+
+    // 5. Cross-sentence “He was with a man and a woman. The woman was the Wolf Tamer.” checks the woman, not the man
+    let gWolf = house();
+    gWolf = addObject(gWolf, 'wolftask', ['0,0'], 'wt1');
+    const wolfPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gWolf],
+      people: [
+        {
+          id: 'Hawak',
+          name: 'Hawak',
+          initial: 'H',
+          color: '#224488',
+          clue: 'He was with a man and a woman. The woman was the Wolf Tamer.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    let wb = placePerson(emptyBoard(), gWolf, 'Hawak', '1,1').board;
+    wb = placePerson(wb, gWolf, 'Bob', '2,2').board;
+    wb = placePerson(wb, gWolf, 'Ann', '0,0').board; // Ann (woman) on wolftask -> fits
+    expect(checkClues(wolfPuzzle, wb).broken).toHaveLength(0);
+    let wbWrong = placePerson(emptyBoard(), gWolf, 'Hawak', '1,1').board;
+    wbWrong = placePerson(wbWrong, gWolf, 'Bob', '0,0').board; // Bob (man) on wolftask -> broken
+    wbWrong = placePerson(wbWrong, gWolf, 'Ann', '2,2').board;
+    expect(checkClues(wolfPuzzle, wbWrong).broken).toHaveLength(1);
+
+    // 6. Top-level “only person on a bed” and “alone in the Kitchen” fail early before owner is placed
+    let gBed = house();
+    gBed = addObject(gBed, 'bed', ['0,0', '0,1'], 'bed1');
+    const earlyOnlyPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gBed],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was the only person on a bed.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: 'He was alone in the Garden.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Carl',
+          name: 'Carl',
+          initial: 'C',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    // Carl on bed before Ann is placed -> Ann's clue is already broken
+    expect(checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,0').board).broken).toHaveLength(1);
+    // Carl in Study before Bob is placed -> Bob's clue is already broken
+    expect(checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,4').board).broken).toHaveLength(1);
   });
 });

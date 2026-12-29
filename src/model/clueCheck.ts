@@ -2885,35 +2885,43 @@ export function readClues(puzzle: Puzzle): ClueReader {
         }
       }
       // “There was a woman one row north of him. She was on a ship.” / “The woman was the Wolf Tamer.”
+      const theGenderM = /^the (man|woman) was (.+)$/.exec(words);
       if (
         (leadPronoun === 'she' && myGender === 'man') ||
         (leadPronoun === 'he' && myGender === 'woman') ||
-        /^the (man|woman) was (.+)$/.test(words)
+        theGenderM
       ) {
+        const wantKind = theGenderM
+          ? `a ${theGenderM[1]!}`
+          : leadPronoun === 'she'
+            ? 'a woman'
+            : 'a man';
         const body = words.replace(/^(?:he|she|the man|the woman) (?:was|is) /, '');
         const pred = readPhrase(body);
         if (pred) {
           const savedNames = names;
           const prevWords = spoken(prevSentence).replace(/[.!*,]+$/, '');
           const prevThere = /^there was (a (?:man|woman)) (.+)$/.exec(prevWords);
-          const prevWith = /\b(?:alone )?with (a (?:man|woman))\b/.exec(prevWords);
-          const prevWho = prevThere
-            ? whoIn(prevThere[1]!, me.id, me.id)
-            : prevWith
-              ? whoIn(prevWith[1]!, me.id, me.id)
-              : undefined;
-          const prevPred = prevThere
-            ? readPhrase(prevThere[2]!, undefined, me.id)
-            : prevWith
-              ? (o: Spot, sp: Spots) => {
-                  const self = sp.get(me.id);
-                  return self ? sameRoom(self, o) : 'waiting';
-                }
+          const prevWith =
+            /\bwith\b/.test(prevWords) && prevWords.includes(wantKind) ? wantKind : undefined;
+          const prevWho =
+            prevThere && prevThere[1] === wantKind
+              ? whoIn(prevThere[1]!, me.id, me.id)
+              : prevWith
+                ? whoIn(prevWith, me.id, me.id)
+                : undefined;
+          const prevPred =
+            prevThere && prevThere[1] === wantKind
+              ? readPhrase(prevThere[2]!, undefined, me.id)
               : undefined;
           names = savedNames;
           if (prevWho && prevPred) {
             return (spot, spots) =>
               anyOf(prevWho, spot, spots, (o) => all([prevPred(o, spots), pred(o, spots)]));
+          }
+          if (prevWho && prevWith) {
+            return (spot, spots) =>
+              !spot.room ? 'unclear' : inSameRoomWith(prevWho, spot, spots, (o) => pred(o, spots));
           }
         }
       }
@@ -5019,6 +5027,8 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const outlawExcluded = new Set<string>();
   const outlawTests: OutlawTest[] = [];
   const outlawSentenceIndices: number[] = [];
+  const outlawClueOwners = new Set<string>();
+  let outlawNeedsAll = false;
 
   const readOutlawPersonSentence = (
     sentence: string,
@@ -5112,8 +5122,31 @@ export function readClues(puzzle: Puzzle): ClueReader {
     if (outlawBesideInArea) {
       const pred = readAtom(outlawBesideInArea[1]!);
       if (pred) {
-        return (spots, outlaws) =>
-          anyOutlaw(spots, outlaws, (o, self) => all([sameRoom(self, o), pred(o, spots)]));
+        // Precompute which rooms contain at least one open square satisfying `pred`.
+        const validRooms = new Set<string>();
+        const empty: Spots = new Map();
+        for (const g of puzzle.grids) {
+          for (const r of g.rooms) {
+            const sqs = roomOpenSquares.get(r.id) ?? [];
+            if (sqs.length < 2) continue;
+            if (
+              sqs.some((sq) =>
+                pred(
+                  { person: me, gridId: g.id, square: sq.square, row: sq.row, column: sq.column, room: r.id },
+                  empty,
+                ) !== false,
+              )
+            ) {
+              validRooms.add(r.id);
+            }
+          }
+        }
+        return (spots, outlaws) => {
+          const self = spots.get(me.id);
+          if (!self) return 'waiting';
+          if (self.room && !validRooms.has(self.room)) return false;
+          return anyOutlaw(spots, outlaws, (o, self2) => all([sameRoom(self2, o), pred(o, spots)]));
+        };
       }
     }
     // “All outlaws were south of her.”
@@ -5151,14 +5184,42 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const extra = dirOutlaw[4] ? readAtom(dirOutlaw[4], undefined, me.id) : undefined;
       const sameCar = !!dirOutlaw[5];
       if (validUnit && (!dirOutlaw[4] || extra)) {
-        return (spots, outlaws) =>
-          anyOutlaw(spots, outlaws, (o, self) => {
-            if (sameCar && o.gridId !== self.gridId) return false;
-            if (!sameCar && o.gridId !== self.gridId) return 'unclear';
-            const d = distance(way, self, o);
+        // Precompute geometric feasibility on single-grid boards (e.g. “one column east of an outlaw who was on the Balcony”).
+        const singleG = puzzle.grids.length === 1 ? puzzle.grids[0]! : undefined;
+        const singleOpen = singleG
+          ? [...grids.get(singleG.id)!.open].map((sq) => ({
+              square: sq,
+              ...parseSquare(sq),
+              room: grids.get(singleG.id)!.roomOf.get(sq),
+            }))
+          : undefined;
+        return (spots, outlaws) => {
+          const self = spots.get(me.id);
+          if (!self) return 'waiting';
+          if (singleG && singleOpen) {
+            const minStep = n ?? 1;
+            if (way === 'north' && self.row + minStep >= singleG.rows) return false;
+            if (way === 'south' && self.row - minStep < 0) return false;
+            if (way === 'west' && self.column + minStep >= singleG.columns) return false;
+            if (way === 'east' && self.column - minStep < 0) return false;
+            if (extra) {
+              const possible = singleOpen.some((sq) => {
+                const dummy: Spot = { person: me, gridId: singleG.id, ...sq };
+                const d = distance(way, self, dummy);
+                if (n === undefined ? d <= 0 : d !== n) return false;
+                return extra(dummy, spots) !== false;
+              });
+              if (!possible) return false;
+            }
+          }
+          return anyOutlaw(spots, outlaws, (o, self2) => {
+            if (sameCar && o.gridId !== self2.gridId) return false;
+            if (!sameCar && o.gridId !== self2.gridId) return 'unclear';
+            const d = distance(way, self2, o);
             const okDir = n === undefined ? d > 0 : d === n;
             return extra ? all([okDir, extra(o, spots)]) : okDir;
           });
+        };
       }
     }
     // “He was west of Harry and south of exactly one outlaw.”
@@ -5302,6 +5363,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
       };
     }
     if (/^(?:all|both) outlaws were alone with a non-outlaw$/.test(words)) {
+      outlawNeedsAll = true;
       return (spots, outlaws) => {
         let waiting = false;
         let unclear = false;
@@ -5397,19 +5459,71 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const clean = text.replace(/^\(Role unknown\.\)\s*/i, '');
       const test = readSentence(clean, person, prev);
       if (test) {
+        // For top-level “He/She was the only person/man/woman <pred>.”, another matching person
+        // satisfying <pred> is already false even before `person` is placed.
+        const onlyTop = /^(?:he|she) was the only (person|suspect|man|woman) (.+?)[.!]?$/i.exec(
+          clean.trim(),
+        );
+        let earlyOtherPred: { fits: (p: Person) => boolean | undefined; pred: Test } | undefined;
+        if (onlyTop && !/\b(?:or|not|his|her|their|him)\b/i.test(onlyTop[2]!)) {
+          const kindWord = onlyTop[1]!.toLowerCase();
+          const fits =
+            kindWord === 'person'
+              ? () => true
+              : kindWord === 'suspect'
+                ? (p: Person) => !p.isVictim
+                : kindFilter(kindWord);
+          if (fits && !people.some((p) => fits(p) === undefined)) {
+            const pred = readAtom(spoken(onlyTop[2]!).replace(/[.!*,]+$/, ''));
+            if (pred) earlyOtherPred = { fits, pred };
+          }
+        }
+        // For top-level “He/She was alone in/on/at <SingleRoom>.”, no other person can be in that
+        // room even before `person` is placed.
+        let earlyAloneRoomId: string | undefined;
+        const aloneRoomTop = /^(?:he|she) was alone (?:in|on|at) (.+?)[.!]?$/i.exec(clean.trim());
+        if (
+          aloneRoomTop &&
+          !/\b(?:or|not|with|his|her|their)\b/i.test(aloneRoomTop[1]!) &&
+          !/^(?:the|a|an) (?:room|area)$/i.test(aloneRoomTop[1]!.trim())
+        ) {
+          const rids = roomsIn(spoken(aloneRoomTop[1]!).replace(/[.!*,]+$/, ''));
+          if (rids?.length === 1) earlyAloneRoomId = rids[0];
+        }
         sentences.push({
           person,
           text,
-          test: (spots) => {
-            const me = spots.get(person.id);
-            return me ? test(me, spots) : 'waiting';
-          },
+          test: earlyOtherPred
+            ? (spots) => {
+                const me = spots.get(person.id);
+                if (me) return test(me, spots);
+                for (const s of spots.values()) {
+                  if (s.person.id !== person.id && earlyOtherPred!.fits(s.person) === true) {
+                    if (earlyOtherPred!.pred(s, spots) === true) return false;
+                  }
+                }
+                return 'waiting';
+              }
+            : earlyAloneRoomId
+              ? (spots) => {
+                  const me = spots.get(person.id);
+                  if (me) return test(me, spots);
+                  for (const s of spots.values()) {
+                    if (s.person.id !== person.id && s.room === earlyAloneRoomId) return false;
+                  }
+                  return 'waiting';
+                }
+              : (spots) => {
+                  const me = spots.get(person.id);
+                  return me ? test(me, spots) : 'waiting';
+                },
         });
       } else if (outlawCount !== undefined && /\boutlaws?\b/i.test(clean)) {
         const ot = readOutlawPersonSentence(clean, person, prev);
         if (ot) {
           outlawTests.push(ot);
           outlawSentenceIndices.push(sentences.length);
+          if (!/^(?:not )?(?:an|the) outlaw\.?$/i.test(clean)) outlawClueOwners.add(person.id);
           sentences.push({ person, text });
         } else {
           sentences.push({ person, text });
@@ -5440,6 +5554,25 @@ export function readClues(puzzle: Puzzle): ClueReader {
     }
   }
   if (outlawCount !== undefined && outlawTests.length) {
+    // If no outlaw can be alone, anyone whose clue states they were alone cannot be an outlaw.
+    if (
+      allRulesText.some((r) =>
+        /^(?:no outlaw was alone|(?:all|both) outlaws were alone with a non-outlaw)\.?$/i.test(
+          r.trim(),
+        ),
+      )
+    ) {
+      for (const p of people) {
+        for (const s of split(p.clue)) {
+          if (
+            /^(?:he|she) was alone(?:\.| in | on |$)/i.test(s) &&
+            !/\balone with\b|\bor\b/i.test(s)
+          ) {
+            outlawExcluded.add(p.id);
+          }
+        }
+      }
+    }
     const pool = people
       .map((p) => p.id)
       .filter((id) => !outlawForced.has(id) && !outlawExcluded.has(id));
@@ -5467,15 +5600,22 @@ export function readClues(puzzle: Puzzle): ClueReader {
     const activeOutlawTests = outlawTests.filter((t) =>
       validSubsets.some((subset) => t(emptySpots, subset) !== true),
     );
+    const ownerIds = [...outlawClueOwners];
+    let lastAlive = 0;
     const evalOutlaws = (spots: Spots): Truth => {
+      const canFinish =
+        (!outlawNeedsAll || everybody(spots)) && ownerIds.every((id) => spots.has(id));
       let anyWaiting = false;
       let anyUnclear = false;
-      for (const subset of validSubsets) {
+      const len = validSubsets.length;
+      for (let step = 0; step < len; step++) {
+        const idx = (lastAlive + step) % len;
+        const subset = validSubsets[idx]!;
         let ok = true;
         let waiting = false;
         let unclear = false;
-        for (const t of activeOutlawTests) {
-          const r = t(spots, subset);
+        for (let ti = 0; ti < activeOutlawTests.length; ti++) {
+          const r = activeOutlawTests[ti]!(spots, subset);
           if (r === false) {
             ok = false;
             break;
@@ -5483,8 +5623,15 @@ export function readClues(puzzle: Puzzle): ClueReader {
           if (r === 'waiting') waiting = true;
           if (r === 'unclear') unclear = true;
         }
-        if (ok && !waiting && !unclear) return true;
-        if (ok && waiting) anyWaiting = true;
+        if (ok && !waiting && !unclear) {
+          lastAlive = idx;
+          return true;
+        }
+        if (ok && waiting) {
+          lastAlive = idx;
+          if (!canFinish) return 'waiting';
+          anyWaiting = true;
+        }
         if (ok && unclear) anyUnclear = true;
       }
       return anyWaiting ? 'waiting' : anyUnclear ? 'unclear' : false;

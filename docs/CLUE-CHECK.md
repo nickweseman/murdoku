@@ -79,15 +79,15 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 232 completely read | exactly one |
+| 238 completely read | exactly one |
 | 4 completely read | several (`The Black Lotus`, `The Stamps Collector`, `The Bayou`, `A Crowded House`) |
-| 24 completely read | time ran out |
-| 45 partly read | exactly one |
-| 1 partly read | several (`The Great Plains`) |
-| 11 partly read | time ran out |
+| 18 completely read | time ran out |
+| 48 partly read | exactly one |
+| 2 partly read | several (`The Great Plains`, `The Oregon Trail`) |
+| 7 partly read | time ran out |
 | 1 | none (`The Spa Resort` — verified square-for-square against `8432.jpg`; printed clues are mutually contradictory, likely a Volume 3 Case 74 book erratum) |
 
-3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and **277** boards proven unique at 2.5s, up from 267), counting the added ones about crowned areas. A later change should keep "none" at 0 (excluding any known book erratum) and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and **286** boards proven unique at 2.5s, up from 277), counting the added ones about crowned areas. A later change should keep "none" at 0 (excluding any known book erratum) and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -151,6 +151,11 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
     - Added `Area 51` (`Classified Prototypes`) 4-way existential prototype validator, proving `Area 51` unique.
     - Fixed early-`'waiting'` short-circuiting and added static subset filtering in `evalOutlaws`, added geometric feasibility pruning in `inSameRoomWith` / `direction` / `otherCheck`, and added active-test dispatch, locked/hidden-line propagation, naked pairs, and bitmask Hall matching in `scripts/clues/check-reading.mjs` (plus `--unsolved` flag).
     - Verified `The Spa Resort` (`8432.json`) square-by-square against `test-pages/book/pages/8432.jpg`: the transcript matches the book 100%, and the printed clues appear to have a genuine book erratum (for the owner to check against the back of Volume 3).
-  - **Remaining 41 boards:** 35 timeouts (outlaw / 12–24p boards), 4 `many, completely read` (`The Black Lotus` due to intentional bed-`unclear`, `The Stamps Collector`, `The Bayou`, `A Crowded House`), 1 `many, partly read` (`The Great Plains`), and 1 `0` (`The Spa Resort`).
+  - **2026-12-28 timeout-crushing pass (+9 boards at 2.5s, 277 → 286; timeouts 35 → 25):**
+    - Fixed cross-sentence gender matching for `"He was with a man and a woman. The woman was the Wolf Tamer."` (was matching `"a man"` instead of `"a woman"`), fixing `Sabertooth Mountain`.
+    - Added early-`false` checks before owner placement for top-level `"only person/man/woman <pred>"` and `"alone in <SingleRoom>"`, plus early-exit/move-to-front in `evalOutlaws`, static exclusion of `"alone"` people when no outlaw can be alone, and geometric feasibility pruning for outlaw room/direction clues.
+    - Added depth-0 and in-search named-pair AC-3, room-need (`minMates` + empty rooms) propagation, `SquareSetCountConstraint` propagation + disjoint exact-cover branching, and single-pass bitmask hidden-line scanning in `scripts/clues/check-reading.mjs`.
+    - Proved 9 more boards at 2.5s (`Bank Vault`, `Lantern Festival`, `Gondola Ride`, `Final Face-Off`, `The Book Fair`, `The Zoo`, `Pedal Power`, `Ice Age`, `La Tomatina`), plus `Chunnel Vision` (2.56s), `Sabertooth Mountain` (3.46s), `Summer Hostel` (3.81s), and `Doom and Gloom` (5.18s) at 5–6s.
+  - **Remaining 32 boards (at 2.5s):** 25 timeouts (18 completely read + 7 partly read), 6 `many` (`The Black Lotus`, `The Stamps Collector`, `The Bayou`, `A Crowded House`, `The Great Plains`, `The Oregon Trail`), and 1 `0` (`The Spa Resort`).
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

@@ -56,7 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3384/3384 read across all 318/318 boards, **277** boards proven unique at 2.5s — up from 267 — with `many` reduced from 11 to 5; note `The Spa Resort` matches `8432.jpg` 100% and shows `0` due to an apparent book erratum in Volume 3 Case 74). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
+**Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3384/3384 read across all 318/318 boards, **286** boards proven unique at 2.5s — up from 277 — with timeouts reduced from 35 to 25 and `many` at 6; note `The Spa Resort` matches `8432.jpg` 100% and shows `0` due to an apparent book erratum in Volume 3 Case 74). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 
