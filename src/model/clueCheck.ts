@@ -948,7 +948,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
       /^the only (person|suspect|man|woman|«\d+»|\p{L}+) (?:who (?:was|is) )?(.+)$/u.exec(words);
     if (only) {
       const test = onlyTest(only[1]!, only[2]!);
-      const ids = people.filter(({ id }) => id !== selfId).map(({ id }) => id);
+      const fits = kindFilter(only[1]!);
+      const ids = people
+        .filter((p) => p.id !== selfId && (!fits || fits(p) !== false))
+        .map(({ id }) => id);
       return test && ids.length
         ? { ids, exact: false, match: (other, _me, spots) => test(other, spots) }
         : undefined;

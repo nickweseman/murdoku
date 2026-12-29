@@ -1579,5 +1579,22 @@ describe('checking clues', () => {
     let rbIn = placePerson(emptyBoard(), gRiver, 'Ann', '1,2').board;
     rbIn = placePerson(rbIn, gRiver, 'Bob', '2,2').board;
     expect(checkClues(riverPuzzle, rbIn).broken.length).toBeGreaterThan(0);
+
+    // 7. “alone with a man and the only woman sitting in a chair” = 3 people in the room (not Joana in a chair)
+    let gSpa = house();
+    gSpa = addObject(gSpa, 'chair', ['0,0'], 'ch1');
+    const spaPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gSpa],
+      people: [
+        { id: 'Joana', name: 'Joana', initial: 'J', color: '#224488', clue: 'She was alone with a man and the only woman sitting in a chair.', gender: 'woman', traits: [], isVictim: false },
+        { id: 'Bettina', name: 'Bettina', initial: 'B', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
+        { id: 'Dennis', name: 'Dennis', initial: 'D', color: '#224488', clue: '', gender: 'man', traits: [], isVictim: false },
+      ],
+    };
+    let sb = placePerson(emptyBoard(), gSpa, 'Bettina', '0,0').board; // Bettina in chair
+    sb = placePerson(sb, gSpa, 'Joana', '1,1').board; // Joana in same room (Kitchen), not in chair
+    sb = placePerson(sb, gSpa, 'Dennis', '2,2').board; // Dennis (man) in Kitchen
+    expect(checkClues(spaPuzzle, sb).broken).toHaveLength(0);
   });
 });
