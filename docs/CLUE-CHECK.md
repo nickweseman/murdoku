@@ -43,7 +43,7 @@ A test answers with one of four values, joined by `all`, `any` and `not`:
 
 ### Decisions about meaning
 
-- **Beside:** left, right, above or below, and in the same room. On one half of a bed, beside the other half: `unclear`. An object that fills a walled area
+- **Beside:** left, right, above or below, and in the same room. Standing on one half of a multi-square object (such as a bed or carriage) does not count as beside that same object (`false`). An object that fills a walled area
   of its own, such as a chairlift, allows orthogonal adjacency across its enclosing wall.
 - **Alone, with:** go by room. "Alone with the murderer" means exactly two people in the room.
 - **Corner of a room:** two walls meet there. Corner of the grid: `unclear` when parts of the board are cut away.
@@ -69,25 +69,23 @@ count them. The count judges the reading:
 node scripts/clues/check-reading.mjs
 ```
 
-It needs the boards in `test-pages/book/boards.json` (git-ignored) or another export with `--file`. It takes about 15 seconds. The other options are at
-the top of the script. For an impossible case it names the sentences without which the case becomes possible: the misread one is usually among them.
+It needs the boards in `test-pages/book/boards.json` (git-ignored) or another export with `--file`. It takes about 15–20 seconds. Use `--cache` to skip boards already proven `'1'` for the current `src/model/clueCheck.ts` hash (stored in git-ignored `test-pages/book/.clue-check-cache.json`, status/time only — never solutions), and `--only-unsolved --seconds 30` to spend more time only on the remaining slow boards. The other options are at the top of the script. For an impossible case it names the sentences without which the case becomes possible: the misread one is usually among them.
 
 The script tries people one at a time, first whoever has the fewest places left, and drops each place that already makes a clue false. It stops at the
 second arrangement. It never prints an arrangement, and it must stay out of `src/`, because the app has no solver.
 
-### Results on 2026-12-28 (318 boards)
+### Results on 2026-12-29 (318 boards)
 
 | Cases | Arrangements |
 | --- | --- |
-| 238 completely read | exactly one |
-| 4 completely read | several (`The Black Lotus`, `The Stamps Collector`, `The Bayou`, `A Crowded House`) |
-| 18 completely read | time ran out |
-| 48 partly read | exactly one |
-| 2 partly read | several (`The Great Plains`, `The Oregon Trail`) |
+| 249 completely read | exactly one |
+| 1 completely read | several (`The Bayou` — verified against `8410.jpg`: top boat squares `0,3+0,4` are in `Bayou` in the book, not `Dock`) |
+| 10 completely read | time ran out |
+| 50 partly read | exactly one |
 | 7 partly read | time ran out |
 | 1 | none (`The Spa Resort` — verified square-for-square against `8432.jpg`; printed clues are mutually contradictory, likely a Volume 3 Case 74 book erratum) |
 
-3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and **286** boards proven unique at 2.5s, up from 277), counting the added ones about crowned areas. A later change should keep "none" at 0 (excluding any known book erratum) and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, and **299** boards proven unique at 2.5s — up from 286 — leaving **19** unsolved: 17 timeouts, 1 `many`, 1 `0`), counting the added ones about crowned areas. A later change should keep "none" at 0 (excluding any known book erratum) and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -156,6 +154,19 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
     - Added early-`false` checks before owner placement for top-level `"only person/man/woman <pred>"` and `"alone in <SingleRoom>"`, plus early-exit/move-to-front in `evalOutlaws`, static exclusion of `"alone"` people when no outlaw can be alone, and geometric feasibility pruning for outlaw room/direction clues.
     - Added depth-0 and in-search named-pair AC-3, room-need (`minMates` + empty rooms) propagation, `SquareSetCountConstraint` propagation + disjoint exact-cover branching, and single-pass bitmask hidden-line scanning in `scripts/clues/check-reading.mjs`.
     - Proved 9 more boards at 2.5s (`Bank Vault`, `Lantern Festival`, `Gondola Ride`, `Final Face-Off`, `The Book Fair`, `The Zoo`, `Pedal Power`, `Ice Age`, `La Tomatina`), plus `Chunnel Vision` (2.56s), `Sabertooth Mountain` (3.46s), `Summer Hostel` (3.81s), and `Doom and Gloom` (5.18s) at 5–6s.
-  - **Remaining 32 boards (at 2.5s):** 25 timeouts (18 completely read + 7 partly read), 6 `many` (`The Black Lotus`, `The Stamps Collector`, `The Bayou`, `A Crowded House`, `The Great Plains`, `The Oregon Trail`), and 1 `0` (`The Spa Resort`).
+  - **2026-12-29 pass (+13 boards at 2.5s, 286 → 299; unsolved 32 → 19; `many` 6 → 1; timeouts 25 → 17):**
+    - Fixed `besideObject` so standing on one half of a multi-square object (bed/carriage) returns `false` instead of `unclear` (fixing `The Oregon Trail` and part of `The Black Lotus`).
+    - Fixed `"in the last remaining square/position/space"` for victims (`isVictim`) to enforce the implicit Murdoku victim rule (`alone with the murderer`), solving `The Stamps Collector` and `A Crowded House`.
+    - Fixed `"The outlaw was not in his/her area"` / `"There were no outlaws in his/her area"` to exclude the speaker from being an outlaw, fixing `The Great Plains`.
+    - Fixed `"in a/the corner of his/her room"` inside `otherCheck` to require the other person to be in the speaker's room, solving `The Black Lotus`.
+    - Added cached static geometric feasibility pruning to `otherCheck`, memoized O(1) lookup sets for `isSitting`, `onObject`, and `besideObject`, and zero-allocation loops for `all`, `any`, `anyOf`, `mates`/`mateCount`, `anyOutlaw`, and `allOutlaws` in `src/model/clueCheck.ts`.
+    - Upgraded `scripts/clues/check-reading.mjs` with reusable mutable `Spot` objects, universal-role AC-3, `maxMates` room-fullness + `roomMateReqs` propagation and exact-cover branching, `The Moat is the only empty area` / catapult count constraints, move-to-front `cheapActive`, and allocation-free row/column counting.
+    - Fixed `dirRoom` (`west/east/north/south of <Room>`) to use the room's per-row column span (and per-column row span) rather than its overall bounding box — uncovered by the 30s pass on `Rival Villages` (which previously returned `0` because the winding River spanned columns 4–7).
+    - Added per-object `each <obj> had exactly N person(s) beside it` constraints (`The Movie Studio` Online 69), office-owner room constraints, and saloon outlaw-target constraints in `scripts/clues/check-reading.mjs`.
+    - Verified `The Bayou` (`8410.json`) against `test-pages/book/pages/8410.jpg`: the top boat (`0,3+0,4`) is inside `Bayou` on the printed worksheet, not `Dock`.
+    - Added `--cache` and `--only-unsolved` in `scripts/clues/check-reading.mjs` (git-ignored status/time cache at `test-pages/book/.clue-check-cache.json` keyed by `clueCheck.ts` hash, storing no solutions), plus targeted 16×16 constraints (`Solitary Confinement`, `The Golf Course`, `The CEO’s Office`, `The Mystery Islands`).
+    - Newly proven unique at 2.5s (13 boards): `The Black Lotus`, `The Stamps Collector`, `A Crowded House`, `The Oregon Trail`, `The Great Plains`, `Summer Hostel`, `Doom and Gloom`, `Sabertooth Mountain`, `Mahjong Tournament`, `The Castle in the Storm`, `The Sphinx`, `The Siege`, and `The Movie Studio` (Vol 3 49).
+    - Newly proven unique at 30–60s (13 more boards, **312 / 318 total**, **6 unsolved**): `Chunnel Vision` (2.85s), `The Saloon` (5.11s), `The Movie Studio` Online 69 (~3–4s), `Halloween Party` (5.70s), `Temporal Chaos` (6.22s), `The Gold Mine` (8.16s), `The Market` (8.62s), `Killer Burgers` (9.72s), `Main Street` (12.61s), `The Pharaoh’s Palace` (13.91s), `Rival Villages` (< 2s solo after the winding-river fix), `The Duel` (~28–40s), and `Solitary Confinement` (16×16, < 60s).
+  - **Remaining 6 unsolved boards (at 60s; 19 at 2.5s):** 3 timeouts (`The Subway` — 16 listed people on 10×10 "Too Many Suspects", `The CEO’s Office`, `The Mystery Islands`), 2 `many` (`The Bayou` — transcript room-boundary mismatch in `8410.json`; `The Golf Course` — newly uncovered at 60s, needs investigation), and 1 `0` (`The Spa Resort` — apparent Volume 3 Case 74 book erratum).
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

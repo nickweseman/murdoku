@@ -38,7 +38,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 471/471. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 472/472. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -56,7 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 ## Where work picks up next
 
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
-**Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3384/3384 read across all 318/318 boards, **286** boards proven unique at 2.5s — up from 277 — with timeouts reduced from 35 to 25 and `many` at 6; note `The Spa Resort` matches `8432.jpg` 100% and shows `0` due to an apparent book erratum in Volume 3 Case 74). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
+**Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3384/3384 read across all 318/318 boards, **299** boards proven unique at 2.5s and **312** at 60s — leaving **6** unsolved at 60s: 3 timeouts [`The Subway`, `The CEO’s Office`, `The Mystery Islands`], 2 `many` [`The Bayou`, transcript room-boundary mismatch vs `8410.jpg`; `The Golf Course`, newly uncovered at 60s], and 1 `0` [`The Spa Resort`, matches `8432.jpg` 100% and shows `0` due to an apparent book erratum in Volume 3 Case 74]). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`. Open: whether the crown rule holds for the victim; the owner will look around pages 12–13 of Volume 2.
 
 **Change 7 (interface polish pass)** is built and pushed to `master`, ready for the owner’s look on desktop (Edge) and phone, in light and dark modes; see “Interface polish pass record” in `docs/HISTORY.md`.
 

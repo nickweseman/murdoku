@@ -1397,4 +1397,187 @@ describe('checking clues', () => {
     // Carl in Study before Bob is placed -> Bob's clue is already broken
     expect(checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,4').board).broken).toHaveLength(1);
   });
+
+  it('handles beside-same-object, victim last-remaining, outlaw-area exclusion, corner-of-room, and otherCheck feasibility', () => {
+    // 1. Standing on one half of a 2-square bed is not “beside a bed”
+    let gBed = house();
+    gBed = addObject(gBed, 'bed', ['0,0', '0,1'], 'bed1');
+    const bedPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gBed],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was beside a bed.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    expect(checkClues(bedPuzzle, placePerson(emptyBoard(), gBed, 'Ann', '0,0').board).broken).toHaveLength(1);
+    expect(checkClues(bedPuzzle, placePerson(emptyBoard(), gBed, 'Ann', '1,0').board).broken).toHaveLength(0);
+
+    // 2. Victim with “in the last remaining position” must be alone with one other person
+    const vicPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [house()],
+      people: [
+        { id: 'Ann', name: 'Ann', initial: 'A', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
+        { id: 'Bob', name: 'Bob', initial: 'B', color: '#224488', clue: '', gender: 'man', traits: [], isVictim: false },
+        {
+          id: 'Vic',
+          name: 'Vic',
+          initial: 'V',
+          color: '#224488',
+          clue: 'The Victim. He is in the last remaining position.',
+          gender: 'man',
+          traits: [],
+          isVictim: true,
+        },
+      ],
+    };
+    let vbAlone = placePerson(emptyBoard(), vicPuzzle.grids[0]!, 'Vic', '0,0').board;
+    vbAlone = placePerson(vbAlone, vicPuzzle.grids[0]!, 'Ann', '0,4').board;
+    vbAlone = placePerson(vbAlone, vicPuzzle.grids[0]!, 'Bob', '1,5').board;
+    expect(checkClues(vicPuzzle, vbAlone).broken).toHaveLength(1);
+    let vbOk = placePerson(emptyBoard(), vicPuzzle.grids[0]!, 'Vic', '0,0').board;
+    vbOk = placePerson(vbOk, vicPuzzle.grids[0]!, 'Ann', '1,1').board;
+    vbOk = placePerson(vbOk, vicPuzzle.grids[0]!, 'Bob', '0,4').board;
+    expect(checkClues(vicPuzzle, vbOk).broken).toHaveLength(0);
+
+    // 3. “The outlaw was not in his area” excludes the speaker from being the outlaw
+    const outlawPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [house()],
+      generalClues: ['There is 1 outlaw.'],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'The outlaw was not in her area.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: 'Not an outlaw.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    let ob = placePerson(emptyBoard(), outlawPuzzle.grids[0]!, 'Ann', '0,0').board;
+    ob = placePerson(ob, outlawPuzzle.grids[0]!, 'Bob', '0,4').board;
+    // Neither Ann nor Bob can be the outlaw -> broken
+    expect(checkClues(outlawPuzzle, ob).broken.length).toBeGreaterThan(0);
+
+    // 4. “There was someone with glasses in the corner of his room” requires the glasses person in the speaker's room
+    const glassPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [house()],
+      people: [
+        {
+          id: 'Grey',
+          name: 'Grey',
+          initial: 'G',
+          color: '#224488',
+          clue: 'There was someone with glasses in the corner of his room.',
+          gender: 'man',
+          portrait: { kind: 'parts', parts: { glasses: 'none' } },
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Amir',
+          name: 'Amir',
+          initial: 'A',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          portrait: { kind: 'parts', parts: { glasses: 'square' } },
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    // Amir in a corner of Garden (0,5), Grey in Kitchen (1,1) -> different rooms -> broken
+    let gbBad = placePerson(emptyBoard(), glassPuzzle.grids[0]!, 'Grey', '1,1').board;
+    gbBad = placePerson(gbBad, glassPuzzle.grids[0]!, 'Amir', '0,5').board;
+    expect(checkClues(glassPuzzle, gbBad).broken).toHaveLength(1);
+    // Amir in a corner of Kitchen (0,0), Grey in Kitchen (1,1) -> same room -> ok
+    let gbOk = placePerson(emptyBoard(), glassPuzzle.grids[0]!, 'Grey', '1,1').board;
+    gbOk = placePerson(gbOk, glassPuzzle.grids[0]!, 'Amir', '0,0').board;
+    expect(checkClues(glassPuzzle, gbOk).broken).toHaveLength(0);
+
+    // 5. otherCheck geometric feasibility: “One column west of him, there was someone in a chair” fails in col 0
+    let gChair = house();
+    gChair = addObject(gChair, 'chair', ['1,1'], 'ch1');
+    const offsetPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gChair],
+      people: [
+        {
+          id: 'Fabian',
+          name: 'Fabian',
+          initial: 'F',
+          color: '#224488',
+          clue: 'One column west of him, there was someone in a chair.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Kyle',
+          name: 'Kyle',
+          initial: 'K',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    // Chair is only in col 1, so Fabian in col 0 (or col 4) fails immediately before Kyle is placed
+    expect(checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,0').board).broken).toHaveLength(1);
+    expect(checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,4').board).broken).toHaveLength(1);
+    expect(checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,2').board).broken).toHaveLength(0);
+
+    // 6. Winding room direction (“west of the River” / “east of the River”) uses per-row column span, not bounding box
+    const gRiver = createPuzzle(4, 5).grids[0]!;
+    gRiver.rooms = [
+      { id: 'west', name: 'Woods', tint: '#d8e4c8', squares: ['0,0', '0,1', '0,2', '1,0', '1,1', '2,0', '3,0'] },
+      { id: 'river', name: 'River', tint: '#c8dce8', squares: ['0,3', '1,2', '2,1', '3,1'] },
+      { id: 'east', name: 'Plains', tint: '#e8e0c8', squares: ['0,4', '1,3', '1,4', '2,2', '2,3', '2,4', '3,2', '3,3', '3,4'] },
+    ];
+    const riverPuzzle: Puzzle = {
+      ...createPuzzle(4, 5),
+      grids: [gRiver],
+      generalClues: ['There were one people west of the River and one people east of the River.'],
+      people: [
+        { id: 'Ann', name: 'Ann', initial: 'A', color: '#224488', clue: 'She was west of the River.', gender: 'woman', traits: [], isVictim: false },
+        { id: 'Bob', name: 'Bob', initial: 'B', color: '#224488', clue: 'He was east of the River.', gender: 'man', traits: [], isVictim: false },
+      ],
+    };
+    // Row 0 has River at col 3 -> (0,2) IS west of River even though River reaches col 1 in row 3
+    // Row 2 has River at col 1 -> (2,2) IS east of River even though River reaches col 3 in row 0
+    let rb = placePerson(emptyBoard(), gRiver, 'Ann', '0,2').board;
+    rb = placePerson(rb, gRiver, 'Bob', '2,2').board;
+    expect(checkClues(riverPuzzle, rb).broken).toHaveLength(0);
+    // Standing IN the River is neither west nor east of the River
+    let rbIn = placePerson(emptyBoard(), gRiver, 'Ann', '1,2').board;
+    rbIn = placePerson(rbIn, gRiver, 'Bob', '2,2').board;
+    expect(checkClues(riverPuzzle, rbIn).broken.length).toBeGreaterThan(0);
+  });
 });

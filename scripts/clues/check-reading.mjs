@@ -2,6 +2,8 @@
 //
 //   node scripts/clues/check-reading.mjs                    all boards, about 15 seconds
 //   node scripts/clues/check-reading.mjs --case "Title"     one case, with its clues and more time
+//   node scripts/clues/check-reading.mjs --cache            skip boards already proven '1' for current clueCheck.ts
+//   node scripts/clues/check-reading.mjs --only-unsolved    run only boards not yet cached as '1' (updates cache)
 //   node scripts/clues/check-reading.mjs --unread           sentences that aren't read, most common first
 //   node scripts/clues/check-reading.mjs --unproven         read wordings that no proven case contains
 //   node scripts/clues/check-reading.mjs --without REGEX    leaves out sentences that match, to see if they matter
@@ -10,12 +12,16 @@
 // It looks for arrangements in which every clue that was read is true. It never prints one, and it
 // must stay outside the app, which has no solver.
 import { fork } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 // Node runs these TypeScript files as they are.
 import { readClues } from '../../src/model/clueCheck.ts';
+import { termSquares } from '../../src/model/clueWords.ts';
+import { genderFromClue } from '../../src/model/people.ts';
 import { openSquares } from '../../src/model/play.ts';
 
 const { values: options } = parseArgs({
@@ -27,13 +33,35 @@ const { values: options } = parseArgs({
     unread: { type: 'boolean' },
     unproven: { type: 'boolean' },
     unsolved: { type: 'boolean' },
+    cache: { type: 'boolean' },
+    'only-unsolved': { type: 'boolean' },
     part: { type: 'string' },
   },
 });
+const useCache = Boolean((options.cache || options['only-unsolved']) && !options.without);
+const cachePath = join(dirname(options.file), '.clue-check-cache.json');
+const clueCheckHash = createHash('sha256')
+  .update(readFileSync(new URL('../../src/model/clueCheck.ts', import.meta.url)))
+  .digest('hex')
+  .slice(0, 16);
+const loadCache = () => {
+  if (!useCache || !existsSync(cachePath)) return { clueCheckHash, cases: {} };
+  try {
+    const raw = JSON.parse(readFileSync(cachePath, 'utf8'));
+    if (raw?.clueCheckHash === clueCheckHash && raw.cases) return raw;
+  } catch {}
+  return { clueCheckHash, cases: {} };
+};
+const cacheData = loadCache();
+const caseKey = (puzzle) =>
+  `${puzzle.title} (${[puzzle.source.book, puzzle.source.caseNumber].filter(Boolean).join(' ')})`;
 const seconds = Number(options.seconds ?? (options.case ? 20 : 2.5));
-const puzzles = JSON.parse(readFileSync(options.file, 'utf8'))
+const allPuzzles = JSON.parse(readFileSync(options.file, 'utf8'))
   .puzzles.map((entry) => entry.puzzle ?? entry)
   .filter(({ title }) => !options.case || title === options.case);
+const puzzles = options['only-unsolved']
+  ? allPuzzles.filter((p) => cacheData.cases[caseKey(p)]?.result !== '1')
+  : allPuzzles;
 
 /** How many arrangements make every test true: '0', '1', 'many', or 'timeout' when time ran out first. */
 function countArrangements(puzzle, sentences, limit) {
@@ -101,6 +129,30 @@ function countArrangements(puzzle, sentences, limit) {
     else sharedEntries.push(entry);
   }
 
+  // Pre-allocated mutable Spot objects (zero allocations in the search inner loop).
+  const probeSpotOf = new Map(
+    puzzle.people.map((person) => [
+      person.id,
+      { person, gridId: '', square: '', key: '', row: 0, column: 0, room: undefined },
+    ]),
+  );
+  const placedSpotOf = new Map(
+    puzzle.people.map((person) => [
+      person.id,
+      { person, gridId: '', square: '', key: '', row: 0, column: 0, room: undefined },
+    ]),
+  );
+  const setSpot = (map, personId, place) => {
+    const s = map.get(personId);
+    s.gridId = place.gridId;
+    s.square = place.square;
+    s.key = place.key;
+    s.row = place.row;
+    s.column = place.column;
+    s.room = place.room;
+    return s;
+  };
+
   // Pre-filter each person's domain at depth 0, and drop pure unary tests (those that resolve to true on every surviving square of their owner).
   const initialChoices = new Map();
   const droppedUnary = new Set();
@@ -109,7 +161,7 @@ function countArrangements(puzzle, sentences, limit) {
     const kept = [];
     const stillWaiting = new Set();
     for (const place of places) {
-      spots.set(person.id, { person, ...place });
+      spots.set(person.id, setSpot(probeSpotOf, person.id, place));
       let ok = true;
       for (const e of own) {
         const r = e.test(spots);
@@ -145,36 +197,70 @@ function countArrangements(puzzle, sentences, limit) {
     puzzle.people.map((p) => [p.id, ownedBy.get(p.id).filter((e) => !droppedUnary.has(e))]),
   );
 
-  // Sound lower bound on how many room-mates each person must have (used for room-reachability pruning).
+  // Sound lower and upper bounds on how many room-mates each person must have.
   const minMatesMap = new Map();
+  const maxMatesMap = new Map();
   for (const p of puzzle.people) {
     let need = 0;
+    let cap = Infinity;
     for (const raw of p.clue.split(/(?<=[.!?])\s+/)) {
       const s = raw.trim().replace(/[’`]/g, "'");
       if (/\bor\b/i.test(s) || /\bnot with\b/i.test(s) || /\bno (?:man|woman|one|other|outlaw)/i.test(s)) continue;
+      if (
+        /^(?:he|she) was alone(?:\.| in | on | at |$)/i.test(s) &&
+        !/\bwith\b/i.test(s)
+      ) {
+        cap = Math.min(cap, 0);
+      } else if (
+        /\balone with (?:the murderer|a (?:man|woman|suspect)|another (?:man|woman|suspect|person)|someone|somebody|an outlaw|the outlaw|[A-Z][a-z]+)\b/i.test(
+          s,
+        ) &&
+        !/\b(?:two|three|four|and)\b/i.test(s)
+      ) {
+        cap = Math.min(cap, 1);
+      }
       if (/\b(?:alone with|with) three\b/i.test(s)) need = Math.max(need, 3);
       else if (/\b(?:alone with|with) (?:two|a man and a woman|another man and (?:a )?woman)\b/i.test(s)) need = Math.max(need, 2);
       else if (
         /\b(?:alone with|not alone|in a (?:room|area) with|with (?:someone|somebody|a man|a woman|another|an outlaw|the outlaw|the only))\b/i.test(s) ||
-        /\b(?:someone else|another (?:man|woman|person|suspect)) (?:was |in (?:his|her|their) (?:room|area))/i.test(s) ||
+        /\b(?:someone else|another (?:man|woman|person|suspect|guard|prisoner)) (?:was |in (?:his|her|their) (?:room|area|hole))/i.test(s) ||
         /\bthere was an outlaw .+ in (?:his|her|their) (?:room|area)\b/i.test(s) ||
-        /\bin (?:his|her|their) (?:room|area), there was (?:a |another |someone )/i.test(s)
+        /\bin (?:his|her|their) (?:room|area|hole), there was (?:a |another |someone )/i.test(s)
       ) {
         need = Math.max(need, 1);
       }
     }
+    if (p.isVictim && /\bin the last remaining (?:square|position|space)\b/i.test(p.clue)) {
+      need = Math.max(need, 1);
+      cap = Math.min(cap, 1);
+    }
     if (need > 0) minMatesMap.set(p.id, need);
+    if (cap < Infinity) maxMatesMap.set(p.id, cap);
   }
-  const allRoomIds = puzzle.grids.flatMap((g) => g.rooms.map((r) => r.id));
+  let allRoomIds = puzzle.grids.flatMap((g) => g.rooms.map((r) => r.id));
   let exactEmptyRooms;
   for (const rule of [...puzzle.generalClues, ...puzzle.specialRules]) {
     if (/\bno empty (?:rooms?|areas?)\b/i.test(rule)) exactEmptyRooms = 0;
     else {
-      const m = /\bexactly (one|two|three|four|five|six|\d+) empty (?:rooms?|areas?)\b/i.exec(rule);
-      if (m) {
-        const w = m[1].toLowerCase();
-        const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
-        exactEmptyRooms = /^\d+$/.test(w) ? Number(w) : words.indexOf(w);
+      const onlyEmptyM = /^the (.+?) (?:is|was) the only empty (?:room|area)\.?$/i.exec(rule.trim());
+      if (onlyEmptyM) {
+        const target = onlyEmptyM[1].toLowerCase();
+        const excluded = new Set(
+          puzzle.grids.flatMap((g) =>
+            g.rooms.filter((r) => r.name.toLowerCase() === target).map((r) => r.id),
+          ),
+        );
+        if (excluded.size) {
+          allRoomIds = allRoomIds.filter((id) => !excluded.has(id));
+          exactEmptyRooms = 0;
+        }
+      } else {
+        const m = /\bexactly (one|two|three|four|five|six|\d+) empty (?:rooms?|areas?)\b/i.exec(rule);
+        if (m) {
+          const w = m[1].toLowerCase();
+          const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six'];
+          exactEmptyRooms = /^\d+$/.test(w) ? Number(w) : words.indexOf(w);
+        }
       }
     }
   }
@@ -239,7 +325,7 @@ function countArrangements(puzzle, sentences, limit) {
       if (n > 0 && sqSet.size) sqCountConstraints.push({ sqSet, min: n, max: n });
       continue;
     }
-    const exactObjM = /^there (?:was|were) (exactly|at least) (one|two|three|four|five|six|seven|eight|\d+) (?:person|people) (on|in|sitting in|sitting on|beside) (?:a |an )?(.+?)\.?$/i.exec(t);
+    const exactObjM = /^(?:there (?:was|were) )?(exactly|at least) (one|two|three|four|five|six|seven|eight|\d+) (?:person|people) (?:was |were )?(on|in|sitting in|sitting on|beside) (?:a |an )?(.+?)\.?$/i.exec(t);
     if (exactObjM) {
       const n = numWord(exactObjM[2]);
       const prep = exactObjM[3].toLowerCase();
@@ -274,20 +360,246 @@ function countArrangements(puzzle, sentences, limit) {
       const sqSet = objSqSet(['carriage'], true);
       if (sqSet.size) sqCountConstraints.push({ sqSet, min: 2, max: Infinity });
     }
+    if (/^three catapults each had exactly one person beside them\.?$/i.test(t)) {
+      const sqSet = objSqSet(['catapult'], true);
+      if (sqSet.size) sqCountConstraints.push({ sqSet, min: 3, max: 3 });
+    }
+    const eachObjBesideM = /^each (camera|catapult|table|piano|statue|tree|bed|chair) had exactly (one|two|\d+) (?:person|people) beside it\.?$/i.exec(t);
+    if (eachObjBesideM) {
+      const n = numWord(eachObjBesideM[2]);
+      const objType = eachObjBesideM[1].toLowerCase();
+      if (n > 0) {
+        for (const g of puzzle.grids) {
+          const roomOf = new Map(g.rooms.flatMap((r) => r.squares.map((sq) => [sq, r.id])));
+          const open = openSquares(g);
+          for (const o of g.objects) {
+            if (o.type !== objType) continue;
+            const sqSet = new Set();
+            const own = new Set(o.squares);
+            for (const sq of o.squares) {
+              const [r, c] = sq.split(',').map(Number);
+              const oRoom = roomOf.get(sq);
+              for (const [nr, nc] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
+                const nsq = `${nr},${nc}`;
+                if (!own.has(nsq) && open.has(nsq) && roomOf.get(nsq) === oRoom) {
+                  sqSet.add(`${g.id}|${nsq}`);
+                }
+              }
+            }
+            if (sqSet.size) sqCountConstraints.push({ sqSet, min: n, max: n });
+          }
+        }
+      }
+    }
+    if (/all owners occupy their own office/i.test(t)) {
+      for (const g of puzzle.grids) {
+        const open = openSquares(g);
+        for (const r of g.rooms) {
+          if (!/^office$/i.test(r.type ?? '')) continue;
+          const sqSet = new Set(r.squares.filter((sq) => open.has(sq)).map((sq) => `${g.id}|${sq}`));
+          if (sqSet.size) sqCountConstraints.push({ sqSet, min: 1, max: Infinity });
+        }
+      }
+    }
+    if (/odd-numbered holes have an odd number of occupants/i.test(t)) {
+      for (const g of puzzle.grids) {
+        const open = openSquares(g);
+        for (const r of g.rooms) {
+          const hm = /\bhole (\d+)\b/i.exec(r.name);
+          if (!hm || Number(hm[1]) % 2 === 0) continue;
+          const sqSet = new Set(r.squares.filter((sq) => open.has(sq)).map((sq) => `${g.id}|${sq}`));
+          if (sqSet.size) sqCountConstraints.push({ sqSet, min: 1, max: Infinity });
+        }
+      }
+    }
+  }
+  // Exact row/column tightening on mustFill single-grid boards for “Exactly N people were north/south/east/west of him/her.”
+  if (puzzle.grids.length === 1 && fullGridCap) {
+    const g0 = puzzle.grids[0];
+    const officeRows = new Set();
+    for (const r of g0.rooms) {
+      if (!/^office$/i.test(r.type ?? '')) continue;
+      for (const sq of r.squares) officeRows.add(Number(sq.split(',')[0]));
+    }
+    for (const p of puzzle.people) {
+      let cur = initialChoices.get(p);
+      for (const raw of p.clue.split(/(?<=[.!?])\s+/)) {
+        const s = raw.trim().replace(/[’`]/g, "'").replace(/[.!]$/, '');
+        const exactDirM = /^exactly (one|two|three|four|five|six|seven|eight|nine|ten|\d+) (?:person|people) (?:was|were) (north|south|east|west) of (?:him|her|them)$/i.exec(s);
+        if (exactDirM) {
+          const n = numWord(exactDirM[1]);
+          const way = exactDirM[2].toLowerCase();
+          if (n >= 0) {
+            if (way === 'south' && mustFillRows.get(g0.id)) cur = cur.filter((o) => o.row === g0.rows - 1 - n);
+            else if (way === 'north' && mustFillRows.get(g0.id)) cur = cur.filter((o) => o.row === n);
+            else if (way === 'east' && mustFillCols.get(g0.id)) cur = cur.filter((o) => o.column === g0.columns - 1 - n);
+            else if (way === 'west' && mustFillCols.get(g0.id)) cur = cur.filter((o) => o.column === n);
+          }
+        }
+        if (officeRows.size && /exactly one row south of an office owner/i.test(s)) {
+          cur = cur.filter((o) => officeRows.has(o.row - 1));
+        }
+      }
+      if (!cur.length) return '0';
+      initialChoices.set(p, cur);
+    }
+  }
+  // Existential square-set needs implied by outlaw/solitary clues.
+  for (const p of puzzle.people) {
+    if (/someone was in solitary/i.test(p.clue)) {
+      const sqSet = new Set();
+      for (const g of puzzle.grids) {
+        const open = openSquares(g);
+        for (const r of g.rooms) {
+          if (/^solitary$/i.test(r.name)) {
+            for (const sq of r.squares) if (open.has(sq)) sqSet.add(`${g.id}|${sq}`);
+          }
+        }
+      }
+      if (sqSet.size) sqCountConstraints.push({ sqSet, min: 1, max: Infinity });
+    }
+    if (/with an outlaw who was beside the piano/i.test(p.clue)) {
+      const sqSet = objSqSet(['piano'], true);
+      if (sqSet.size) sqCountConstraints.push({ sqSet, min: 1, max: Infinity });
+    }
+    if (/of an outlaw who was on the balcony/i.test(p.clue)) {
+      const sqSet = new Set();
+      for (const g of puzzle.grids) {
+        const open = openSquares(g);
+        for (const r of g.rooms) {
+          if (/^balcony$/i.test(r.name)) {
+            for (const sq of r.squares) if (open.has(sq)) sqSet.add(`${g.id}|${sq}`);
+          }
+        }
+      }
+      if (sqSet.size) sqCountConstraints.push({ sqSet, min: 1, max: Infinity });
+    }
   }
 
-  // Named pairwise constraints (A's clue mentions B by name) for AC-3 arc consistency.
+  // Room-mate predicate requirements: when owner is placed in room R, at least one person in candIds
+  // must occupy a square in room R that is also in sqSet (e.g. carpet, chair, corner, beside TV/window/tree/table).
+  const cornerSqSet = new Set();
+  for (const [gid, set] of termSquares(puzzle, 'corner')) {
+    for (const sq of set) cornerSqSet.add(`${gid}|${sq}`);
+  }
+  const windowSqSet = new Set();
+  for (const [gid, set] of termSquares(puzzle, 'window')) {
+    for (const sq of set) windowSqSet.add(`${gid}|${sq}`);
+  }
+  const predSqSet = (phrase) => {
+    const p = phrase.trim().toLowerCase().replace(/^who was /, '');
+    if (/^(?:on|standing on) (?:a |the )?(?:carpet|rug)$/.test(p)) return objSqSet(['rug', 'carpet'], false);
+    if (/^(?:sitting in|sitting on|in|on) (?:a |the )?chair$/.test(p)) return objSqSet(OBJ_WORDS.chair, false);
+    if (/^(?:on|in|lying on) (?:a |the )?bed$/.test(p)) return objSqSet(['bed'], false);
+    if (/^(?:in|on) (?:a |the )?(?:golf )?cart$/.test(p)) return objSqSet(['golfcart', 'cart'], false);
+    if (/^in (?:a|the) corner$/.test(p)) return cornerSqSet.size ? cornerSqSet : null;
+    if (/^beside (?:a |the )?window$/.test(p)) return windowSqSet.size ? windowSqSet : null;
+    if (/^beside (?:a |the )?(?:tv|television)$/.test(p)) return objSqSet(['television', 'tv'], true);
+    if (/^beside (?:a |the )?tree$/.test(p)) return objSqSet(['tree', 'deadtree', 'christmastree'], true);
+    if (/^beside (?:a |the )?table$/.test(p)) return objSqSet(OBJ_WORDS.table, true);
+    if (/^beside (?:a |the )?piano$/.test(p)) return objSqSet(['piano'], true);
+    if (/^beside (?:a |the )?camera$/.test(p)) return objSqSet(['camera'], true);
+    if (/^beside (?:a |the )?plant$/.test(p)) return objSqSet(['plant'], true);
+    return null;
+  };
+  const candSetFor = (whoText, selfId) => {
+    const w = whoText.trim().toLowerCase();
+    const ids = new Set();
+    for (const p of puzzle.people) {
+      if (p.id === selfId) continue;
+      const g = p.gender ?? genderFromClue(p.clue);
+      if (/^(?:another |a )?woman$/.test(w) || /^a female suspect$/.test(w)) {
+        if (g !== 'woman') continue;
+        if (/suspect/.test(w) && p.isVictim) continue;
+      } else if (/^(?:another |a )?man$/.test(w) || /^a male suspect$/.test(w)) {
+        if (g !== 'man') continue;
+        if (/suspect/.test(w) && p.isVictim) continue;
+      } else if (/^(?:someone|someone else|somebody|a person|at least one person|another person|another suspect)$/.test(w)) {
+        if (/suspect/.test(w) && p.isVictim) continue;
+      } else {
+        return null;
+      }
+      ids.add(p.id);
+    }
+    return ids.size ? ids : null;
+  };
+  const roomMateReqs = new Map();
+  for (const p of puzzle.people) {
+    const reqs = [];
+    for (const raw of p.clue.split(/(?<=[.!?])\s+/)) {
+      const s = raw.trim().replace(/[’`]/g, "'").replace(/[.!]$/, '');
+      if (/\bor\b/i.test(s) || /\bnot\b/i.test(s)) continue;
+      let whoStr, predStr;
+      let m;
+      if ((m = /^(?:there was )?(a woman|another woman|a man|another man|a male suspect|a female suspect|someone else|someone|at least one person) (?:was )?(.+?) in (?:his|her|their) (?:room|area)$/i.exec(s))) {
+        whoStr = m[1]; predStr = m[2];
+      } else if ((m = /^(?:there was )?(a woman|another woman|a man|another man|a male suspect|a female suspect|someone else|someone) in (?:his|her|their) (?:room|area) (?:who was |was )(.+)$/i.exec(s))) {
+        whoStr = m[1]; predStr = m[2];
+      } else if ((m = /^in (?:his|her|their) (?:room|area|hole), (?:there was )?(a woman|another woman|a man|another man|a male suspect|a female suspect|someone else|someone) (?:who was |was )?(.+)$/i.exec(s))) {
+        whoStr = m[1]; predStr = m[2];
+      } else if ((m = /^(?:he|she) was (?:in a (?:room|area)|in the .+? |alone) ?(?:alone )?with (a woman|another woman|a man|another man|someone|somebody) (?:who was )?(.+)$/i.exec(s))) {
+        whoStr = m[1]; predStr = m[2];
+      }
+      if (whoStr && predStr) {
+        const candIds = candSetFor(whoStr, p.id);
+        const sqSet = predSqSet(predStr);
+        if (candIds && sqSet && sqSet.size) reqs.push({ candIds, sqSet });
+      }
+      const wolfM = /^the (woman|man) was the (wolf tamer|hunter|fisher|toolmaker|gatherer)$/i.exec(s);
+      if (wolfM) {
+        const candIds = candSetFor(wolfM[1], p.id);
+        const sqSet = objSqSet(TASK_TYPES[wolfM[2].toLowerCase()], false);
+        if (candIds && sqSet.size) reqs.push({ candIds, sqSet });
+      }
+    }
+    if (reqs.length) roomMateReqs.set(p.id, reqs);
+  }
+
+  // Pairwise constraints for AC-3: named pairs + universal-role pairs (“every/all <role>”).
   const namedPairs = [];
   for (const a of puzzle.people) {
     const aTests = ownActiveMap.get(a.id);
     if (!aTests.length) continue;
+    const isUniversal = /\b(?:every|all)\b/i.test(a.clue);
     for (const b of puzzle.people) {
       if (b === a) continue;
-      if (new RegExp(`\\b${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(a.clue)) {
+      const mentionsName = new RegExp(`\\b${b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(a.clue);
+      if (mentionsName) {
         namedPairs.push([a, b, aTests]);
+      } else if (isUniversal) {
+        const domA = initialChoices.get(a);
+        const domB = initialChoices.get(b);
+        let hasConflict = false;
+        const stepA = Math.max(1, Math.floor(domA.length / 8));
+        const stepB = Math.max(1, Math.floor(domB.length / 8));
+        outer: for (let i = 0; i < domA.length; i += stepA) {
+          spots.set(a.id, setSpot(probeSpotOf, a.id, domA[i]));
+          for (let j = 0; j < domB.length; j += stepB) {
+            if (clash(domA[i], domB[j])) continue;
+            spots.set(b.id, setSpot(probeSpotOf, b.id, domB[j]));
+            for (let t = 0; t < aTests.length; t++) {
+              if (aTests[t].test(spots) === false) {
+                hasConflict = true;
+                break outer;
+              }
+            }
+          }
+        }
+        spots.delete(b.id);
+        spots.delete(a.id);
+        if (hasConflict) namedPairs.push([a, b, aTests]);
       }
     }
   }
+  // Degree score per person (for MRV tie-breaking: fail-first on more constrained people).
+  const degreeOf = new Map(puzzle.people.map((p) => [p.id, ownActiveMap.get(p.id).length]));
+  for (const [a, b] of namedPairs) {
+    degreeOf.set(a.id, degreeOf.get(a.id) + 2);
+    degreeOf.set(b.id, degreeOf.get(b.id) + 2);
+  }
+  for (const [pid] of roomMateReqs) degreeOf.set(pid, degreeOf.get(pid) + 2);
+  for (const [pid] of minMatesMap) degreeOf.set(pid, degreeOf.get(pid) + 1);
+
   // Depth-0 AC-3 on named pairs (runs once, shrinks directional/same-room chains before search starts).
   if (namedPairs.length) {
     let acChanged = true;
@@ -297,12 +609,12 @@ function countArrangements(puzzle, sentences, limit) {
         const domA = initialChoices.get(a);
         const domB = initialChoices.get(b);
         const nextA = domA.filter((pa) => {
-          spots.set(a.id, { person: a, ...pa });
+          spots.set(a.id, setSpot(probeSpotOf, a.id, pa));
           let supported = false;
           for (let i = 0; i < domB.length; i++) {
             const pb = domB[i];
             if (clash(pa, pb)) continue;
-            spots.set(b.id, { person: b, ...pb });
+            spots.set(b.id, setSpot(probeSpotOf, b.id, pb));
             let ok = true;
             for (let t = 0; t < aTests.length; t++) {
               if (aTests[t].test(spots) === false) {
@@ -326,12 +638,12 @@ function countArrangements(puzzle, sentences, limit) {
         }
         const curA = initialChoices.get(a);
         const nextB = domB.filter((pb) => {
-          spots.set(b.id, { person: b, ...pb });
+          spots.set(b.id, setSpot(probeSpotOf, b.id, pb));
           let supported = false;
           for (let i = 0; i < curA.length; i++) {
             const pa = curA[i];
             if (clash(pa, pb)) continue;
-            spots.set(a.id, { person: a, ...pa });
+            spots.set(a.id, setSpot(probeSpotOf, a.id, pa));
             let ok = true;
             for (let t = 0; t < aTests.length; t++) {
               if (aTests[t].test(spots) === false) {
@@ -417,7 +729,7 @@ function countArrangements(puzzle, sentences, limit) {
       const checkHeavy = heavyActive.length > 0 && options.length <= 12;
       const kept = [];
       for (const place of options) {
-        spots.set(person.id, { person, ...place });
+        spots.set(person.id, setSpot(probeSpotOf, person.id, place));
         let ok = true;
         for (let i = 0; i < ownTests.length; i++) {
           if (ownTests[i].test(spots) === false) {
@@ -428,6 +740,11 @@ function countArrangements(puzzle, sentences, limit) {
         if (ok) {
           for (let i = 0; i < cheapActive.length; i++) {
             if (cheapActive[i].test(spots) === false) {
+              if (i > 0) {
+                const tmp = cheapActive[i];
+                cheapActive[i] = cheapActive[0];
+                cheapActive[0] = tmp;
+              }
               ok = false;
               break;
             }
@@ -456,16 +773,16 @@ function countArrangements(puzzle, sentences, limit) {
           const [a, b, aTests] = namedPairs[pi];
           const domA = left.get(a);
           const domB = left.get(b);
-          if (!domA || !domB || domA.length * domB.length > 250) continue;
+          if (!domA || !domB || domA.length * domB.length > 400) continue;
           const nextA = [];
           for (let i = 0; i < domA.length; i++) {
             const pa = domA[i];
-            spots.set(a.id, { person: a, ...pa });
+            spots.set(a.id, setSpot(probeSpotOf, a.id, pa));
             let supported = false;
             for (let j = 0; j < domB.length; j++) {
               const pb = domB[j];
               if (clash(pa, pb)) continue;
-              spots.set(b.id, { person: b, ...pb });
+              spots.set(b.id, setSpot(probeSpotOf, b.id, pb));
               let ok = true;
               for (let t = 0; t < aTests.length; t++) {
                 if (aTests[t].test(spots) === false) {
@@ -491,12 +808,12 @@ function countArrangements(puzzle, sentences, limit) {
           const nextB = [];
           for (let j = 0; j < domB.length; j++) {
             const pb = domB[j];
-            spots.set(b.id, { person: b, ...pb });
+            spots.set(b.id, setSpot(probeSpotOf, b.id, pb));
             let supported = false;
             for (let i = 0; i < curA.length; i++) {
               const pa = curA[i];
               if (clash(pa, pb)) continue;
-              spots.set(a.id, { person: a, ...pa });
+              spots.set(a.id, setSpot(probeSpotOf, a.id, pa));
               let ok = true;
               for (let t = 0; t < aTests.length; t++) {
                 if (aTests[t].test(spots) === false) {
@@ -521,39 +838,91 @@ function countArrangements(puzzle, sentences, limit) {
         }
       }
     }
-    // Room-need propagation: placed people who need mates + exact empty-room rules.
+    // Room-need propagation: placed people who need mates, room fullness, room-mate predicates, and exact empty-room rules.
     if (left.size > 0) {
       let roomChanged = true;
       while (roomChanged) {
         roomChanged = false;
-        // 1. Placed people who require room-mates
+        // 1. Placed people who require room-mates or cap room size (alone / alone with 1)
         for (const s of spots.values()) {
+          if (!s.room) continue;
           const needTotal = minMatesMap.get(s.person.id);
-          if (!needTotal || !s.room) continue;
+          const maxTotal = maxMatesMap.get(s.person.id);
+          const reqs = roomMateReqs.get(s.person.id);
+          if (!needTotal && maxTotal === undefined && !reqs) continue;
           let curMates = 0;
           for (const other of spots.values()) {
             if (other.person.id !== s.person.id && other.room === s.room) curMates++;
           }
-          const need = needTotal - curMates;
-          if (need <= 0) continue;
-          const reach = [];
-          for (const [p, opts] of left) {
-            for (let i = 0; i < opts.length; i++) {
-              if (opts[i].room === s.room) {
-                reach.push(p);
-                break;
+          if (maxTotal !== undefined) {
+            if (curMates > maxTotal) return;
+            if (curMates === maxTotal) {
+              for (const [p, opts] of left) {
+                if (!opts.some((o) => o.room === s.room)) continue;
+                const next = opts.filter((o) => o.room !== s.room);
+                if (!next.length) return;
+                left.set(p, next);
+                roomChanged = true;
               }
             }
           }
-          if (reach.length < need) return;
-          if (reach.length === need) {
-            for (const p of reach) {
-              const cur = left.get(p);
-              const next = cur.filter((o) => o.room === s.room);
-              if (!next.length) return;
-              if (next.length < cur.length) {
-                left.set(p, next);
-                roomChanged = true;
+          if (needTotal && curMates < needTotal) {
+            const need = needTotal - curMates;
+            const reach = [];
+            for (const [p, opts] of left) {
+              for (let i = 0; i < opts.length; i++) {
+                if (opts[i].room === s.room) {
+                  reach.push(p);
+                  break;
+                }
+              }
+            }
+            if (reach.length < need) return;
+            if (reach.length === need) {
+              for (const p of reach) {
+                const cur = left.get(p);
+                const next = cur.filter((o) => o.room === s.room);
+                if (!next.length) return;
+                if (next.length < cur.length) {
+                  left.set(p, next);
+                  roomChanged = true;
+                }
+              }
+            }
+          }
+          if (reqs) {
+            for (let ri = 0; ri < reqs.length; ri++) {
+              const { candIds, sqSet } = reqs[ri];
+              let satisfied = false;
+              for (const other of spots.values()) {
+                if (other.room === s.room && candIds.has(other.person.id) && sqSet.has(other.key)) {
+                  satisfied = true;
+                  break;
+                }
+              }
+              if (satisfied) continue;
+              let onlyP = null;
+              let reachCount = 0;
+              for (const [p, opts] of left) {
+                if (!candIds.has(p.id)) continue;
+                for (let i = 0; i < opts.length; i++) {
+                  if (opts[i].room === s.room && sqSet.has(opts[i].key)) {
+                    onlyP = p;
+                    reachCount++;
+                    break;
+                  }
+                }
+                if (reachCount > 1) break;
+              }
+              if (reachCount === 0) return;
+              if (reachCount === 1) {
+                const cur = left.get(onlyP);
+                const next = cur.filter((o) => o.room === s.room && sqSet.has(o.key));
+                if (!next.length) return;
+                if (next.length < cur.length) {
+                  left.set(onlyP, next);
+                  roomChanged = true;
+                }
               }
             }
           }
@@ -795,9 +1164,12 @@ function countArrangements(puzzle, sentences, limit) {
       }
     }
     let best = null;
+    let bestDeg = -1;
     for (const [person, kept] of left) {
-      if (!best || kept.length < best.length) {
+      const deg = degreeOf.get(person.id) ?? 0;
+      if (!best || kept.length < best.length || (kept.length === best.length && deg > bestDeg)) {
         best = kept.map((place) => [person, place]);
+        bestDeg = deg;
       }
     }
     // Bipartite matching (Hall's condition) on rows and columns for single-grid puzzles (<=30 lines).
@@ -835,7 +1207,7 @@ function countArrangements(puzzle, sentences, limit) {
           ok = false;
           break;
         }
-        spots.set(person.id, { person, ...place });
+        spots.set(person.id, setSpot(placedSpotOf, person.id, place));
         placed.push([person, place]);
         const combined = [...ownActiveMap.get(person.id), ...nextActive];
         const still = [];
@@ -870,30 +1242,62 @@ function countArrangements(puzzle, sentences, limit) {
     let bestDisjoint = false;
     if (fullGridCap && best.length > 1) {
       for (const grid of puzzle.grids) {
-        if (mustFillRows.get(grid.id)) {
-          const used = new Set();
-          for (const s of spots.values()) if (s.gridId === grid.id) used.add(s.row);
-          const byRow = Array.from({ length: grid.rows }, () => []);
-          for (const [person, opts] of left) {
-            for (const pl of opts) if (pl.gridId === grid.id) byRow[pl.row].push([person, pl]);
+        if (mustFillRows.get(grid.id) && grid.rows <= 30) {
+          let usedMask = 0;
+          for (const s of spots.values()) if (s.gridId === grid.id) usedMask |= 1 << s.row;
+          const counts = new Int32Array(grid.rows);
+          for (const opts of left.values()) {
+            for (let i = 0; i < opts.length; i++) {
+              if (opts[i].gridId === grid.id) counts[opts[i].row]++;
+            }
           }
+          let bestR = -1;
+          let bestRC = best.length;
           for (let r = 0; r < grid.rows; r++) {
-            if (used.has(r)) continue;
-            if (!byRow[r].length) return;
-            if (byRow[r].length < best.length) best = byRow[r];
+            if (usedMask & (1 << r)) continue;
+            if (counts[r] === 0) return;
+            if (counts[r] < bestRC) {
+              bestRC = counts[r];
+              bestR = r;
+            }
+          }
+          if (bestR !== -1) {
+            const list = [];
+            for (const [person, opts] of left) {
+              for (let i = 0; i < opts.length; i++) {
+                if (opts[i].gridId === grid.id && opts[i].row === bestR) list.push([person, opts[i]]);
+              }
+            }
+            best = list;
           }
         }
-        if (mustFillCols.get(grid.id)) {
-          const used = new Set();
-          for (const s of spots.values()) if (s.gridId === grid.id) used.add(s.column);
-          const byCol = Array.from({ length: grid.columns }, () => []);
-          for (const [person, opts] of left) {
-            for (const pl of opts) if (pl.gridId === grid.id) byCol[pl.column].push([person, pl]);
+        if (mustFillCols.get(grid.id) && grid.columns <= 30) {
+          let usedMask = 0;
+          for (const s of spots.values()) if (s.gridId === grid.id) usedMask |= 1 << s.column;
+          const counts = new Int32Array(grid.columns);
+          for (const opts of left.values()) {
+            for (let i = 0; i < opts.length; i++) {
+              if (opts[i].gridId === grid.id) counts[opts[i].column]++;
+            }
           }
+          let bestC = -1;
+          let bestCC = best.length;
           for (let c = 0; c < grid.columns; c++) {
-            if (used.has(c)) continue;
-            if (!byCol[c].length) return;
-            if (byCol[c].length < best.length) best = byCol[c];
+            if (usedMask & (1 << c)) continue;
+            if (counts[c] === 0) return;
+            if (counts[c] < bestCC) {
+              bestCC = counts[c];
+              bestC = c;
+            }
+          }
+          if (bestC !== -1) {
+            const list = [];
+            for (const [person, opts] of left) {
+              for (let i = 0; i < opts.length; i++) {
+                if (opts[i].gridId === grid.id && opts[i].column === bestC) list.push([person, opts[i]]);
+              }
+            }
+            best = list;
           }
         }
       }
@@ -939,9 +1343,58 @@ function countArrangements(puzzle, sentences, limit) {
           bestDisjoint = true;
         }
       }
+      // Exact-cover branching on unsatisfied room-mate predicate requirements.
+      for (const s of spots.values()) {
+        if (!s.room) continue;
+        const reqs = roomMateReqs.get(s.person.id);
+        if (!reqs) continue;
+        for (let ri = 0; ri < reqs.length; ri++) {
+          const { candIds, sqSet } = reqs[ri];
+          let satisfied = false;
+          for (const other of spots.values()) {
+            if (other.room === s.room && candIds.has(other.person.id) && sqSet.has(other.key)) {
+              satisfied = true;
+              break;
+            }
+          }
+          if (satisfied) continue;
+          const cands = [];
+          for (const [person, opts] of left) {
+            if (!candIds.has(person.id)) continue;
+            for (let i = 0; i < opts.length; i++) {
+              if (opts[i].room === s.room && sqSet.has(opts[i].key)) cands.push([person, opts[i]]);
+            }
+          }
+          if (!cands.length) return;
+          if (cands.length < best.length) {
+            best = cands;
+            bestDisjoint = true;
+          }
+        }
+      }
+      // Exact-cover branching on must-fill empty rooms (when exactEmptyRooms === 0).
+      if (exactEmptyRooms === 0) {
+        const usedRooms = new Set();
+        for (const s of spots.values()) if (s.room) usedRooms.add(s.room);
+        for (let ri = 0; ri < allRoomIds.length; ri++) {
+          const rid = allRoomIds[ri];
+          if (usedRooms.has(rid)) continue;
+          const cands = [];
+          for (const [person, opts] of left) {
+            for (let i = 0; i < opts.length; i++) {
+              if (opts[i].room === rid) cands.push([person, opts[i]]);
+            }
+          }
+          if (!cands.length) return;
+          if (cands.length < best.length) {
+            best = cands;
+            bestDisjoint = true;
+          }
+        }
+      }
     }
     for (const [next, place] of best) {
-      spots.set(next.id, { person: next, ...place });
+      spots.set(next.id, setSpot(placedSpotOf, next.id, place));
       const combined = [...ownActiveMap.get(next.id), ...activeSharedAndPlaced];
       const nextActive = [];
       let ok = true;
@@ -976,10 +1429,22 @@ function countArrangements(puzzle, sentences, limit) {
 }
 
 function examine(puzzle) {
+  const key = caseKey(puzzle);
   const leaveOut = options.without && new RegExp(options.without, 'i');
   const sentences = readClues(puzzle).sentences.filter(({ text }) => !leaveOut?.test(text));
   const read = sentences.filter(({ test }) => test);
-  const result = countArrangements(puzzle, read, seconds);
+  const unread = sentences.filter(({ test }) => !test);
+  const cached = useCache ? cacheData.cases[key] : undefined;
+  let result;
+  let elapsed = 0;
+  if (cached && cached.result === '1') {
+    result = '1';
+    elapsed = cached.seconds ?? 0;
+  } else {
+    const t0 = Date.now();
+    result = countArrangements(puzzle, read, seconds);
+    elapsed = Number(((Date.now() - t0) / 1000).toFixed(2));
+  }
   // A sentence without which the case becomes possible is the one to look at.
   const suspects =
     result === '0'
@@ -990,6 +1455,7 @@ function examine(puzzle) {
       : [];
   const plain = ({ person, text }) => ({ name: person?.name, text });
   return {
+    key,
     title: puzzle.title,
     source: [puzzle.source.book, puzzle.source.caseNumber].filter(Boolean).join(' '),
     peopleCount: puzzle.people.length,
@@ -997,8 +1463,9 @@ function examine(puzzle) {
     isOutlaw: [...puzzle.generalClues, ...puzzle.specialRules].some((r) => /outlaw/i.test(r)),
     names: [...puzzle.people, ...puzzle.grids.flatMap(({ rooms }) => rooms)].map((x) => x.name),
     result,
+    elapsed,
     read: read.map(plain),
-    unread: sentences.filter(({ test }) => !test).map(plain),
+    unread: unread.map(plain),
     suspects: suspects.map(plain),
   };
 }
@@ -1073,13 +1540,27 @@ function shape(text, names) {
     .replace(/\b(north|south|east|west)\b/g, 'WAY');
 }
 
+const saveCache = (cases) => {
+  if (!useCache) return;
+  const next = { clueCheckHash, cases: { ...cacheData.cases } };
+  for (const c of cases) {
+    const prev = next.cases[c.key];
+    // Never overwrite a previously proven '1' with a shorter-timeout 'timeout'.
+    if (prev?.result === '1' && c.result === 'timeout') continue;
+    next.cases[c.key] = { result: c.result, seconds: c.elapsed, unread: c.unread.length };
+  }
+  writeFileSync(cachePath, JSON.stringify(next, null, 2) + '\n', 'utf8');
+};
+
 const parts = options.case ? 1 : Math.max(1, Math.min(6, cpus().length - 2));
 if (options.part !== undefined) {
   process.send(puzzles.filter((_, i) => i % parts === Number(options.part)).map(examine), () =>
     process.exit(0),
   );
 } else if (parts === 1) {
-  report(puzzles.map(examine));
+  const out = puzzles.map(examine);
+  saveCache(out);
+  report(out);
 } else {
   const self = fileURLToPath(import.meta.url);
   const results = await Promise.all(
@@ -1094,5 +1575,7 @@ if (options.part !== undefined) {
         }),
     ),
   );
-  report(results.flat());
+  const flat = results.flat();
+  saveCache(flat);
+  report(flat);
 }
