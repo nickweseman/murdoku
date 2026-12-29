@@ -1173,4 +1173,136 @@ describe('checking clues', () => {
     uniqBoard = placePerson(uniqBoard, gRooms, 'Bob', '3,4').board;
     expect(checkClues(uniqPuzzle, uniqBoard).broken).toHaveLength(1);
   });
+
+  it('handles 4-square vertex cats, monotonic glyphs, room-mate/direction early pruning, and Area 51 prototypes', () => {
+    // 1. 4-square Egyptian vertex cat: standing on one of the 4 cat squares counts as beside the cat; outside squares do not
+    let gCat = house();
+    gCat = addObject(gCat, 'cat', ['0,0', '0,1', '1,0', '1,1'], 'cat1');
+    const catPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gCat],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was beside the cat.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    expect(checkClues(catPuzzle, placePerson(emptyBoard(), gCat, 'Ann', '0,0').board).fits).toBe(1);
+    expect(checkClues(catPuzzle, placePerson(emptyBoard(), gCat, 'Ann', '0,2').board).broken).toHaveLength(1);
+
+    // 2. Glyph of Anubis returns waiting (not fits) while people remain unplaced
+    let gGlyph = house();
+    gGlyph = addObject(gGlyph, 'anubissymbol', ['0,0'], 'anubis1');
+    const glyphPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gGlyph],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+      specialRules: ['glyph of Anubis: Anyone on this square must be alone.'],
+    };
+    const partialGlyph = checkClues(glyphPuzzle, placePerson(emptyBoard(), gGlyph, 'Ann', '3,4').board);
+    expect(partialGlyph.waiting).toHaveLength(1);
+    expect(partialGlyph.fits).toBe(0);
+
+    // 3. Early pruning for room-mate predicate (no TV in Ann's room -> broken immediately) and direction bounds (south of Bob in row 0 -> broken)
+    let gTv = house();
+    gTv = addObject(gTv, 'television', ['0,4'], 'tv1');
+    const earlyPuzzle: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [gTv],
+      people: [
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was in a room with someone who was beside a TV.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: 'He was south of Ann.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+    };
+    // Ann in Kitchen (no TV) -> broken immediately even before Bob is placed
+    expect(checkClues(earlyPuzzle, placePerson(emptyBoard(), gTv, 'Ann', '1,1').board).broken).toHaveLength(1);
+    // Bob in row 0 (top row, cannot be south of anyone) -> broken immediately
+    expect(checkClues(earlyPuzzle, placePerson(emptyBoard(), gTv, 'Bob', '0,3').board).broken).toHaveLength(1);
+
+    // 4. Area 51 Classified Prototypes: Prototype 1 puts a chair at (0,1) in Secret Hangar (offset 0,3 -> 0,4); Prototype 2 blocks (0,4)
+    const mainGrid: Grid = {
+      ...house(),
+      id: 'main',
+      name: 'Area 51',
+      rooms: house().rooms.map((r, i) => (i === 1 ? { ...r, name: 'Secret Hangar' } : r)),
+    };
+    const mkProto = (id: string, objs: Grid['objects']): Grid => ({
+      ...createPuzzle(3, 3).grids[0]!,
+      id,
+      name: id,
+      objects: objs,
+    });
+    const p1 = mkProto('Prototype 1', [{ id: 'c1', type: 'chair', squares: ['0,1'], rotation: 0, flipped: false, layer: 1 }]);
+    const p2 = mkProto('Prototype 2', [{ id: 't1', type: 'table', squares: ['0,1'], rotation: 0, flipped: false, layer: 1, canBeOccupied: false }]);
+    const p3 = mkProto('Prototype 3', [{ id: 't2', type: 'table', squares: ['0,1'], rotation: 0, flipped: false, layer: 1, canBeOccupied: false }]);
+    const p4 = mkProto('Prototype 4', [{ id: 't3', type: 'table', squares: ['0,1'], rotation: 0, flipped: false, layer: 1, canBeOccupied: false }]);
+    const a51: Puzzle = {
+      ...createPuzzle(6, 6),
+      grids: [mainGrid, p1, p2, p3, p4],
+      people: [
+        {
+          id: 'Greg',
+          name: 'Greg',
+          initial: 'G',
+          color: '#224488',
+          clue: 'He was in the Secret Hangar. He was sitting in a chair.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
+      ],
+      specialRules: [
+        'Classified Prototypes: According to the suspects’ clues, only one of these four Prototypes can fit in the Secret Hangar. Find out which Prototype is really there, then place the objects in the Secret Hangar accordingly.',
+      ],
+    };
+    // Secret Hangar starts at (0,3), so Prototype 1's chair at (0,1) maps to (0,4)
+    expect(checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,4').board).broken).toHaveLength(0);
+    expect(checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,3').board).broken.length).toBeGreaterThan(0);
+  });
 });

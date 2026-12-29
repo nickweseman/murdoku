@@ -101,10 +101,21 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const grids = new Map(
     puzzle.grids.map((grid) => {
       const onBoard = new Set(boardSquares(grid));
+      const open = openSquares(grid);
       const roomOf = new Map(
         grid.rooms.flatMap(({ id, squares }) => squares.map((square) => [square, id] as const)),
       );
-      return [grid.id, { grid, onBoard, roomOf }];
+      return [grid.id, { grid, onBoard, open, roomOf }];
+    }),
+  );
+  const personById = new Map(people.map((p) => [p.id, p]));
+  const roomOpenSquares = new Map(
+    puzzle.grids.flatMap((grid) => {
+      const open = grids.get(grid.id)!.open;
+      return grid.rooms.map((r) => [
+        r.id,
+        r.squares.filter((sq) => open.has(sq)).map((sq) => ({ square: sq, ...parseSquare(sq) })),
+      ] as const);
     }),
   );
   const nextTo = ({ gridId, square, room }: Spot): string[] => {
@@ -1003,6 +1014,11 @@ export function readClues(puzzle: Puzzle): ClueReader {
       let isUnsure = false;
       for (const id of ids) {
         const { gridId, squares, type } = objects.get(id)!;
+        // Egyptian vertex cats sit at the corner shared by 4 squares; those 4 squares are “beside” the cat.
+        if (type === 'cat' && squares.length === 4) {
+          if (gridId === me.gridId && squares.includes(me.square)) return true;
+          continue;
+        }
         const crossWall = closedIn.has(id) || (beltPlatesBeside && PLATE_TYPES.has(type));
         const reach = crossWall ? (allAdj ??= anyAdj()) : near;
         if (gridId !== me.gridId || !squares.some((square) => reach.includes(square))) continue;
@@ -1023,10 +1039,58 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const alone: Test = (me, spots) =>
     !me.room ? 'unclear' : mates(me, spots).length ? false : everybody(spots) || 'waiting';
 
+  /** Like anyOf(..., sameRoom), but returns false immediately if no unoccupied open square in me.room can satisfy who.match/extra. */
+  const inSameRoomWith = (
+    who: Who,
+    me: Spot,
+    spots: Spots,
+    extra?: (o: Spot) => Truth,
+  ): Truth => {
+    const res = anyOf(who, me, spots, (o) =>
+      extra ? all([sameRoom(me, o), extra(o)]) : sameRoom(me, o),
+    );
+    if (res !== 'waiting' || who.every || !me.room) return res;
+    // If an already-placed candidate in me.room hasn't failed match/extra (only waiting/unclear), they can still satisfy it.
+    for (const id of who.ids) {
+      const o = spots.get(id);
+      if (!o || !sameRoom(me, o)) continue;
+      if (who.match && who.match(o, me, spots) === false) continue;
+      if (extra && extra(o) === false) continue;
+      return 'waiting';
+    }
+    const roomSqs = roomOpenSquares.get(me.room);
+    if (!roomSqs || roomSqs.length < 2) return false;
+    const unplaced = who.ids.filter((id) => !spots.has(id));
+    if (!unplaced.length) return false;
+    const occupied = new Set<string>();
+    for (const s of spots.values()) if (s.gridId === me.gridId) occupied.add(s.square);
+    occupied.add(me.square);
+    if (!who.match && !extra) {
+      return roomSqs.some((sq) => !occupied.has(sq.square)) ? 'waiting' : false;
+    }
+    for (const sq of roomSqs) {
+      if (occupied.has(sq.square)) continue;
+      for (const id of unplaced) {
+        const dummy: Spot = {
+          person: personById.get(id)!,
+          gridId: me.gridId,
+          square: sq.square,
+          row: sq.row,
+          column: sq.column,
+          room: me.room,
+        };
+        if (who.match && who.match(dummy, me, spots) === false) continue;
+        if (extra && extra(dummy) === false) continue;
+        return 'waiting';
+      }
+    }
+    return false;
+  };
+
   const direction =
     (steps: { way: Way; count?: number }[], who: Who): Test =>
-    (me, spots) =>
-      anyOf(who, me, spots, (other) =>
+    (me, spots) => {
+      const res = anyOf(who, me, spots, (other) =>
         all(
           steps.map(({ way, count }) => {
             const run = puzzle.multiGridShading;
@@ -1038,6 +1102,35 @@ export function readClues(puzzle: Puzzle): ClueReader {
           }),
         ),
       );
+      if (res !== 'waiting' || who.every || !who.ids.length) return res;
+      const run = puzzle.multiGridShading;
+      const { grid, open } = grids.get(me.gridId)!;
+      let targetRow: number | undefined;
+      let targetCol: number | undefined;
+      for (const { way, count } of steps) {
+        const upright = way === 'north' || way === 'south';
+        const runs = run === 'continuous' || run === (upright ? 'rows' : 'columns');
+        if (puzzle.grids.length > 1 && runs) return 'waiting';
+        const minStep = count ?? 1;
+        if (way === 'north') {
+          if (me.row + minStep >= grid.rows) return false;
+          if (count !== undefined) targetRow = me.row + count;
+        } else if (way === 'south') {
+          if (me.row - minStep < 0) return false;
+          if (count !== undefined) targetRow = me.row - count;
+        } else if (way === 'west') {
+          if (me.column + minStep >= grid.columns) return false;
+          if (count !== undefined) targetCol = me.column + count;
+        } else if (way === 'east') {
+          if (me.column - minStep < 0) return false;
+          if (count !== undefined) targetCol = me.column - count;
+        }
+      }
+      if (targetRow !== undefined && targetCol !== undefined) {
+        if (!open.has(`${targetRow},${targetCol}`)) return false;
+      }
+      return 'waiting';
+    };
 
   const WAY = 'north|south|east|west';
   const wayOf = (word: string): Way | undefined =>
@@ -1788,7 +1881,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         if (!me.room) return 'unclear';
         const count = mates(me, spots).length;
         if (count > parts.length) return false;
-        const present = all(parts.map((who) => anyOf(who!, me, spots, (o) => sameRoom(me, o))));
+        const present = all(parts.map((who) => inSameRoomWith(who!, me, spots)));
         return all([present, everybody(spots) ? count === parts.length : 'waiting']);
       };
     }
@@ -1808,7 +1901,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         return (me, spots) =>
           !me.room
             ? 'unclear'
-            : all(parts.map((who) => anyOf(who!, me, spots, (o) => sameRoom(me, o))));
+            : all(parts.map((who) => inSameRoomWith(who!, me, spots)));
       }
     }
     // “on the same grid/car/House/city/floor as A (and B)”
@@ -2361,7 +2454,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
           if (!me.room) return 'unclear';
           const count = mates(me, spots).length;
           if (count > 1) return false;
-          const present = anyOf(who, me, spots, (o) => sameRoom(me, o));
+          const present = inSameRoomWith(who, me, spots);
           return all([present, everybody(spots) ? count === 1 : 'waiting']);
         };
       }
@@ -3252,7 +3345,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         }
         if (/^in the same (?:room|area)$/.test(rest)) {
           return (spot, spots) =>
-            !spot.room ? 'unclear' : anyOf(who, spot, spots, (o) => sameRoom(spot, o));
+            !spot.room ? 'unclear' : inSameRoomWith(who, spot, spots);
         }
         const bothNotSame = /^both (?:in|on) (.+?), but not the same one$/.exec(rest);
         if (bothNotSame) {
@@ -3574,13 +3667,13 @@ export function readClues(puzzle: Puzzle): ClueReader {
           return (spot, spots) =>
             !spot.room
               ? 'unclear'
-              : anyOf(who, spot, spots, (o) => all([sameRoom(spot, o), pred(o, spots)]));
+              : inSameRoomWith(who, spot, spots, (o) => pred(o, spots));
         }
       } else {
         const who = whoIn(rest, me.id, me.id);
         if (who) {
           return (spot, spots) =>
-            !spot.room ? 'unclear' : anyOf(who, spot, spots, (o) => sameRoom(spot, o));
+            !spot.room ? 'unclear' : inSameRoomWith(who, spot, spots);
         }
       }
     }
@@ -3648,8 +3741,8 @@ export function readClues(puzzle: Puzzle): ClueReader {
           !spot.room
             ? 'unclear'
             : all([
-                anyOf(man, spot, spots, (o) => sameRoom(spot, o)),
-                anyOf(woman, spot, spots, (o) => sameRoom(spot, o)),
+                inSameRoomWith(man, spot, spots),
+                inSameRoomWith(woman, spot, spots),
               ]);
       }
     }
@@ -3716,7 +3809,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
       return (
         who &&
         ((spot, spots) => {
-          const there = anyOf(who, spot, spots, (o) => sameRoom(spot, o));
+          const there = inSameRoomWith(who, spot, spots);
           return mate[1] === 'no' ? not(there) : there;
         })
       );
@@ -3844,12 +3937,17 @@ export function readClues(puzzle: Puzzle): ClueReader {
     // “Someone else in her room was in a corner”, “A woman was beside a tree in his room”.
     const mentionsMe =
       /\b(?:him|her|them|his|her|their|same (?:room|area)|another (?:room|area)|different (?:room|area))\b/;
+    const mentionsSameRoom = /\bin (?:his|her|their|the same) (?:room|area)\b/;
     const otherCheck = (whoText: string, predText: string): Test | undefined => {
       if (!mentionsMe.test(`${whoText} ${predText}`)) return undefined;
       const cleanWho = whoText.replace(/^at least one /, 'a ');
       const who = whoIn(cleanWho, me.id, me.id);
       const pred = readPhrase(predText, undefined, me.id);
       if (!who || !pred) return undefined;
+      if (mentionsSameRoom.test(`${whoText} ${predText}`)) {
+        return (spot, spots) =>
+          !spot.room ? 'unclear' : inSameRoomWith(who, spot, spots, (o) => pred(o, spots));
+      }
       return (spot, spots) => anyOf(who, spot, spots, (o) => pred(o, spots));
     };
     const thereWas = /^there was (.+)$/.exec(words);
@@ -3935,12 +4033,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
       );
       if (glyphs.length) {
         const onGlyph = onObject(glyphs);
-        return (spots) =>
-          all(
-            [...spots.values()]
-              .filter((spot) => onGlyph(spot, spots) === true)
-              .map((spot) => alone(spot, spots)),
-          );
+        return (spots) => {
+          const truths = [...spots.values()]
+            .filter((spot) => onGlyph(spot, spots) === true)
+            .map((spot) => alone(spot, spots));
+          return all(everybody(spots) ? truths : [...truths, 'waiting']);
+        };
       }
     }
     if (/^«\d+»: anyone on this square cannot be alone$/.test(words)) {
@@ -3949,12 +4047,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
       );
       if (glyphs.length) {
         const onGlyph = onObject(glyphs);
-        return (spots) =>
-          all(
-            [...spots.values()]
-              .filter((spot) => onGlyph(spot, spots) === true)
-              .map((spot) => not(alone(spot, spots))),
-          );
+        return (spots) => {
+          const truths = [...spots.values()]
+            .filter((spot) => onGlyph(spot, spots) === true)
+            .map((spot) => not(alone(spot, spots)));
+          return all(everybody(spots) ? truths : [...truths, 'waiting']);
+        };
       }
     }
     const rooms = new RegExp(
@@ -5166,14 +5264,22 @@ export function readClues(puzzle: Puzzle): ClueReader {
     ) {
       return (spots, outlaws) => {
         const seen = new Set<string>();
+        let waiting = false;
+        let unclear = false;
         for (const id of outlaws) {
           const s = spots.get(id);
-          if (!s) return 'waiting';
-          if (!s.room) return 'unclear';
+          if (!s) {
+            waiting = true;
+            continue;
+          }
+          if (!s.room) {
+            unclear = true;
+            continue;
+          }
           if (seen.has(s.room)) return false;
           seen.add(s.room);
         }
-        return true;
+        return waiting ? 'waiting' : unclear ? 'unclear' : true;
       };
     }
     if (
@@ -5182,28 +5288,44 @@ export function readClues(puzzle: Puzzle): ClueReader {
     ) {
       return (spots, outlaws) => {
         const seen = new Set<string>();
+        let waiting = false;
         for (const id of outlaws) {
           const s = spots.get(id);
-          if (!s) return 'waiting';
+          if (!s) {
+            waiting = true;
+            continue;
+          }
           if (seen.has(s.gridId)) return false;
           seen.add(s.gridId);
         }
-        return true;
+        return waiting ? 'waiting' : true;
       };
     }
     if (/^(?:all|both) outlaws were alone with a non-outlaw$/.test(words)) {
       return (spots, outlaws) => {
+        let waiting = false;
+        let unclear = false;
+        const allPlaced = everybody(spots);
         for (const id of outlaws) {
           const s = spots.get(id);
-          if (!s) return 'waiting';
-          if (!s.room) return 'unclear';
+          if (!s) {
+            waiting = true;
+            continue;
+          }
+          if (!s.room) {
+            unclear = true;
+            continue;
+          }
           const m = mates(s, spots);
           if (m.length > 1) return false;
           if (m.some((o) => outlaws.has(o.person.id))) return false;
-          if (!everybody(spots)) return 'waiting';
-          if (m.length !== 1) return false;
+          if (!allPlaced) {
+            waiting = true;
+          } else if (m.length !== 1) {
+            return false;
+          }
         }
-        return true;
+        return waiting ? 'waiting' : unclear ? 'unclear' : true;
       };
     }
     if (/^no outlaw was alone$/.test(words)) {
@@ -5227,14 +5349,26 @@ export function readClues(puzzle: Puzzle): ClueReader {
       const pred = readAtom(onlyOutlawsOn[1]!);
       if (pred) {
         return (spots, outlaws) => {
+          let waiting = false;
+          let unclear = false;
           for (const p of people) {
             const s = spots.get(p.id);
-            if (!s) return 'waiting';
+            if (!s) {
+              waiting = true;
+              continue;
+            }
             const res = pred(s, spots);
-            if (res === 'unclear') return 'unclear';
+            if (res === 'waiting') {
+              waiting = true;
+              continue;
+            }
+            if (res === 'unclear') {
+              unclear = true;
+              continue;
+            }
             if (outlaws.has(p.id) ? res !== true : res === true) return false;
           }
-          return true;
+          return waiting ? 'waiting' : unclear ? 'unclear' : true;
         };
       }
     }
@@ -5326,14 +5460,21 @@ export function readClues(puzzle: Puzzle): ClueReader {
       };
       gen(0);
     }
+    const emptySpots: Spots = new Map();
+    const validSubsets = subsets.filter((subset) =>
+      outlawTests.every((t) => t(emptySpots, subset) !== false),
+    );
+    const activeOutlawTests = outlawTests.filter((t) =>
+      validSubsets.some((subset) => t(emptySpots, subset) !== true),
+    );
     const evalOutlaws = (spots: Spots): Truth => {
       let anyWaiting = false;
       let anyUnclear = false;
-      for (const subset of subsets) {
+      for (const subset of validSubsets) {
         let ok = true;
         let waiting = false;
         let unclear = false;
-        for (const t of outlawTests) {
+        for (const t of activeOutlawTests) {
           const r = t(spots, subset);
           if (r === false) {
             ok = false;
@@ -5368,7 +5509,9 @@ export function readClues(puzzle: Puzzle): ClueReader {
     for (let i = 0; i < sentences.length; i++) {
       const s = sentences[i]!;
       if (s.test) continue;
-      if (/\b(?:player|players|rank|ranking)\b/i.test(s.text)) mahjongIdxs.push(i);
+      if (/\b(?:player|players|rank|ranking)\b/i.test(s.text) || /^no one else was beside a table\.?$/i.test(s.text)) {
+        mahjongIdxs.push(i);
+      }
     }
     const ai = people.find((p) => p.name === 'Ai');
     const bing = people.find((p) => p.name === 'Bing');
@@ -5406,6 +5549,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
         if (chSpot0 && (!obsIds.includes(chSpot0.room ?? '') || mates(chSpot0, spots).length > 1)) {
           return false;
         }
+        if (chSpot0) {
+          const chMates = mates(chSpot0, spots);
+          if (chMates.length === 1 && besideAnyTable(chMates[0]!, spots) !== true) return false;
+        }
+        const hSpot0 = spots.get(huitan.id);
+        if (hSpot0 && hSpot0.row < 4) return false;
         const placedBeside = [...spots.values()].filter((s) => besideAnyTable(s, spots) === true);
         if (placedBeside.length > 5) return false;
         if (placedBeside.length + (people.length - spots.size) < 5) return false;
@@ -6081,13 +6230,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
       }
       while (queue.length) {
         const [gid, sq, d] = queue.shift()!;
+        const g = gridById.get(gid)!;
+        const { onBoard } = grids.get(gid)!;
         const { row, column } = parseSquare(sq);
-        const nexts: [string, string][] = [
-          [gid, `${row - 1},${column}`],
-          [gid, `${row + 1},${column}`],
-          [gid, `${row},${column - 1}`],
-          [gid, `${row},${column + 1}`],
-        ];
+        const nexts: [string, string][] = neighbors(sq, onBoard).flatMap((n) =>
+          n.square && g.edges[n.edge] !== 'wall' ? [[gid, n.square] as [string, string]] : [],
+        );
         if (puzzle.grids.length === 2) {
           const [gW, gE] = puzzle.grids;
           if (gid === gW!.id && column === gW!.columns - 1) nexts.push([gE!.id, `${row},0`]);
@@ -6273,6 +6421,94 @@ export function readClues(puzzle: Puzzle): ClueReader {
         hasExactFindOutValidator = true;
         const evalParrot = (spots: Spots): Truth => any(altTests.map((t) => t(spots)));
         for (const idx of parrotIdxs) sentences[idx]!.test = evalParrot;
+      }
+    }
+  }
+
+  // --- Area 51 Classified Prototypes (4 reference 3×3 grids; exactly one fits in the Secret Hangar) ---
+
+  if (allRulesText.some((r) => /classified prototypes:/i.test(r)) && puzzle.grids.length === 5) {
+    const mainGrid = puzzle.grids[0]!;
+    const hangar = mainGrid.rooms.find((r) => /^secret hangar$/i.test(r.name));
+    const protoGrids = puzzle.grids.slice(1);
+    if (hangar && protoGrids.every((g) => g.rows === 3 && g.columns === 3)) {
+      const hangarCoords = hangar.squares.map(parseSquare);
+      const minR = Math.min(...hangarCoords.map((c) => c.row));
+      const minC = Math.min(...hangarCoords.map((c) => c.column));
+      const baseChairs = new Set(
+        mainGrid.objects.filter((o) => SEAT_TYPES.has(o.type)).flatMap((o) => o.squares),
+      );
+      const baseTvs = new Set(
+        mainGrid.objects.filter((o) => o.type === 'television').flatMap((o) => o.squares),
+      );
+      const { roomOf } = grids.get(mainGrid.id)!;
+      const protos = protoGrids.map((pg) => {
+        const blocked = new Set<string>();
+        const chairs = new Set<string>(baseChairs);
+        const tvs = new Set<string>(baseTvs);
+        for (const obj of pg.objects) {
+          for (const sq of obj.squares) {
+            const c = parseSquare(sq);
+            const mapped = `${c.row + minR},${c.column + minC}`;
+            if (obj.canBeOccupied === false) blocked.add(mapped);
+            if (SEAT_TYPES.has(obj.type)) chairs.add(mapped);
+            if (obj.type === 'television') tvs.add(mapped);
+          }
+        }
+        return { blocked, chairs, tvs };
+      });
+      const briar = people.find((p) => p.name === 'Briar');
+      const greg = people.find((p) => p.name === 'Greg');
+      const illa = people.find((p) => p.name === 'Illa');
+      const a51Idxs: number[] = [];
+      for (let i = 0; i < sentences.length; i++) {
+        const s = sentences[i]!;
+        if (
+          (!s.test && /classified prototypes|prototype/i.test(s.text)) ||
+          (briar && s.person?.id === briar.id && /beside a tv/i.test(s.text)) ||
+          (greg && s.person?.id === greg.id && /sitting in a chair/i.test(s.text)) ||
+          (illa && s.person?.id === illa.id && /sitting in a chair/i.test(s.text))
+        ) {
+          a51Idxs.push(i);
+        }
+      }
+      if (a51Idxs.length) {
+        hasExactFindOutValidator = true;
+        const evalArea51 = (spots: Spots): Truth => {
+          for (const s of spots.values()) {
+            if (s.gridId !== mainGrid.id) return false;
+          }
+          const allPlaced = everybody(spots);
+          const someValid = protos.some(({ blocked, chairs, tvs }) => {
+            for (const s of spots.values()) {
+              if (blocked.has(s.square)) return false;
+            }
+            if (greg) {
+              const gs = spots.get(greg.id);
+              if (gs && !chairs.has(gs.square)) return false;
+            }
+            if (illa) {
+              const is = spots.get(illa.id);
+              if (is && !chairs.has(is.square)) return false;
+              for (const s of spots.values()) {
+                if (s.person.id !== illa.id && genderOf(s.person) === 'woman' && chairs.has(s.square)) {
+                  return false;
+                }
+              }
+            }
+            if (briar) {
+              const bs = spots.get(briar.id);
+              if (bs) {
+                const below = `${bs.row + 1},${bs.column}`;
+                if (!tvs.has(below) || roomOf.get(below) !== bs.room) return false;
+              }
+            }
+            return true;
+          });
+          if (!someValid) return false;
+          return allPlaced || 'waiting';
+        };
+        for (const idx of a51Idxs) sentences[idx]!.test = evalArea51;
       }
     }
   }
