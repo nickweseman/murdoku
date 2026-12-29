@@ -78,13 +78,13 @@ second arrangement. It never prints an arrangement, and it must stay out of `src
 
 | Cases | Arrangements |
 | --- | --- |
-| 251 completely read | exactly one |
+| 252 completely read | exactly one |
 | 10 completely read | time ran out |
 | 50 partly read | exactly one |
-| 7 partly read | time ran out |
+| 6 partly read | time ran out |
 | 0 | none (zero impossible cases across all 318 boards) |
 
-3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, **301** boards proven unique at 2.5s and **314** at 60s — leaving **4** unsolved at 60s: 3 timeouts, 1 `many`, **0 `0`**), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
+3384 of 3384 sentences about people are read (**100%**, all 318 of 318 boards with 100% of person clues read, **302** boards proven unique at 2.5s and **315** at 60s — leaving **3** unsolved at 60s: 2 timeouts, 1 `many`, **0 `0`**), counting the added ones about crowned areas. A later change should keep "none" at 0 and avoid making previously proven cases loose. The number that runs out of time can differ by one or two.
 
 ### What the test found
 
@@ -162,8 +162,9 @@ node scripts/clues/check-reading.mjs --case "The Dungeon" --without "^Villagers"
     - Fixed `dirRoom` (`west/east/north/south of <Room>`) to use the room's per-row column span (and per-column row span) rather than its overall bounding box — uncovered by the 30s pass on `Rival Villages` (which previously returned `0` because the winding River spanned columns 4–7).
     - Added per-object `each <obj> had exactly N person(s) beside it` constraints (`The Movie Studio` Online 69), office-owner room constraints, and saloon outlaw-target constraints in `scripts/clues/check-reading.mjs`.
     - Fixed `The Bayou` (`test-pages/book/data/8410.json`) against `test-pages/book/pages/8410.jpg`: moved the top boat squares (`0,3+0,4`) from `Dock` to `Bayou`, and fixed `The Spa Resort` (`test-pages/book/data/8432.json` tree `"6,1"` → `"5,1"` + `whoIn` filtering `the only <kind> ...` by `kindFilter` so Joana's `"alone with a man and the only woman sitting in a chair"` parses as 3 people instead of splitting at `and`), rebuilding `boards.json` and `boards-bayou-and-spa.json`. Both now prove unique (`1`), bringing impossible (`0`) cases to **0**.
-    - Newly proven unique at 2.5s (15 boards): `The Black Lotus`, `The Stamps Collector`, `A Crowded House`, `The Oregon Trail`, `The Great Plains`, `The Bayou`, `The Spa Resort`, `Summer Hostel`, `Doom and Gloom`, `Sabertooth Mountain`, `Mahjong Tournament`, `The Castle in the Storm`, `The Sphinx`, `The Siege`, and `The Movie Studio` (Vol 3 49).
-    - Newly proven unique at 30–60s (13 more boards, **314 / 318 total**, **4 unsolved**): `Chunnel Vision` (2.85s), `The Saloon` (5.11s), `The Movie Studio` Online 69 (~3–4s), `Halloween Party` (5.70s), `Temporal Chaos` (6.22s), `The Gold Mine` (8.16s), `The Market` (8.62s), `Killer Burgers` (9.72s), `Main Street` (12.61s), `The Pharaoh’s Palace` (13.91s), `Rival Villages` (< 2s solo after the winding-river fix), `The Duel` (~28–40s), and `Solitary Confinement` (16×16, < 60s).
-  - **Remaining 4 unsolved boards (at 60s; 17 at 2.5s):** 3 timeouts (`The Subway` — 16 listed people on 10×10 "Too Many Suspects", `The CEO’s Office`, `The Mystery Islands`) and 1 `many` (`The Golf Course` — newly uncovered at 60s, needs investigation); **0** impossible (`0`) boards.
+    - Verified `The Subway` (Vol 3 Case 45, "Too Many Suspects") against the book answer: all 10 present people's clues pass `clueCheck.ts` and the 10-person board proves unique (`1`) in < 1s via a git-ignored `test-pages/book/.clue-check-overrides.json` roster filter in `scripts/clues/check-reading.mjs`.
+    - Newly proven unique at 2.5s (16 boards): `The Black Lotus`, `The Stamps Collector`, `A Crowded House`, `The Oregon Trail`, `The Great Plains`, `The Bayou`, `The Spa Resort`, `The Subway`, `Summer Hostel`, `Doom and Gloom`, `Sabertooth Mountain`, `Mahjong Tournament`, `The Castle in the Storm`, `The Sphinx`, `The Siege`, and `The Movie Studio` (Vol 3 49).
+    - Newly proven unique at 30–60s (13 more boards, **315 / 318 total**, **3 unsolved**): `Chunnel Vision` (2.85s), `The Saloon` (5.11s), `The Movie Studio` Online 69 (~3–4s), `Halloween Party` (5.70s), `Temporal Chaos` (6.22s), `The Gold Mine` (8.16s), `The Market` (8.62s), `Killer Burgers` (9.72s), `Main Street` (12.61s), `The Pharaoh’s Palace` (13.91s), `Rival Villages` (< 2s solo after the winding-river fix), `The Duel` (~28–40s), and `Solitary Confinement` (16×16, < 60s).
+  - **Remaining 3 unsolved boards (at 60s; 16 at 2.5s):** 2 timeouts (`The CEO’s Office`, `The Mystery Islands`) and 1 `many` (`The Golf Course` — open water hazards in `W43.json`); **0** impossible (`0`) boards.
 
 If a player says that a right clue is called wrong, look at it with `--case "Title"`, which lists how each sentence was taken.

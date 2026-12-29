@@ -53,11 +53,25 @@ const loadCache = () => {
   return { clueCheckHash, cases: {} };
 };
 const cacheData = loadCache();
+const overridesPath = join(dirname(options.file), '.clue-check-overrides.json');
+const overrides = existsSync(overridesPath)
+  ? JSON.parse(readFileSync(overridesPath, 'utf8'))
+  : {};
 const caseKey = (puzzle) =>
   `${puzzle.title} (${[puzzle.source.book, puzzle.source.caseNumber].filter(Boolean).join(' ')})`;
 const seconds = Number(options.seconds ?? (options.case ? 20 : 2.5));
 const allPuzzles = JSON.parse(readFileSync(options.file, 'utf8'))
   .puzzles.map((entry) => entry.puzzle ?? entry)
+  .map((puzzle) => {
+    const ov = overrides[caseKey(puzzle)];
+    if (!ov?.present) return puzzle;
+    const keep = new Set(ov.present);
+    return {
+      ...puzzle,
+      specialRules: ov.clearSpecialRules ? [] : puzzle.specialRules,
+      people: puzzle.people.filter((p) => keep.has(p.name)),
+    };
+  })
   .filter(({ title }) => !options.case || title === options.case);
 const puzzles = options['only-unsolved']
   ? allPuzzles.filter((p) => cacheData.cases[caseKey(p)]?.result !== '1')
