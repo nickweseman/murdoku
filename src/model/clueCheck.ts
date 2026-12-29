@@ -6173,6 +6173,22 @@ export function readClues(puzzle: Puzzle): ClueReader {
       }
     }
     if (ownerRuleIdxs.length) {
+      const officeBounds = new Map(
+        officeRoomIds.map((rid) => {
+          const sqs = roomOpenSquares.get(rid) ?? [];
+          let minR = Infinity,
+            maxR = -Infinity,
+            minC = Infinity,
+            maxC = -Infinity;
+          for (const sq of sqs) {
+            if (sq.row < minR) minR = sq.row;
+            if (sq.row > maxR) maxR = sq.row;
+            if (sq.column < minC) minC = sq.column;
+            if (sq.column > maxC) maxC = sq.column;
+          }
+          return [rid, { minR, maxR, minC, maxC }] as const;
+        }),
+      );
       const evalOfficeOwners = (spots: Spots): Truth => {
         const byOffice = new Map<string, Spot[]>();
         for (const rid of officeRoomIds) byOffice.set(rid, []);
@@ -6183,7 +6199,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         let emptyOffices = 0;
         for (const list of byOffice.values()) if (!list.length) emptyOffices++;
         if (emptyOffices > rem) return false;
-        // Early checks for placed Aylin/Carter
+        // Early checks for placed Aylin, Carter, Flora, Irene, Jolly
         for (const pid of ownerWomanMateIds) {
           const me = spots.get(pid);
           if (me && (!me.room || !officeRoomIds.includes(me.room))) return false;
@@ -6191,6 +6207,41 @@ export function readClues(puzzle: Puzzle): ClueReader {
         for (const pid of withCeoIds) {
           const me = spots.get(pid);
           if (me && (!me.room || !ceoRoomIds.includes(me.room))) return false;
+        }
+        for (const pid of oneRowSouthIds) {
+          const me = spots.get(pid);
+          if (me) {
+            let can = false;
+            for (const b of officeBounds.values()) {
+              if (b.minR <= me.row - 1 && b.maxR >= me.row - 1) {
+                can = true;
+                break;
+              }
+            }
+            if (!can) return false;
+          }
+        }
+        for (const { pid, n, way } of countDirSpecs) {
+          const me = spots.get(pid);
+          if (!me) continue;
+          let must = 0;
+          let can = 0;
+          for (const b of officeBounds.values()) {
+            if (way === 'south') {
+              if (b.minR > me.row) must++;
+              if (b.maxR > me.row) can++;
+            } else if (way === 'north') {
+              if (b.maxR < me.row) must++;
+              if (b.minR < me.row) can++;
+            } else if (way === 'west') {
+              if (b.maxC < me.column) must++;
+              if (b.minC < me.column) can++;
+            } else if (way === 'east') {
+              if (b.minC > me.column) must++;
+              if (b.maxC > me.column) can++;
+            }
+          }
+          if (must > n || can < n) return false;
         }
         if (!everybody(spots)) return 'waiting';
         if (emptyOffices > 0) return false;
