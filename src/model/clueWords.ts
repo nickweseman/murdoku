@@ -248,7 +248,6 @@ const ALSO: Record<string, string[]> = {
   present: ['gift'],
   casket: ['coffin'],
   clock: ['clock'],
-  cactus: ['cacti'],
   sign: ['signpost'],
   mud: ['puddle', 'mud', 'mud puddle'],
   waterpuddle: ['puddle'],
@@ -316,6 +315,9 @@ const ALSO: Record<string, string[]> = {
   tombstone: ['gravestone', 'grave'],
   sphinx: ['statue'],
   canopicjar: ['jar'],
+  cactus: ['cacti'],
+  tee: ['golf tee'],
+  painting: ['framed painting'],
   ...Object.fromEntries(['palm', 'cherrytree', 'deadtree'].map((id) => [id, ['tree']])),
   bonsai: ['tree', 'penjing'],
   ...Object.fromEntries(['rowboat', 'motorboat', 'yacht'].map((id) => [id, ['boat']])),
@@ -368,7 +370,16 @@ function dictionary(puzzle: Puzzle) {
     const words = phrase(name);
     // A name of one letter would match far too much.
     if (words.length < 2) return;
-    const forms = kind === 'people' ? [words] : [words, `${words}s`, `${words}es`];
+    const hasTag = /(?:^| )(?:[a-z]|\d+)$/.test(words);
+    const forms =
+      kind === 'people' || hasTag
+        ? [words]
+        : [
+            words,
+            `${words}s`,
+            `${words}es`,
+            ...(words.endsWith('y') ? [`${words.slice(0, -1)}ies`] : []),
+          ];
     for (const form of forms) {
       const list = at(form)[kind];
       if (!list.includes(id)) list.push(id);
@@ -446,8 +457,10 @@ export function clueSegments(puzzle: Puzzle, clue: string): ClueSegment[] {
       const people = groups.get(spoken) ?? (words[0]!.capital ? match.people : []);
       const { term, rooms, objects, grids } = match;
       if (!term && !(rooms.length + objects.length + grids.length + people.length)) continue;
+      let end = words.at(-1)!.end;
+      if (clue.slice(words[0]!.start, end).includes('(') && clue[end] === ')') end++;
       push(words[0]!.start);
-      push(words.at(-1)!.end, { ...match, people });
+      push(end, { ...match, people });
       taken = length;
     }
     i += taken || 1;
@@ -456,8 +469,14 @@ export function clueSegments(puzzle: Puzzle, clue: string): ClueSegment[] {
   return segments;
 }
 
-const FIRST = { row: ['top'], column: ['leftmost'] };
-const LAST = { row: ['last', 'bottom'], column: ['last', 'rightmost'] };
+const FIRST = {
+  row: ['top', 'northmost', 'northernmost'],
+  column: ['leftmost', 'westmost', 'westernmost'],
+};
+const LAST = {
+  row: ['last', 'bottom', 'southmost', 'southernmost'],
+  column: ['last', 'rightmost', 'eastmost', 'easternmost'],
+};
 
 function lineAt(
   [first = '', second = '']: string[],
