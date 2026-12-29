@@ -9,6 +9,7 @@ import {
   furnishedSquares,
   gridSquare,
   marginTexts,
+  markLayout,
   markSquares,
   openSquares,
   shownMarks,
@@ -84,8 +85,8 @@ interface Props {
   onPress?: () => void;
   onMark?: (squares: string[], action: MarkAction) => void;
   onChoose?: (squares: string[], on: boolean) => void;
-  /** Also called when the tool had nothing to do there. */
-  onTap?: (square: string, shift: boolean) => void;
+  /** Also called when the tool had nothing to do there. `point` is 0..1 inside the square. */
+  onTap?: (square: string, shift: boolean, point?: { x: number; y: number }) => void;
   onHold?: (square: string) => void;
   onBlocked?: (name: string) => void;
   /** Whether room names can be tapped. Otherwise a tap goes to the square underneath. */
@@ -114,9 +115,21 @@ const SLOP = 7;
 const HOLD_MS = 480;
 
 type Gesture =
-  | { kind: 'stroke'; action: MarkAction | undefined; tool: MarkTool; label?: RoomLabel }
+  | {
+      kind: 'stroke';
+      action: MarkAction | undefined;
+      tool: MarkTool;
+      label?: RoomLabel;
+      point?: { x: number; y: number };
+    }
   | { kind: 'choose'; on: boolean; label?: RoomLabel }
-  | { kind: 'tap'; square?: string; label?: RoomLabel; margin?: ['rows' | 'columns', number] }
+  | {
+      kind: 'tap';
+      square?: string;
+      point?: { x: number; y: number };
+      label?: RoomLabel;
+      margin?: ['rows' | 'columns', number];
+    }
   | { kind: 'pan'; view: View }
   | { kind: 'pinch'; start: Pinch }
   | { kind: 'done' };
@@ -222,8 +235,9 @@ export function PlayBoard(props: Props) {
     }
     const names = event.button === 0 && (props.namesOpen || event.shiftKey);
     const label = names ? labelAt(labels, at) : undefined;
+    const point = { x: at.x - Math.floor(at.x), y: at.y - Math.floor(at.y) };
     if ((tool === 'tap' || event.shiftKey) && event.button === 0) {
-      gesture.current = { kind: 'tap', square, label };
+      gesture.current = { kind: 'tap', square, point, label };
       return;
     }
     if (tool === 'squares' && event.button === 0) {
@@ -234,7 +248,7 @@ export function PlayBoard(props: Props) {
     // The right button puts an X down whatever the tool is.
     const markTool: MarkTool = event.button === 2 ? 'x' : (tool as MarkTool);
     const action = begin(markTool, square);
-    gesture.current = { kind: 'stroke', action, tool: markTool, label };
+    gesture.current = { kind: 'stroke', action, tool: markTool, label, point };
     if (!label) setStroke({ squares: [square], action });
     if (event.button === 0 && (markTool === 'mark' || markTool === 'strike') && ownerId) {
       holding.current = setTimeout(() => {
@@ -309,7 +323,7 @@ export function PlayBoard(props: Props) {
       case 'tap':
         if (moved.current) return;
         if (current.margin) return props.onMargin?.(...current.margin, shift);
-        return current.square && props.onTap?.(current.square, shift);
+        return current.square && props.onTap?.(current.square, shift, current.point);
       case 'choose':
         return done && props.onChoose?.(done.squares, current.on);
       case 'stroke': {
@@ -325,7 +339,7 @@ export function PlayBoard(props: Props) {
           !grid.missing.includes(first!) &&
           (done.squares.length === 1 || current.tool === 'erase')
         ) {
-          props.onTap?.(first!, false);
+          props.onTap?.(first!, false, current.point);
         }
       }
     }
@@ -541,11 +555,9 @@ export function Marks(props: {
   const shows = (id: string) =>
     marks.owners[id] && (struckAs === 'struck' || marks.owners[id] === 'possible');
   const shown = marks.x ? [] : [...owners.values()].filter(({ id }) => shows(id));
-  const across = shown.length < 2 ? 1 : shown.length < 5 ? 2 : shown.length < 10 ? 3 : 4;
-  const down = Math.max(1, Math.ceil(shown.length / across));
+  const { across, position } = markLayout(shown.length, marks.symbols.length > 0);
   // Small letters, because these are only possible. Whoever is placed gets a large capital.
   const size = [0, 0.46, 0.37, 0.29, 0.23][across]! * factor(look.markSize, 0.65, 1.5);
-  const room = marks.symbols.length ? 0.76 : 0.94;
   return (
     <g transform={`translate(${column} ${row})`}>
       {marks.x && (
@@ -568,10 +580,11 @@ export function Marks(props: {
         </g>
       )}
       {shown.map((owner, i) => {
-        const x = 0.04 + (0.92 / across) * ((i % across) + 0.5);
-        const y = 0.03 + (room / down) * (Math.floor(i / across) + 0.5);
+        const { x, y } = position(i);
         const gone = marks.owners[owner.id] === 'eliminated';
         const fontSize = owner.mark.length > 1 ? size * 0.74 : size;
+        const fill =
+          marks.colors?.[owner.id] ?? (look.markColor === 'own' ? owner.color : look.markColor);
         return (
           <g key={owner.id} opacity={gone ? 0.5 : 1}>
             <text
@@ -582,7 +595,7 @@ export function Marks(props: {
               fontSize={fontSize}
               fontFamily={fontCss(look.markFont)}
               fontWeight={WEIGHTS[look.markWeight] + (owner.id === ownerId ? 200 : 0)}
-              fill={look.markColor === 'own' ? owner.color : look.markColor}
+              fill={fill}
               stroke="#fff"
               strokeWidth={size * 0.2}
               strokeLinejoin="round"

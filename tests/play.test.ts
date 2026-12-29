@@ -15,12 +15,14 @@ import {
   fillSquares,
   hiddenByEdit,
   marginTexts,
+  markAtPoint,
   marksAt,
   markSquares,
   namedInClue,
   placePerson,
   rowTarget,
   setMargin,
+  setMarkColor,
   shadedSquares,
   shownMarks,
   squaresBetween,
@@ -507,5 +509,59 @@ describe('initials under an X', () => {
     const options = { ownerId: andy, symbol: 'star' as const };
     expect(startAction(crossed, grid, '3,3', 'mark', options)).toBeUndefined();
     expect(startAction(crossed, grid, '3,4', 'mark', options)).toMatchObject({ on: true });
+  });
+});
+
+describe('per-letter color on a square', () => {
+  it('sets, resets, survives strike, clears on remove, and validates in attemptSchema', () => {
+    const { puzzle, grid, andy, irene } = setup();
+    let board = stroke(emptyBoard(), grid, ['3,3'], 'mark', { ownerId: andy });
+    board = stroke(board, grid, ['3,3'], 'mark', { ownerId: irene });
+
+    const colored = setMarkColor(board, grid, '3,3', andy, '#12ab34');
+    expect(marksAt(colored, grid, '3,3')?.colors).toEqual({ [andy]: '#12ab34' });
+    // Setting the same color is a no-op so undo doesn't record empty steps.
+    expect(setMarkColor(colored, grid, '3,3', andy, '#12ab34')).toBe(colored);
+    // Attempt with per-letter color validates and supports undo/redo.
+    const a0 = createAttempt(puzzle);
+    const a1 = play(a0, colored, 'Colored letter');
+    expect(attemptSchema.safeParse(a1).success).toBe(true);
+    expect(marksAt(undoPlay(a1).board, grid, '3,3')).toBeUndefined();
+    expect(marksAt(redoPlay(undoPlay(a1)).board, grid, '3,3')?.colors).toEqual({
+      [andy]: '#12ab34',
+    });
+
+    // Striking and restoring keeps the custom color.
+    const struck = stroke(colored, grid, ['3,3'], 'strike', { ownerId: andy });
+    expect(marksAt(struck, grid, '3,3')?.colors).toEqual({ [andy]: '#12ab34' });
+    const restored = stroke(struck, grid, ['3,3'], 'strike', { ownerId: andy });
+    expect(marksAt(restored, grid, '3,3')?.colors).toEqual({ [andy]: '#12ab34' });
+
+    // Removing the mark drops its custom color and removes the empty colors map.
+    const removed = stroke(colored, grid, ['3,3'], 'mark', { ownerId: andy });
+    expect(marksAt(removed, grid, '3,3')?.colors).toBeUndefined();
+
+    // Resetting to default removes only that owner's override.
+    const both = setMarkColor(colored, grid, '3,3', irene, '#ff00aa');
+    const resetOne = setMarkColor(both, grid, '3,3', andy, undefined);
+    expect(marksAt(resetOne, grid, '3,3')?.colors).toEqual({ [irene]: '#ff00aa' });
+    const resetAll = setMarkColor(resetOne, grid, '3,3', irene, undefined);
+    expect(marksAt(resetAll, grid, '3,3')?.colors).toBeUndefined();
+    expect(setMarkColor(resetAll, grid, '3,3', irene, undefined)).toBe(resetAll);
+
+    // Ignored under an X or when the owner has no mark on that square.
+    const crossed = markSquares(colored, grid, ['3,3'], { tool: 'x', on: true }).board;
+    expect(setMarkColor(crossed, grid, '3,3', andy, '#000000')).toBe(crossed);
+    expect(setMarkColor(colored, grid, '4,4', andy, '#000000')).toBe(colored);
+  });
+
+  it('picks the nearest letter when multiple letters share a square', () => {
+    expect(markAtPoint([], false, { x: 0.5, y: 0.5 })).toBeUndefined();
+    expect(markAtPoint(['a'], false, { x: 0.1, y: 0.1 })).toBe('a');
+    // 4 letters lay out in a 2x2 grid: a top-left, b top-right, c bottom-left, d bottom-right.
+    expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.25, y: 0.25 })).toBe('a');
+    expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.75, y: 0.25 })).toBe('b');
+    expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.25, y: 0.75 })).toBe('c');
+    expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.75, y: 0.75 })).toBe('d');
   });
 });

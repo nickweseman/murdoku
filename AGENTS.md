@@ -38,7 +38,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 469/469. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 471/471. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -133,6 +133,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - A floor on a square can carry how it varies: `grass~ds1` is a type, then tone, size and turn (`readFloor`). Never compare `Grid.floors` with a type
   directly. The usual look has no such ending, so older boards are unchanged. Never rename the letters.
 - `Room.labelLook` (font, size) is optional. An app from before 2026-12-28 can't read a board that has it, until it is updated.
+- `SquareMarks.colors` (optional per-owner hex color override on a single square) is stored in `BoardState.marks`, so it participates in undo/redo, tries, thumbnails, print, export, and sync. Removing or erasing an owner's mark on that square drops its color override; striking keeps it. Tapping a possible letter when nobody is selected opens `MarkColorSheet`. An app from before 2026-12-29 can't read an attempt that has `colors`, until it is updated.
 - Letters on the board come from `fonts.ts`: two fonts of the app, the rest from the device. Marks are drawn in lowercase and placed people in
   capitals only on screen; the saved initial doesn't change. `placedLook` replaced the setting `placedAs`, so everybody starts with capitals.
 - `clueCheck.ts` turns each clue sentence into a test of the placements. Wording it doesn't know must stay unread (`test` missing), never half read. After a

@@ -2,7 +2,13 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Assets } from '../../model/assets.ts';
 import type { AttemptState } from '../../lib/useAttempt.ts';
 import { readPref, writePref } from '../../lib/prefs.ts';
-import { SYMBOLS, type BoardState, type RuleTarget, type Symbol } from '../../model/attempt.ts';
+import {
+  SYMBOLS,
+  type BoardState,
+  type RuleTarget,
+  type SquareMarks,
+  type Symbol,
+} from '../../model/attempt.ts';
 import { parseSquare } from '../../model/geometry.ts';
 import { neighborGrid, roomTitle } from '../../model/grids.ts';
 import { typedInitial } from '../../model/initials.ts';
@@ -14,6 +20,7 @@ import {
   crossLines,
   fillSquares,
   marginTexts,
+  markAtPoint,
   markKey,
   markSquares,
   marksAt,
@@ -23,6 +30,7 @@ import {
   placePerson,
   rowTarget,
   setMargin,
+  setMarkColor,
   shadedSquares,
   startAction,
   targetSquares,
@@ -30,6 +38,7 @@ import {
   type MarkAction,
   type MarkTool,
 } from '../../model/play.ts';
+import { PERSON_COLORS } from '../../model/people.ts';
 import type { Grid, Person, Puzzle } from '../../model/puzzle.ts';
 import { pointedPeople, termById, termSquares } from '../../model/clueWords.ts';
 import { celebrate, snap } from '../../lib/feedback.ts';
@@ -41,6 +50,7 @@ import { ClueText, type PointedWord } from './ClueText.tsx';
 import { boardSquares, roomAt } from '../../model/rooms.ts';
 import { targetName, toggleTarget } from '../../model/rules.ts';
 import { annotate, boardAt, boardOfTry, jumpTo, play } from '../../model/session.ts';
+import { ColorField } from '../ColorField.tsx';
 import { GridSlot, GridTabs, useGridView } from '../GridTabs.tsx';
 import { Icon, type IconName } from '../Icon.tsx';
 import { Sheet, sheetOpen } from '../Sheet.tsx';
@@ -128,6 +138,7 @@ const HOLD_ERASER_MS = 600;
 type Dialog =
   | { kind: 'room'; roomId: string }
   | { kind: 'margin'; gridId: string; side: 'rows' | 'columns'; line: number }
+  | { kind: 'markColor'; gridId: string; square: string; ownerId: string }
   | { kind: 'cross'; personId: string }
   | { kind: 'clear' | 'restart' };
 
@@ -397,6 +408,31 @@ export function Player(props: {
     );
   };
 
+  const visibleMarks = (marks: SquareMarks | undefined) =>
+    !marks || marks.x
+      ? []
+      : [...owners.values()].filter(
+          ({ id }) =>
+            marks.owners[id] && (look.struckAs === 'struck' || marks.owners[id] === 'possible'),
+        );
+
+  const openMarkColor = (on: Grid, square: string, point?: { x: number; y: number }) => {
+    if (placedAt(live, on, square) || !openSquares(on).has(square)) return false;
+    const marks = marksAt(live, on, square);
+    const shown = visibleMarks(marks);
+    if (shown.length === 0) return false;
+    const hit =
+      (point &&
+        markAtPoint(
+          shown.map((o) => o.id),
+          marks!.symbols.length > 0,
+          point,
+        )) ??
+      shown[0]!.id;
+    setDialog({ kind: 'markColor', gridId: on.id, square, ownerId: hit });
+    return true;
+  };
+
   const apply = (on: Grid, square: string, markTool: MarkTool) => {
     const action = startAction(live, on, square, markTool, {
       ownerId: markTool === 'erase' && !eraseOwner ? undefined : ownerId,
@@ -404,7 +440,13 @@ export function Player(props: {
       symbol,
     });
     if (action) mark(on, [square], action);
-    else if (!ownerId && markTool !== 'x' && markTool !== 'symbol') {
+    else if (
+      !ownerId &&
+      (markTool === 'mark' || markTool === 'strike') &&
+      openMarkColor(on, square)
+    ) {
+      return;
+    } else if (!ownerId && markTool !== 'x' && markTool !== 'symbol') {
       setMessage('Choose a person first.');
     }
   };
@@ -703,7 +745,7 @@ export function Player(props: {
           }}
           onMark={(squares, action) => mark(g, squares, action)}
           onChoose={(squares, on) => choose(g, squares, on)}
-          onTap={(square, shift) => {
+          onTap={(square, shift, point) => {
             if (picking || shift) {
               return pick({ kind: 'square', gridId: g.id, square: markKey(g, square) });
             }
@@ -717,6 +759,9 @@ export function Player(props: {
             if (there && owners.has(there)) {
               setOwnerId(there);
               return openNote(there);
+            }
+            if (!ownerId && (tool === 'mark' || tool === 'strike')) {
+              if (openMarkColor(g, square, point)) return;
             }
             if (!ownerId && tool !== 'x' && tool !== 'symbol') {
               setMessage('Choose a person first.');
@@ -1023,6 +1068,21 @@ export function Player(props: {
             )
           );
         })()}
+      {dialog?.kind === 'markColor' &&
+        (() => {
+          const markGrid = puzzle.grids.find((g) => g.id === dialog.gridId);
+          return (
+            markGrid && (
+              <MarkColorSheet
+                context={context}
+                grid={markGrid}
+                square={dialog.square}
+                initialOwnerId={dialog.ownerId}
+                onClose={() => setDialog(undefined)}
+              />
+            )
+          );
+        })()}
       {dialog?.kind === 'cross' && (
         <Sheet title="X the row and column?" onClose={() => setDialog(undefined)}>
           <p>
@@ -1218,6 +1278,92 @@ function MarginSheet(props: {
         <button className="button primary px-3">Save label</button>
       </form>
       <FillButton context={context} target={target} owner={owner} onDone={onClose} />
+    </Sheet>
+  );
+}
+
+function MarkColorSheet(props: {
+  context: PlayContext;
+  grid: Grid;
+  square: string;
+  initialOwnerId: string;
+  onClose: () => void;
+}) {
+  const { context, grid, square, onClose } = props;
+  const look = useSettings();
+  const marks = marksAt(context.attempt.board, grid, square);
+  const shown =
+    !marks || marks.x
+      ? []
+      : [...context.owners.values()].filter(
+          ({ id }) =>
+            marks.owners[id] && (look.struckAs === 'struck' || marks.owners[id] === 'possible'),
+        );
+  const [selectedId, setSelectedId] = useState(props.initialOwnerId);
+  const active = shown.find((o) => o.id === selectedId) ?? shown[0];
+  if (!active || !marks) return null;
+
+  const custom = marks.colors?.[active.id];
+  const fallback = look.markColor === 'own' ? active.color : look.markColor;
+  const current = custom ?? fallback;
+  const at: RuleTarget = { kind: 'square', gridId: grid.id, square: markKey(grid, square) };
+  const where = targetName(context.puzzle, at);
+  const letter = active.mark.toLowerCase();
+
+  const applyColor = (color?: string) => {
+    context.step(
+      (board) => setMarkColor(board, grid, square, active.id, color),
+      color
+        ? `Colored ${active.name}’s letter in ${where}`
+        : `Reset ${active.name}’s letter color in ${where}`,
+    );
+  };
+
+  return (
+    <Sheet title={`${active.name} (“${letter}”)`} onClose={onClose}>
+      {shown.length > 1 && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Letters in this square">
+          {shown.map((item) => {
+            const color =
+              marks.colors?.[item.id] ?? (look.markColor === 'own' ? item.color : look.markColor);
+            return (
+              <button
+                key={item.id}
+                className="chip"
+                aria-pressed={item.id === active.id}
+                onClick={() => setSelectedId(item.id)}
+              >
+                <span style={{ color, fontWeight: 700 }}>{item.mark.toLowerCase()}</span>{' '}
+                <span>{item.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <fieldset>
+        <legend className="mb-1 text-sm text-(--text-muted)">Color for this letter only</legend>
+        <div className="grid grid-cols-8 gap-1.5">
+          {PERSON_COLORS.map((color, i) => (
+            <button
+              key={color}
+              className="swatch"
+              style={{ background: color }}
+              aria-label={`Color ${i + 1}`}
+              aria-pressed={current.toLowerCase() === color.toLowerCase()}
+              onClick={() => applyColor(color)}
+            />
+          ))}
+        </div>
+        <ColorField label="Any color" value={current} onSave={(color) => applyColor(color)} />
+      </fieldset>
+      <div className="flex justify-between gap-2">
+        <button className="button px-3" disabled={!custom} onClick={() => applyColor(undefined)}>
+          Reset to default
+        </button>
+        <button className="button primary px-4" onClick={onClose}>
+          Done
+        </button>
+      </div>
     </Sheet>
   );
 }

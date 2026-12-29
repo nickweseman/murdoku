@@ -161,6 +161,14 @@ export function startAction(
 
 const NO_MARKS: SquareMarks = { owners: {}, x: false, symbols: [] };
 
+function withoutColor(marks: SquareMarks, ownerId: string): SquareMarks {
+  if (!marks.colors || !(ownerId in marks.colors)) return marks;
+  const { [ownerId]: _, ...rest } = marks.colors;
+  if (Object.keys(rest).length) return { ...marks, colors: rest };
+  const { colors: __, ...without } = marks;
+  return without;
+}
+
 function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
   switch (action.tool) {
     case 'mark': {
@@ -170,7 +178,7 @@ function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
       if (!action.on) {
         if (mine !== 'possible') return marks;
         const { [action.ownerId]: _, ...owners } = marks.owners;
-        return { ...marks, owners };
+        return withoutColor({ ...marks, owners }, action.ownerId);
       }
       if (mine === 'possible' || (mine === 'eliminated' && !action.restore)) return marks;
       return { ...marks, owners: { ...marks.owners, [action.ownerId]: 'possible' } };
@@ -195,7 +203,7 @@ function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
       if (action.ownerId === undefined) return NO_MARKS;
       if (!(action.ownerId in marks.owners)) return marks;
       const { [action.ownerId]: _, ...owners } = marks.owners;
-      return { ...marks, owners };
+      return withoutColor({ ...marks, owners }, action.ownerId);
     }
   }
 }
@@ -243,6 +251,67 @@ export function markSquares(
   const { [grid.id]: _, ...otherGrids } = board.marks;
   const marks = Object.keys(onGrid).length ? { ...otherGrids, [grid.id]: onGrid } : otherGrids;
   return { board: { ...board, marks, placements }, count };
+}
+
+/** Sets or clears a custom color for one possible letter on one square. */
+export function setMarkColor(
+  board: BoardState,
+  grid: Grid,
+  square: string,
+  ownerId: string,
+  color?: string,
+): BoardState {
+  if (placedAt(board, grid, square) || !openSquares(grid).has(square)) return board;
+  const key = markKey(grid, square);
+  const before = board.marks[grid.id]?.[key];
+  if (!before || before.x || !(ownerId in before.owners)) return board;
+  const current = before.colors?.[ownerId];
+  if (current === color) return board;
+  const after =
+    color === undefined
+      ? withoutColor(before, ownerId)
+      : { ...before, colors: { ...before.colors, [ownerId]: color } };
+  return {
+    ...board,
+    marks: {
+      ...board.marks,
+      [grid.id]: { ...board.marks[grid.id], [key]: after },
+    },
+  };
+}
+
+/** Positions of possible letters inside a 1×1 square, shared by drawing and tap hit-testing. */
+export function markLayout(count: number, hasSymbols: boolean) {
+  const across = count < 2 ? 1 : count < 5 ? 2 : count < 10 ? 3 : 4;
+  const down = Math.max(1, Math.ceil(count / across));
+  const room = hasSymbols ? 0.76 : 0.94;
+  const position = (i: number) => ({
+    x: 0.04 + (0.92 / across) * ((i % across) + 0.5),
+    y: 0.03 + (room / down) * (Math.floor(i / across) + 0.5),
+  });
+  return { across, down, room, position };
+}
+
+/** The shown owner whose letter is nearest to a point inside the square (0..1 on each axis). */
+export function markAtPoint(
+  ownerIds: readonly string[],
+  hasSymbols: boolean,
+  point: { x: number; y: number },
+): string | undefined {
+  if (ownerIds.length === 0) return undefined;
+  if (ownerIds.length === 1) return ownerIds[0];
+  const { position } = markLayout(ownerIds.length, hasSymbols);
+  let best = ownerIds[0]!;
+  let bestDist = Infinity;
+  for (let i = 0; i < ownerIds.length; i++) {
+    const { x, y } = position(i);
+    const dist = Math.hypot(point.x - x, point.y - y);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = ownerIds[i]!;
+    }
+  }
+  return best;
 }
 
 /** Squares from one to another in a straight line, so a quick drag doesn't skip any. */

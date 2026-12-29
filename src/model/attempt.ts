@@ -20,6 +20,8 @@ export const SYMBOLS = ['triangle', 'circle', 'square', 'star'] as const;
 const squareMarksSchema = z.strictObject({
   /** By owner: the id of a person or of a custom row. */
   owners: z.record(idSchema, z.enum(['possible', 'eliminated'])),
+  /** Per-letter color overrides on this square, keyed by owner id. */
+  colors: z.record(idSchema, colorSchema).optional(),
   /** Initials stay in `owners` underneath an X and show again when it is removed. */
   x: z.boolean(),
   symbols: z.array(z.enum(SYMBOLS)),
