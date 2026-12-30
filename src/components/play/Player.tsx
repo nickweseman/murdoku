@@ -5,6 +5,7 @@ import { readPref, writePref } from '../../lib/prefs.ts';
 import {
   SYMBOLS,
   type BoardState,
+  type MarkStyle,
   type RuleTarget,
   type SquareMarks,
   type Symbol,
@@ -31,6 +32,7 @@ import {
   rowTarget,
   setMargin,
   setMarkColor,
+  setMarkStyle,
   shadedSquares,
   startAction,
   targetSquares,
@@ -1073,7 +1075,7 @@ export function Player(props: {
           const markGrid = puzzle.grids.find((g) => g.id === dialog.gridId);
           return (
             markGrid && (
-              <MarkColorSheet
+              <MarkStyleSheet
                 context={context}
                 grid={markGrid}
                 square={dialog.square}
@@ -1282,7 +1284,7 @@ function MarginSheet(props: {
   );
 }
 
-function MarkColorSheet(props: {
+function MarkStyleSheet(props: {
   context: PlayContext;
   grid: Grid;
   square: string;
@@ -1304,6 +1306,7 @@ function MarkColorSheet(props: {
   if (!active || !marks) return null;
 
   const custom = marks.colors?.[active.id];
+  const style = marks.styles?.[active.id];
   const fallback = look.markColor === 'own' ? active.color : look.markColor;
   const current = custom ?? fallback;
   const at: RuleTarget = { kind: 'square', gridId: grid.id, square: markKey(grid, square) };
@@ -1319,6 +1322,27 @@ function MarkColorSheet(props: {
     );
   };
 
+  const applyStyle = (next: MarkStyle, label: string) => {
+    context.step(
+      (board) => setMarkStyle(board, grid, square, active.id, next),
+      `${label} ${active.name}’s letter in ${where}`,
+    );
+  };
+
+  const resetAll = () => {
+    context.step(
+      (board) =>
+        setMarkStyle(
+          setMarkColor(board, grid, square, active.id, undefined),
+          grid,
+          square,
+          active.id,
+          undefined,
+        ),
+      `Reset ${active.name}’s letter in ${where}`,
+    );
+  };
+
   return (
     <Sheet title={`${active.name} (“${letter}”)`} onClose={onClose}>
       {shown.length > 1 && (
@@ -1326,6 +1350,7 @@ function MarkColorSheet(props: {
           {shown.map((item) => {
             const color =
               marks.colors?.[item.id] ?? (look.markColor === 'own' ? item.color : look.markColor);
+            const itemStyle = marks.styles?.[item.id];
             return (
               <button
                 key={item.id}
@@ -1333,13 +1358,87 @@ function MarkColorSheet(props: {
                 aria-pressed={item.id === active.id}
                 onClick={() => setSelectedId(item.id)}
               >
-                <span style={{ color, fontWeight: 700 }}>{item.mark.toLowerCase()}</span>{' '}
+                <span
+                  style={{
+                    color,
+                    fontWeight: itemStyle?.bold ? 800 : 600,
+                    fontStyle: itemStyle?.italic ? 'italic' : undefined,
+                    textDecoration: itemStyle?.underline ? 'underline' : undefined,
+                    fontSize:
+                      itemStyle?.size === 'small'
+                        ? '0.8em'
+                        : itemStyle?.size === 'large'
+                          ? '1.2em'
+                          : undefined,
+                  }}
+                >
+                  {item.mark.toLowerCase()}
+                </span>{' '}
                 <span>{item.name}</span>
               </button>
             );
           })}
         </div>
       )}
+      <fieldset>
+        <legend className="mb-1 text-sm text-(--text-muted)">Style for this letter only</legend>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Text style">
+          <button
+            className="chip"
+            aria-pressed={!!style?.bold}
+            onClick={() =>
+              applyStyle({ ...style, bold: !style?.bold }, style?.bold ? 'Unbolded' : 'Bolded')
+            }
+          >
+            <strong>B</strong> Bold
+          </button>
+          <button
+            className="chip"
+            aria-pressed={!!style?.italic}
+            onClick={() =>
+              applyStyle(
+                { ...style, italic: !style?.italic },
+                style?.italic ? 'Unitalicized' : 'Italicized',
+              )
+            }
+          >
+            <em>I</em> Italic
+          </button>
+          <button
+            className="chip"
+            aria-pressed={!!style?.underline}
+            onClick={() =>
+              applyStyle(
+                { ...style, underline: !style?.underline },
+                style?.underline ? 'Removed underline on' : 'Underlined',
+              )
+            }
+          >
+            <u>U</u> Underline
+          </button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="mb-1 text-sm text-(--text-muted)">Size for this letter only</legend>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Letter size">
+          {(
+            [
+              ['small', 'Small'],
+              [undefined, 'Normal'],
+              ['large', 'Large'],
+            ] as const
+          ).map(([size, label]) => (
+            <button
+              key={label}
+              className="chip"
+              aria-pressed={(style?.size ?? undefined) === size}
+              onClick={() => applyStyle({ ...style, size }, `Sized (${label.toLowerCase()})`)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
       <fieldset>
         <legend className="mb-1 text-sm text-(--text-muted)">Color for this letter only</legend>
         <div className="grid grid-cols-8 gap-1.5">
@@ -1357,7 +1456,7 @@ function MarkColorSheet(props: {
         <ColorField label="Any color" value={current} onSave={(color) => applyColor(color)} />
       </fieldset>
       <div className="flex justify-between gap-2">
-        <button className="button px-3" disabled={!custom} onClick={() => applyColor(undefined)}>
+        <button className="button px-3" disabled={!custom && !style} onClick={resetAll}>
           Reset to default
         </button>
         <button className="button primary px-4" onClick={onClose}>

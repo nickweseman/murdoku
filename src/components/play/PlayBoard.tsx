@@ -582,11 +582,41 @@ export function Marks(props: {
       {shown.map((owner, i) => {
         const { x, y } = position(i);
         const gone = marks.owners[owner.id] === 'eliminated';
-        const fontSize = owner.mark.length > 1 ? size * 0.74 : size;
+        const style = marks.styles?.[owner.id];
+        const sizeScale = style?.size === 'small' ? 0.78 : style?.size === 'large' ? 1.28 : 1;
+        const fontSize = (owner.mark.length > 1 ? size * 0.74 : size) * sizeScale;
         const fill =
           marks.colors?.[owner.id] ?? (look.markColor === 'own' ? owner.color : look.markColor);
+        const baseWeight = WEIGHTS[look.markWeight] + (owner.id === ownerId ? 200 : 0);
+        const fontWeight = style?.bold
+          ? Math.min(900, Math.max(800, baseWeight + 300))
+          : baseWeight;
+        const underHalf = fontSize * (owner.mark.length > 1 ? 0.46 : 0.34);
+        const underY = y + fontSize * 0.42;
         return (
           <g key={owner.id} opacity={gone ? 0.5 : 1}>
+            {style?.underline && (
+              <>
+                <line
+                  x1={x - underHalf}
+                  y1={underY}
+                  x2={x + underHalf}
+                  y2={underY}
+                  stroke="#fff"
+                  strokeWidth={fontSize * 0.24}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={x - underHalf}
+                  y1={underY}
+                  x2={x + underHalf}
+                  y2={underY}
+                  stroke={fill}
+                  strokeWidth={fontSize * (style.bold ? 0.12 : 0.09)}
+                  strokeLinecap="round"
+                />
+              </>
+            )}
             <text
               x={x}
               y={y}
@@ -594,10 +624,11 @@ export function Marks(props: {
               textAnchor="middle"
               fontSize={fontSize}
               fontFamily={fontCss(look.markFont)}
-              fontWeight={WEIGHTS[look.markWeight] + (owner.id === ownerId ? 200 : 0)}
+              fontWeight={fontWeight}
+              fontStyle={style?.italic ? 'italic' : undefined}
               fill={fill}
               stroke="#fff"
-              strokeWidth={size * 0.2}
+              strokeWidth={fontSize * 0.2}
               strokeLinejoin="round"
               paintOrder="stroke"
             >

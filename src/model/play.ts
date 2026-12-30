@@ -1,4 +1,4 @@
-import type { BoardState, RuleTarget, SquareMarks, Symbol } from './attempt.ts';
+import type { BoardState, MarkStyle, RuleTarget, SquareMarks, Symbol } from './attempt.ts';
 import { clueSegments } from './clueWords.ts';
 import { parseSquare, squareKey } from './geometry.ts';
 import { isOccupiable, objectType } from './objects.ts';
@@ -169,6 +169,17 @@ function withoutColor(marks: SquareMarks, ownerId: string): SquareMarks {
   return without;
 }
 
+function withoutStyle(marks: SquareMarks, ownerId: string): SquareMarks {
+  if (!marks.styles || !(ownerId in marks.styles)) return marks;
+  const { [ownerId]: _, ...rest } = marks.styles;
+  if (Object.keys(rest).length) return { ...marks, styles: rest };
+  const { styles: __, ...without } = marks;
+  return without;
+}
+
+const withoutLook = (marks: SquareMarks, ownerId: string): SquareMarks =>
+  withoutStyle(withoutColor(marks, ownerId), ownerId);
+
 function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
   switch (action.tool) {
     case 'mark': {
@@ -178,7 +189,7 @@ function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
       if (!action.on) {
         if (mine !== 'possible') return marks;
         const { [action.ownerId]: _, ...owners } = marks.owners;
-        return withoutColor({ ...marks, owners }, action.ownerId);
+        return withoutLook({ ...marks, owners }, action.ownerId);
       }
       if (mine === 'possible' || (mine === 'eliminated' && !action.restore)) return marks;
       return { ...marks, owners: { ...marks.owners, [action.ownerId]: 'possible' } };
@@ -203,7 +214,7 @@ function changeMarks(marks: SquareMarks, action: MarkAction): SquareMarks {
       if (action.ownerId === undefined) return NO_MARKS;
       if (!(action.ownerId in marks.owners)) return marks;
       const { [action.ownerId]: _, ...owners } = marks.owners;
-      return withoutColor({ ...marks, owners }, action.ownerId);
+      return withoutLook({ ...marks, owners }, action.ownerId);
     }
   }
 }
@@ -271,6 +282,49 @@ export function setMarkColor(
     color === undefined
       ? withoutColor(before, ownerId)
       : { ...before, colors: { ...before.colors, [ownerId]: color } };
+  return {
+    ...board,
+    marks: {
+      ...board.marks,
+      [grid.id]: { ...board.marks[grid.id], [key]: after },
+    },
+  };
+}
+
+function normalizeMarkStyle(style?: MarkStyle): MarkStyle | undefined {
+  if (!style) return undefined;
+  const next: MarkStyle = {};
+  if (style.bold) next.bold = true;
+  if (style.italic) next.italic = true;
+  if (style.underline) next.underline = true;
+  if (style.size === 'small' || style.size === 'large') next.size = style.size;
+  return Object.keys(next).length ? next : undefined;
+}
+
+const sameMarkStyle = (a?: MarkStyle, b?: MarkStyle) =>
+  !!a?.bold === !!b?.bold &&
+  !!a?.italic === !!b?.italic &&
+  !!a?.underline === !!b?.underline &&
+  a?.size === b?.size;
+
+/** Sets or clears style overrides (bold, italic, underline, size) for one letter on one square. */
+export function setMarkStyle(
+  board: BoardState,
+  grid: Grid,
+  square: string,
+  ownerId: string,
+  style?: MarkStyle,
+): BoardState {
+  if (placedAt(board, grid, square) || !openSquares(grid).has(square)) return board;
+  const key = markKey(grid, square);
+  const before = board.marks[grid.id]?.[key];
+  if (!before || before.x || !(ownerId in before.owners)) return board;
+  const normalized = normalizeMarkStyle(style);
+  if (sameMarkStyle(before.styles?.[ownerId], normalized)) return board;
+  const after =
+    normalized === undefined
+      ? withoutStyle(before, ownerId)
+      : { ...before, styles: { ...before.styles, [ownerId]: normalized } };
   return {
     ...board,
     marks: {

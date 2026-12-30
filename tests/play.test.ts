@@ -23,6 +23,7 @@ import {
   rowTarget,
   setMargin,
   setMarkColor,
+  setMarkStyle,
   shadedSquares,
   shownMarks,
   squaresBetween,
@@ -563,5 +564,77 @@ describe('per-letter color on a square', () => {
     expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.75, y: 0.25 })).toBe('b');
     expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.25, y: 0.75 })).toBe('c');
     expect(markAtPoint(['a', 'b', 'c', 'd'], false, { x: 0.75, y: 0.75 })).toBe('d');
+  });
+
+  it('sets, combines, resets, survives strike, clears on remove/erase, and validates per-letter styles', () => {
+    const { puzzle, grid, andy, irene } = setup();
+    let board = stroke(emptyBoard(), grid, ['3,3'], 'mark', { ownerId: andy });
+    board = stroke(board, grid, ['3,3'], 'mark', { ownerId: irene });
+
+    const styled = setMarkStyle(board, grid, '3,3', andy, {
+      bold: true,
+      italic: true,
+      underline: true,
+      size: 'large',
+    });
+    expect(marksAt(styled, grid, '3,3')?.styles).toEqual({
+      [andy]: { bold: true, italic: true, underline: true, size: 'large' },
+    });
+    // Equivalent style is a no-op so undo doesn't record empty steps.
+    expect(
+      setMarkStyle(styled, grid, '3,3', andy, {
+        bold: true,
+        italic: true,
+        underline: true,
+        size: 'large',
+      }),
+    ).toBe(styled);
+    // Setting all-false / default on an unstyled mark is a no-op.
+    expect(setMarkStyle(board, grid, '3,3', andy, { bold: false, italic: false })).toBe(board);
+
+    // Validates in attemptSchema and participates in undo/redo alongside color.
+    const bothLook = setMarkColor(styled, grid, '3,3', andy, '#12ab34');
+    const a1 = play(createAttempt(puzzle), bothLook, 'Styled letter');
+    expect(attemptSchema.safeParse(a1).success).toBe(true);
+    expect(marksAt(undoPlay(a1).board, grid, '3,3')).toBeUndefined();
+    expect(marksAt(redoPlay(undoPlay(a1)).board, grid, '3,3')?.styles).toEqual({
+      [andy]: { bold: true, italic: true, underline: true, size: 'large' },
+    });
+
+    // Striking and restoring keeps the style.
+    const struck = stroke(styled, grid, ['3,3'], 'strike', { ownerId: andy });
+    expect(marksAt(struck, grid, '3,3')?.styles).toEqual({
+      [andy]: { bold: true, italic: true, underline: true, size: 'large' },
+    });
+    const restored = stroke(struck, grid, ['3,3'], 'strike', { ownerId: andy });
+    expect(marksAt(restored, grid, '3,3')?.styles).toEqual({
+      [andy]: { bold: true, italic: true, underline: true, size: 'large' },
+    });
+
+    // Removing the mark or erasing that owner drops its style and cleans up the empty map.
+    const removed = stroke(styled, grid, ['3,3'], 'mark', { ownerId: andy });
+    expect(marksAt(removed, grid, '3,3')?.styles).toBeUndefined();
+    const erased = markSquares(styled, grid, ['3,3'], { tool: 'erase', ownerId: andy }).board;
+    expect(marksAt(erased, grid, '3,3')?.styles).toBeUndefined();
+
+    // Toggling off individual flags keeps remaining ones; clearing all removes the entry.
+    const twoOwners = setMarkStyle(styled, grid, '3,3', irene, { size: 'small' });
+    const onlySmall = setMarkStyle(twoOwners, grid, '3,3', andy, {
+      bold: false,
+      italic: false,
+      underline: false,
+      size: undefined,
+    });
+    expect(marksAt(onlySmall, grid, '3,3')?.styles).toEqual({ [irene]: { size: 'small' } });
+    const cleared = setMarkStyle(onlySmall, grid, '3,3', irene, undefined);
+    expect(marksAt(cleared, grid, '3,3')?.styles).toBeUndefined();
+    expect(setMarkStyle(cleared, grid, '3,3', irene, undefined)).toBe(cleared);
+
+    // Ignored under an X, on an unmarked square, or on a square with a placed person.
+    const crossed = markSquares(styled, grid, ['3,3'], { tool: 'x', on: true }).board;
+    expect(setMarkStyle(crossed, grid, '3,3', andy, { bold: true })).toBe(crossed);
+    expect(setMarkStyle(styled, grid, '4,4', andy, { bold: true })).toBe(styled);
+    const placed = placePerson(styled, grid, andy, '3,3').board;
+    expect(setMarkStyle(placed, grid, '3,3', irene, { italic: true })).toBe(placed);
   });
 });

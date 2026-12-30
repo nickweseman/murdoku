@@ -17,11 +17,20 @@ const colorSchema = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 export const SYMBOLS = ['triangle', 'circle', 'square', 'star'] as const;
 
+const markStyleSchema = z.strictObject({
+  bold: z.boolean().optional(),
+  italic: z.boolean().optional(),
+  underline: z.boolean().optional(),
+  size: z.enum(['small', 'large']).optional(),
+});
+
 const squareMarksSchema = z.strictObject({
   /** By owner: the id of a person or of a custom row. */
   owners: z.record(idSchema, z.enum(['possible', 'eliminated'])),
   /** Per-letter color overrides on this square, keyed by owner id. */
   colors: z.record(idSchema, colorSchema).optional(),
+  /** Per-letter style overrides on this square, keyed by owner id. */
+  styles: z.record(idSchema, markStyleSchema).optional(),
   /** Initials stay in `owners` underneath an X and show again when it is removed. */
   x: z.boolean(),
   symbols: z.array(z.enum(SYMBOLS)),
@@ -148,6 +157,7 @@ export const attemptSchema = z
   });
 
 export type Symbol = (typeof SYMBOLS)[number];
+export type MarkStyle = z.infer<typeof markStyleSchema>;
 export type SquareMarks = z.infer<typeof squareMarksSchema>;
 export type Rule = z.infer<typeof ruleSchema>;
 export type RuleTarget = z.infer<typeof ruleTargetSchema>;

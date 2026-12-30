@@ -62,6 +62,10 @@ const BUILDING: [string, ReactNode][] = [
 ];
 const MARKING: [string, ReactNode][] = [
   ['Mark', 'Choose a person, then tap or drag over squares where they might be.'],
+  [
+    'Style a letter',
+    'With nobody chosen, tap a letter on a square to make it bold, italic, underlined, larger, smaller, or another color.',
+  ],
   ['Strike', 'Drag over their initials to cross them out, and again to bring them back.'],
   [
     'X',
