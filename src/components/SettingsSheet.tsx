@@ -201,6 +201,14 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             ['ask', 'Ask me'],
           ]}
         />
+        <Pick
+          name="checkTells"
+          label="Check tells me"
+          options={[
+            ['clues', 'Which clues don’t fit'],
+            ['verdict', 'Only right or wrong'],
+          ]}
+        />
         <Check name="shade" label="Shade the row and column of placed people" />
         <Check
           name="shadeObjects"

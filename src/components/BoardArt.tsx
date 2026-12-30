@@ -339,13 +339,20 @@ function Texture(props: { d: string; pattern: string; strength: number }) {
 
 /**
  * `defs` is the id of the board's `BoardDefs`. Without tints, rooms are white, for printing in gray.
- * On paper the grid lines need more ink than on a screen.
+ * On paper the grid lines need more ink than on a screen. `solid` leaves out all patterns.
  */
-export function Floor(props: { grid: Grid; defs: string; tints?: boolean; onPaper?: boolean }) {
+export function Floor(props: {
+  grid: Grid;
+  defs: string;
+  tints?: boolean;
+  onPaper?: boolean;
+  solid?: boolean;
+}) {
   const { grid, defs, tints = true, onPaper = false } = props;
   const paper = useMemo(() => squaresPath(boardSquares(grid)), [grid]);
   const floors = useMemo(() => floorAreas(grid), [grid]);
-  const strength = useSettings().texture / 50;
+  const { texture } = useSettings();
+  const strength = props.solid ? 0 : texture / 50;
   return (
     <>
       <path d={paper} fill={tints ? '#fffdf6' : '#fff'} />

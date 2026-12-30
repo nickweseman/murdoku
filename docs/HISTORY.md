@@ -16,6 +16,22 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 8, the second audit list and the visual polish (2026-12-24):** approved together, shortly after build `5b4664f` went live, without
   saying what was tried.
 
+### Change 10 record: print and Check (2026-12-30)
+
+What was asked for is "Change 10" in `SPEC.md`. Nothing saved has changed, so no board has to be imported again.
+
+- **Print** measures the text outside the window in six ways (11, 10 and 9 pt, two or three columns), and `planPage` in `printLayout.ts` gives the
+  grids what is left. `.print-page` is therefore no longer `display: none` on the screen. The page is always upright.
+- **Carpets:** the data was right. A rug had one drawing for boxes and another for bent shapes; the first is gone, and the other follows the edge with a line.
+- **Faces:** 12 cases mention glasses, beards, caps and the like, so `printedFacts` says in words what a clue asks for.
+- **Check:** the setting `checkTells`, with `checkVerdict` in `clueCheck.ts`. A shared row or column counts as wrong there; no book case allows one.
+
+**How it was checked:** tests, typecheck and build. All 318 boards were laid out in Chromium: with everything switched on, 314 take one page. The Zoo, The CEO's Office and
+Solitary Confinement (16×16) have their room lines on a second page, and Chunnel Vision (two 12×12) its clues and room lines. Real PDFs of nine cases from headless Edge had the
+expected number of pages. In the built-in Chromium, dark, computer size: The Estate in Play, Check with "Only right or wrong", and the Print dialog.
+
+**Not checked:** real paper, a real iPhone, and the owner's Edge.
+
 ### Change 9 record: checking the puzzle (2026-12-28)
 
 What was asked for is "Change 9" in `SPEC.md`. Nothing new is saved. `checkBasics` is in `play.ts`, the clues are in `clueCheck.ts`.

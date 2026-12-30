@@ -2062,13 +2062,109 @@ select.field {
   }
 }
 
-/* The printed case is only visible to the printer. */
+/*
+ * The printed case is only visible to the printer. On the screen it lies outside the window instead of
+ * being hidden, because its text is measured there.
+ */
 .print-page {
-  display: none;
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  visibility: hidden;
+  color: #000;
+  font-size: 11pt;
+  line-height: 1.25;
+}
+.print-page h1 {
+  font-family: var(--font-display);
+  font-size: 16pt;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.print-page .print-heading,
+.print-page .print-clues,
+.print-page .print-notes,
+.print-page .print-rooms {
+  /* Keeps margins inside, so the measured height is all there is. */
+  display: flow-root;
+}
+.print-page .print-heading {
+  padding-bottom: 2mm;
+}
+.print-page .print-heading p {
+  font-size: 9pt;
+}
+.print-page .print-grids {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  margin-bottom: 4mm;
+  break-inside: avoid;
+}
+.print-page figure {
+  max-width: 100%;
+}
+.print-page figure > svg {
+  display: block;
+  width: 100%;
+}
+.print-page figcaption {
+  height: 7mm;
+  overflow: hidden;
+  font-size: 12pt;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Together below the board if all of them fit there, or else on the next page. */
+.print-page .print-clues,
+.print-page .print-rooms {
+  break-inside: avoid;
+}
+.print-page [data-apart='true'] {
+  break-before: page;
+}
+.print-page .print-line {
+  margin-bottom: 1mm;
+  font-weight: 700;
+}
+.print-page .print-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-style: italic;
+}
+.print-page .print-notes {
+  padding-top: 1mm;
+}
+.print-page ul {
+  columns: var(--columns, 2);
+  column-gap: 5mm;
+}
+.print-page li {
+  break-inside: avoid;
+}
+.print-page .print-clues li {
+  display: flex;
+  gap: 1.5mm;
+  padding-bottom: 1.5mm;
+}
+.print-page .initial {
+  width: 1.7em;
+  height: 1.7em;
+}
+.print-page .print-rooms {
+  padding-top: 1mm;
+}
+/* A name, and a line to write on. */
+.print-page .print-rooms li {
+  min-height: 8mm;
+  padding-top: 2.5mm;
+  border-bottom: 0.25mm solid #777;
 }
 @media print {
-  /* About the least that home printers can do. */
+  /* About the least that home printers can do. The page is laid out for upright paper. */
   @page {
+    size: portrait;
     margin: 6.5mm;
   }
   /* The dark colors are only for screens, so everything is light here. */
@@ -2095,10 +2191,11 @@ select.field {
     display: none !important;
   }
   .print-page {
-    display: block;
+    position: static;
+    visibility: visible;
+    max-width: 100%;
+    margin: 0 auto;
     color-scheme: light;
-    font-size: 11pt;
-    line-height: 1.3;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -2110,70 +2207,6 @@ select.field {
   .print-page.plain svg,
   .print-page.plain .initial {
     filter: grayscale(1);
-  }
-  .print-page h1 {
-    font-family: var(--font-display);
-    font-size: 18pt;
-    font-weight: 800;
-  }
-  .print-page figure {
-    margin: 3mm auto;
-    break-inside: avoid;
-  }
-  /* As wide as the page. The height leaves room for the title, also on Letter, which is shorter than A4. */
-  .print-page figure > svg {
-    display: block;
-    width: 100%;
-    max-height: 238mm;
-  }
-  /* A phone may use wide margins of its own. */
-  .print-page[data-phone='true'] figure > svg {
-    max-height: 190mm;
-  }
-  @media (orientation: landscape) {
-    .print-page figure > svg,
-    .print-page[data-phone='true'] figure > svg {
-      max-height: 176mm;
-    }
-  }
-  /* Together below the board if all of them fit there, or else on the next page. */
-  .print-page .print-clues {
-    break-inside: avoid;
-  }
-  .print-page figcaption {
-    margin-bottom: 1mm;
-    break-after: avoid;
-    font-size: 13pt;
-    font-weight: 700;
-    text-align: center;
-  }
-  .print-page .print-line {
-    margin: 1mm 0;
-    font-weight: 700;
-  }
-  .print-page .print-note {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font-style: italic;
-  }
-  .print-page .print-notes {
-    margin-top: 2mm;
-  }
-  .print-page ul {
-    columns: 2;
-    column-gap: 6mm;
-    margin-top: 3mm;
-  }
-  .print-page li {
-    display: flex;
-    gap: 2mm;
-    margin-bottom: 2.5mm;
-    break-inside: avoid;
-  }
-  .print-page .portrait {
-    flex: none;
-    width: 11mm;
-    height: 11mm;
   }
 }
 

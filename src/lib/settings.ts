@@ -9,6 +9,8 @@ const DEFAULTS = {
   shadeObjects: true,
   /** An X on the rest of the row and column of somebody who is placed. */
   crossLines: 'off',
+  /** Whether Check names what is wrong, or only says that something is. */
+  checkTells: 'clues',
   style: 'person',
   struckAs: 'struck',
   /** Used to be `placedAs`, with portraits as the usual choice. */
@@ -62,6 +64,7 @@ const DEFAULTS = {
 export type Settings = Omit<
   typeof DEFAULTS,
   | 'crossLines'
+  | 'checkTells'
   | 'style'
   | 'struckAs'
   | 'placedLook'
@@ -72,6 +75,7 @@ export type Settings = Omit<
   | 'model'
 > & {
   crossLines: 'on' | 'off' | 'ask';
+  checkTells: 'clues' | 'verdict';
   style: 'person' | 'squares';
   struckAs: 'struck' | 'hidden';
   placedLook: 'portrait' | 'letter';
@@ -84,6 +88,7 @@ export type Settings = Omit<
 
 const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
   crossLines: ['on', 'off', 'ask'],
+  checkTells: ['clues', 'verdict'],
   style: ['person', 'squares'],
   struckAs: ['struck', 'hidden'],
   placedLook: ['portrait', 'letter'],

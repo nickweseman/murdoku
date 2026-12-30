@@ -34,11 +34,12 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
 | – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `22b3742` |
+| – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; built, awaiting sign-off | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 480/480. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 489/489. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -49,12 +50,12 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Three small layout fixes after the polish: "Layout fixes after the polish" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Eight bugs found in a review on 2026-12-25 are fixed, four of them from Change 7: "Fourth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Eighteen bugs found in a second review on 2026-12-25 are fixed with regression tests: "Fifth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
-- Print was changed again on 2026-12-28: the board fills the page ("Change 8 record" in `docs/HISTORY.md`). Not yet on real paper or from a real iPhone.
 - Volume 3 is complete (2026-12-28): 80 boards, all imported by the owner. With them came 56 objects and boards from 2 squares a side: "Volume 3 record" in `docs/HISTORY.md`.
 - The live build is the last commit pushed to `master`; no migration came after `0002`. Push to `master` runs pending remote D1 migrations before building the app (`scripts/build.mjs`).
 
 ## Where work picks up next
 
+**Change 10 (print and Check)** is built and waits for the owner’s look, above all on paper; see “Change 10 record” in `docs/HISTORY.md`.
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
 **Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3376/3376 read across all 318/318 boards, **0** impossible, **0** loose/`many`, **316** boards proven unique at 10s and **318/318** at 60s — **0** remaining unsolved; `checkClues` averages **2.5 ms** / worst **56 ms** across all 318 boards; `The Bayou`, `The Spa Resort`, and `The Golf Course` transcripts fixed and the owner re-imported `boards.json` on 2026-12-29 [103 updated, 215 unchanged], so all 318 boards in the live library match the verified set; `The Subway` verified via git-ignored `.clue-check-overrides.json`; crown-rule victim exception removed per Volume 2 p. 12). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`.
 
@@ -73,7 +74,7 @@ alone in `boards-new.json`; one of them needs the object `crumbs`, which was pub
 
 `boards-volume-3.json` has the 80 boards of Volume 3 and `boards.json` all 318. Importing them again is harmless: boards that are there are recognized.
 
-**Print on the iPhone:** still to be tried by the owner. The board should fill the first page without being cut, with the people on the second.
+**Print on the iPhone:** still to be tried by the owner. Grid, clues and room lines should share one page, with nothing cut.
 
 Waiting: the owner’s look at two players on the phone and the computer ("Two players record" in `docs/HISTORY.md`). New work starts with a plan in `SPEC.md` and the owner's approval.
 
@@ -95,7 +96,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - `transcript.ts` makes boards from written-out pages. Ids come from the book, the case number, the letters on the map and the names, so don't change how they are made.
 - A board without a victim is allowed (family puzzles). Build then lists “The victim” as missing, which blocks nothing.
 - `innerWalls` in a page’s data are walls inside one area; `rotation` turns an object of one square. An object type with `arch` may be drawn over squares it doesn't cover.
-- Marked squares (tasks, glyphs) are flat objects that people can stand on. `rug` has two drawings: a box, and one per square when it bends (`isBent`).
+- Marked squares (tasks, glyphs) are flat objects that people can stand on. `rug` has one drawing for straight and bent carpets, because clues count them.
 - An attempt’s `player` is left out for the first player, so older marks and files belong to them. Always read it with `playerOf`. New
   attempts for the same person must carry it along (`createAttempt`, `restart`).
 - Boards, assets, settings and opened envelopes don’t depend on the player. The library’s progress, dates and marks do.
@@ -127,9 +128,12 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 - Custom objects and portrait pictures live outside the puzzle (`assets.ts`) and are looked up by id. Export
   files carry the ones their boards use. The full export carries every own object, and the pictures that boards or their undo
   steps mention.
-- On paper a board is as wide as the page. The heights in `index.css` leave room for the title on Letter, upright and sideways, and less on a
-  touch device, whose margins can be an inch. `.print-clues` stays together, so it moves to the next page unless all of it fits. With several
-  grids a square is at most 36 mm (`printedWidth`), so tiny grids share a page.
+- **Paper:** `PrintedCase` measures its text outside the window, so `.print-page` must never be `display: none` and its text styles must also apply on
+  screen. `planPage` in `printLayout.ts` then picks letters and square size: 20 mm at most, and room lines and then clues move to the next page below 9 mm.
+  It counts on upright paper as small as Letter and A4 both are (`PAPER`), and on margins of an inch on a touch device (`PHONE_PAPER`).
+- Room names go to the bottom of a room (`place` in `labels.ts`), never into a single square when there is a wider part. A dragged name stays put.
+- Faces aren't printed. `printedFacts` puts glasses, beard, cap, man or woman behind a name when a clue in the case needs it.
+- With the setting `checkTells` on `verdict`, nothing on the screen may hint at which clue, row or column is wrong, not even a count.
 - A floor on a square can carry how it varies: `grass~ds1` is a type, then tone, size and turn (`readFloor`). Never compare `Grid.floors` with a type
   directly. The usual look has no such ending, so older boards are unchanged. Never rename the letters.
 - `Room.labelLook` (font, size) is optional. An app from before 2026-12-28 can't read a board that has it, until it is updated.

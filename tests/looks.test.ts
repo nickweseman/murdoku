@@ -65,3 +65,24 @@ it('prints notes only when there are some for what is there', () => {
   expect(hasNotes(puzzle, { ...notes, people: { gone: 'He left' }, general: ' ' })).toBe(false);
   expect(hasNotes(puzzle, { ...notes, rooms: { r: 'Not here' } })).toBe(true);
 });
+
+describe('where the name of a room goes', () => {
+  const nameIn = (squares: string[], name: string) => {
+    const painted = paintRoom(createGrid(6, 6), squares, { newId: () => 'r', remembered: [] });
+    const { x, y } = roomLabels(changeRoom(painted, 'r', { name }))[0]!;
+    return `${Math.floor(y)},${Math.floor(x)}`;
+  };
+
+  it('is the bottom of the room', () => {
+    expect(nameIn(['0,0', '0,1', '0,2', '1,0', '1,1', '1,2'], 'Study')).toBe('1,1');
+  });
+
+  it('is the lowest part that holds it, never a single square below that', () => {
+    expect(nameIn(['0,0', '0,1', '0,2', '1,0', '1,1', '1,2', '2,0', '3,0'], 'Hall')).toBe('1,1');
+    expect(nameIn(['0,0', '0,1', '0,2', '0,3', '1,0', '1,1'], 'The Conference Center')).toBe('0,2');
+  });
+
+  it('is the lowest square of a room that is one square wide', () => {
+    expect(nameIn(['0,2', '1,2', '2,2'], 'Hall')).toBe('2,2');
+  });
+});

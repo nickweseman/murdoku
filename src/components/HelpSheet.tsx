@@ -78,7 +78,7 @@ const MARKING: [string, ReactNode][] = [
   ],
   [
     'Check',
-    'Check, above the clues, looks at rows and columns and at every clue whose wording it knows. It lists the others for you to look at. It never says where somebody belongs.',
+    'Check, above the clues, looks at rows and columns and at every clue whose wording it knows. It lists the others for you to look at. It never says where somebody belongs. In Settings you can have it say only whether something is wrong.',
   ],
   ['Rules and notes', 'Write your own under Rules and Notes. The app doesn’t check them.'],
   [
@@ -88,7 +88,7 @@ const MARKING: [string, ReactNode][] = [
   ['Try it both ways', 'Under History, try two ideas side by side.'],
   [
     'Print',
-    'Use the printer at the top, or tap the title and then Print. Turning the paper sideways makes a wide board larger.',
+    'Use the printer at the top, or tap the title and then Print. Boards, clues and blank lines for each room share one page when they fit. Keep the paper upright.',
   ],
   [
     'Keys',

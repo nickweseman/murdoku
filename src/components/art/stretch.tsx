@@ -85,35 +85,6 @@ export const BOXES: Record<string, (w: number, h: number) => ReactNode> = {
   car: car('#cf4f43', '#e2695b'),
   bluecar: car('#5f8fc4', '#86aede'),
   whitecar: car('#f4f1ea', '#fffefa'),
-  rug: (w, h) =>
-    all(
-      l(
-        Array.from({ length: Math.round(w * 5) - 1 }, (_, i) => {
-          const x = (i + 1) / 5;
-          return `M${x} .1V.2M${x} ${h - 0.2}V${h - 0.1}`;
-        }).join(''),
-        INK,
-        0.05,
-        0.5,
-      ),
-      r(0.12, 0.2, w - 0.24, h - 0.4, 0.05, '#b9574d'),
-      <rect
-        x=".24"
-        y=".32"
-        width={w - 0.48}
-        height={h - 0.64}
-        fill="none"
-        stroke="#f3d9a4"
-        strokeWidth=".05"
-      />,
-      h * w > 1 &&
-        p(
-          `M${w / 2} .5L${w - 0.5} ${h / 2}L${w / 2} ${h - 0.5}L.5 ${h / 2}Z`,
-          h > 1.2 && w > 1.2 ? '#f3d9a4' : 'none',
-          true,
-        ),
-      c(w / 2, h / 2, 0.14, '#46798a', true),
-    ),
   redcontainer: container('#cf4f43', '#96352d'),
   bluecontainer: container('#5f8fb8', '#3f6688'),
   desk: (w, h) =>
@@ -229,6 +200,8 @@ interface ShapeStyle {
   /** Lighter surface inside the outline. */
   top: string;
   inset: number;
+  /** Color of a line that follows the edge. */
+  band?: string;
   /** Drawn once in every covered square. */
   detail?: (seed: number) => ReactNode;
 }
@@ -319,13 +292,8 @@ export const SHAPES: Record<string, ShapeStyle> = {
     detail: () =>
       l('M.2 .36Q.35 .26 .5 .36T.8 .36M.2 .66Q.35 .56 .5 .66T.8 .66', '#b8914a', 0.022, 0.7),
   },
-  // A carpet that bends. One that fills a box has its own drawing above.
-  rug: {
-    fill: '#b9574d',
-    top: '#cf7466',
-    inset: 0.12,
-    detail: () => p('M.5 .34L.66 .5L.5 .66L.34 .5Z', '#f3d9a4', true),
-  },
+  // Straight and bent carpets look the same, because a clue can count them.
+  rug: { fill: '#b9574d', top: '#c96a5d', inset: 0.12, band: '#f3d9a4' },
   lavapool: {
     fill: '#c9452f',
     top: '#ee7f45',
@@ -400,14 +368,15 @@ function joinedPath(squares: string[], inset: number): string {
 }
 
 export function ShapeArt({ type, squares }: { type: string; squares: string[] }) {
-  const { fill, top, inset, detail } = SHAPES[type]!;
+  const { fill, top, inset, band, detail } = SHAPES[type]!;
   const outer = joinedPath(squares, inset);
   return (
     <>
       {/* A thick line behind the fill leaves an outline around the whole shape only. */}
       <path d={outer} fill={INK} stroke={INK} strokeWidth=".07" strokeLinejoin="round" />
       <path d={outer} fill={fill} stroke={fill} strokeWidth=".01" strokeLinejoin="round" />
-      <path d={joinedPath(squares, inset + 0.07)} fill={top} />
+      {band && <path d={joinedPath(squares, inset + 0.07)} fill={band} />}
+      <path d={joinedPath(squares, inset + (band ? 0.12 : 0.07))} fill={top} />
       {detail &&
         squares.map((square, i) => {
           const { row, column } = parseSquare(square);

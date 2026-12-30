@@ -3,7 +3,7 @@ import { clueSegments, termSquares, type ClueSegment } from './clueWords.ts';
 import { readFloor } from './floors.ts';
 import { parseSquare } from './geometry.ts';
 import { genderFromClue } from './people.ts';
-import { gridSquare, openSquares } from './play.ts';
+import { checkBasics, gridSquare, openSquares } from './play.ts';
 import type { Person, Puzzle } from './puzzle.ts';
 import { boardSquares, isWallEdge, neighbors } from './rooms.ts';
 
@@ -127,10 +127,15 @@ export function readClues(puzzle: Puzzle): ClueReader {
   const roomOpenSquares = new Map(
     puzzle.grids.flatMap((grid) => {
       const open = grids.get(grid.id)!.open;
-      return grid.rooms.map((r) => [
-        r.id,
-        r.squares.filter((sq) => open.has(sq)).map((sq) => ({ square: sq, ...parseSquare(sq) })),
-      ] as const);
+      return grid.rooms.map(
+        (r) =>
+          [
+            r.id,
+            r.squares
+              .filter((sq) => open.has(sq))
+              .map((sq) => ({ square: sq, ...parseSquare(sq) })),
+          ] as const,
+      );
     }),
   );
   const nextTo = ({ gridId, square, room }: Spot): string[] => {
@@ -1057,7 +1062,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
         if (m === false) continue;
         const f = fits(spot);
         if (f === false) continue;
-        t = m === 'unclear' || f === 'unclear' ? 'unclear' : m === 'waiting' || f === 'waiting' ? 'waiting' : true;
+        t =
+          m === 'unclear' || f === 'unclear'
+            ? 'unclear'
+            : m === 'waiting' || f === 'waiting'
+              ? 'waiting'
+              : true;
       } else {
         t = fits(spot);
       }
@@ -1128,12 +1138,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
     !me.room ? 'unclear' : mateCount(me, spots) ? false : everybody(spots) || 'waiting';
 
   /** Like anyOf(..., sameRoom), but returns false immediately if no unoccupied open square in me.room can satisfy who.match/extra. */
-  const inSameRoomWith = (
-    who: Who,
-    me: Spot,
-    spots: Spots,
-    extra?: (o: Spot) => Truth,
-  ): Truth => {
+  const inSameRoomWith = (who: Who, me: Spot, spots: Spots, extra?: (o: Spot) => Truth): Truth => {
     const res = anyOf(who, me, spots, (o) =>
       extra ? all([sameRoom(me, o), extra(o)]) : sameRoom(me, o),
     );
@@ -2014,9 +2019,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         !(parts.length > 1 && parts.some((who) => !who!.exact) && !isDisjoint(parts as Who[]))
       ) {
         return (me, spots) =>
-          !me.room
-            ? 'unclear'
-            : all(parts.map((who) => inSameRoomWith(who!, me, spots)));
+          !me.room ? 'unclear' : all(parts.map((who) => inSameRoomWith(who!, me, spots)));
       }
     }
     // “on the same grid/car/House/city/floor as A (and B)”
@@ -3494,8 +3497,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
             );
         }
         if (/^in the same (?:room|area)$/.test(rest)) {
-          return (spot, spots) =>
-            !spot.room ? 'unclear' : inSameRoomWith(who, spot, spots);
+          return (spot, spots) => (!spot.room ? 'unclear' : inSameRoomWith(who, spot, spots));
         }
         const bothNotSame = /^both (?:in|on) (.+?), but not the same one$/.exec(rest);
         if (bothNotSame) {
@@ -3815,15 +3817,12 @@ export function readClues(puzzle: Puzzle): ClueReader {
         const pred = readPhrase(wasMatch[2]!, undefined, me.id);
         if (who && pred) {
           return (spot, spots) =>
-            !spot.room
-              ? 'unclear'
-              : inSameRoomWith(who, spot, spots, (o) => pred(o, spots));
+            !spot.room ? 'unclear' : inSameRoomWith(who, spot, spots, (o) => pred(o, spots));
         }
       } else {
         const who = whoIn(rest, me.id, me.id);
         if (who) {
-          return (spot, spots) =>
-            !spot.room ? 'unclear' : inSameRoomWith(who, spot, spots);
+          return (spot, spots) => (!spot.room ? 'unclear' : inSameRoomWith(who, spot, spots));
         }
       }
     }
@@ -3890,10 +3889,7 @@ export function readClues(puzzle: Puzzle): ClueReader {
         return (spot, spots) =>
           !spot.room
             ? 'unclear'
-            : all([
-                inSameRoomWith(man, spot, spots),
-                inSameRoomWith(woman, spot, spots),
-              ]);
+            : all([inSameRoomWith(man, spot, spots), inSameRoomWith(woman, spot, spots)]);
       }
     }
     // “Exactly one person was in her Bedroom.”
@@ -4102,17 +4098,18 @@ export function readClues(puzzle: Puzzle): ClueReader {
       // Static geometric feasibility cache per square of `me` (100% sound: if no open square on the
       // board can satisfy `pred` for any candidate in `who.ids` given only `spot`, it can never hold).
       const staticOk = new Map<string, boolean>();
-      const allOpenSpots = !who.every && who.ids.length
-        ? puzzle.grids.flatMap((g) => {
-            const { open, roomOf } = grids.get(g.id)!;
-            return [...open].map((sq) => ({
-              gridId: g.id,
-              square: sq,
-              ...parseSquare(sq),
-              room: roomOf.get(sq),
-            }));
-          })
-        : undefined;
+      const allOpenSpots =
+        !who.every && who.ids.length
+          ? puzzle.grids.flatMap((g) => {
+              const { open, roomOf } = grids.get(g.id)!;
+              return [...open].map((sq) => ({
+                gridId: g.id,
+                square: sq,
+                ...parseSquare(sq),
+                room: roomOf.get(sq),
+              }));
+            })
+          : undefined;
       return (spot, spots) => {
         const res = anyOf(who, spot, spots, (o) => pred(o, spots));
         if (res !== 'waiting' || !allOpenSpots) return res;
@@ -4414,7 +4411,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
       };
     }
     // “All owners occupy their own office, including the CEO.”
-    if (/^all owners occupy their own office(?:, including the ceo)?$/.test(words) && officeRoomIds.length) {
+    if (
+      /^all owners occupy their own office(?:, including the ceo)?$/.test(words) &&
+      officeRoomIds.length
+    ) {
       return (spots) => {
         const used = new Set([...spots.values()].map((s) => s.room));
         const missing = officeRoomIds.filter((id) => !used.has(id)).length;
@@ -5333,11 +5333,19 @@ export function readClues(puzzle: Puzzle): ClueReader {
             const sqs = roomOpenSquares.get(r.id) ?? [];
             if (sqs.length < 2) continue;
             if (
-              sqs.some((sq) =>
-                pred(
-                  { person: me, gridId: g.id, square: sq.square, row: sq.row, column: sq.column, room: r.id },
-                  empty,
-                ) !== false,
+              sqs.some(
+                (sq) =>
+                  pred(
+                    {
+                      person: me,
+                      gridId: g.id,
+                      square: sq.square,
+                      row: sq.row,
+                      column: sq.column,
+                      room: r.id,
+                    },
+                    empty,
+                  ) !== false,
               )
             ) {
               validRooms.add(r.id);
@@ -5859,7 +5867,10 @@ export function readClues(puzzle: Puzzle): ClueReader {
     for (let i = 0; i < sentences.length; i++) {
       const s = sentences[i]!;
       if (s.test) continue;
-      if (/\b(?:player|players|rank|ranking)\b/i.test(s.text) || /^no one else was beside a table\.?$/i.test(s.text)) {
+      if (
+        /\b(?:player|players|rank|ranking)\b/i.test(s.text) ||
+        /^no one else was beside a table\.?$/i.test(s.text)
+      ) {
         mahjongIdxs.push(i);
       }
     }
@@ -6549,13 +6560,15 @@ export function readClues(puzzle: Puzzle): ClueReader {
     }
     if (rects.length && gfIdxs.length) {
       hasExactFindOutValidator = true;
-      const effRoom = (s: Spot, rect: Set<string>) => (rect.has(s.square) ? '__ghost_frigate__' : s.room);
+      const effRoom = (s: Spot, rect: Set<string>) =>
+        rect.has(s.square) ? '__ghost_frigate__' : s.room;
       const evalGF = (spots: Spots): Truth => {
         const allPlaced = everybody(spots);
         const placed = [...spots.values()];
         const someValid = rects.some((rect) => {
           if (!onIds.every((id) => !spots.has(id) || rect.has(spots.get(id)!.square))) return false;
-          if (!offIds.every((id) => !spots.has(id) || !rect.has(spots.get(id)!.square))) return false;
+          if (!offIds.every((id) => !spots.has(id) || !rect.has(spots.get(id)!.square)))
+            return false;
           for (const id of aloneWithMurdIds) {
             const s = spots.get(id);
             if (!s) continue;
@@ -7001,7 +7014,11 @@ export function readClues(puzzle: Puzzle): ClueReader {
               const is = spots.get(illa.id);
               if (is && !chairs.has(is.square)) return false;
               for (const s of spots.values()) {
-                if (s.person.id !== illa.id && genderOf(s.person) === 'woman' && chairs.has(s.square)) {
+                if (
+                  s.person.id !== illa.id &&
+                  genderOf(s.person) === 'woman' &&
+                  chairs.has(s.square)
+                ) {
                   return false;
                 }
               }
@@ -7053,4 +7070,16 @@ export function checkClues(puzzle: Puzzle, board: Pick<BoardState, 'placements'>
     else (truth === 'waiting' ? check.waiting : check.unread).push(sentence);
   }
   return check;
+}
+
+/** Whether the board is right, without saying why not. `open` means that something is still to be judged. */
+export function checkVerdict(
+  puzzle: Puzzle,
+  board: BoardState,
+): { result: 'wrong' | 'open' | 'right'; unread: number } {
+  const { missing, shared } = checkBasics(puzzle, board);
+  const { broken, waiting, unread } = checkClues(puzzle, board);
+  const isWrong = shared.length > 0 || broken.length > 0;
+  const isOpen = missing.length > 0 || waiting.length > 0 || unread.length > 0;
+  return { result: isWrong ? 'wrong' : isOpen ? 'open' : 'right', unread: unread.length };
 }

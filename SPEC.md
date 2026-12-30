@@ -726,6 +726,21 @@ Checking the puzzle was asked for as well: see Change 9.
 
 **Done when:** the owner has checked a solved case and one with a mistake.
 
+## Change 10: print and Check, after printing real cases
+
+**Asked for by the owner on Dec 30, 2026.** This replaces the print part of Change 8.
+
+- **Room for notes:** one blank square to the right of each grid and below it. A square is at most 20 mm, so the grid no longer fills the page.
+- **One page:** grid, clues and room lines share a page as long as squares stay at least 9 mm. If not, the room lines go to the next page first, then the clues.
+- **Several grids** share a page, side by side where they fit, with squares of one size. Spreading them over pages is the last resort.
+- **No faces on paper.** Where a clue asks for glasses, a beard or a cap, the word stands behind the name. So does man or woman when the person’s own clue doesn’t say it.
+- **Print choices:** blank lines for each room (on at first), and a list for the floors: textures or solid colors.
+- **Room names** stand at the bottom of the room, on screen too, in the lowest part that holds them. A single square doesn’t count when the room has a wider part. Names that were dragged stay where they are.
+- **Carpets** look the same whether they are straight or bent.
+- **Check** has a setting to tell only whether something is wrong, without the clue, row or column.
+
+**Done when:** the owner has printed a case with one grid and one with several, and tried the new Check setting.
+
 ## Build phases
 
 Stop after each phase for the owner to try it on his phone and computer.
@@ -826,3 +841,4 @@ None of these blocks the build.
 - **2026-12-28: requests after playing (Change 8).** The owner asked for X marks on the row and column of a placed person as a setting, which replaces the rejection of automatic X marks from 2026-12-23; it stays off until chosen. The printed board takes the whole page, which replaces “one page for up to 13 people” from the print fixes of the same day. `Room.labelLook` is a new optional field in saved boards.
 - **2026-12-28: checking the puzzle (Change 9).** The owner asked for the basics and the clues, without official answers. This replaces the rules that the app never judges a placement and never interprets a clue, but only for the Check button. When requested via Check, intermediate existential solving of hidden roles (outlaws, mystery roles, ranked players) is allowed to validate whether the player’s placements are consistent with the clues, as long as Check never reveals who holds any hidden role or where anyone belongs.
 - **2026-12-29: per-letter color on a square.** Tapping or clicking a possible letter on the board while no person is selected opens a color picker for that single letter (swatches, any custom color, and reset to default; if several letters share the square, it selects the nearest one and lets the player switch among them). Stored as optional `SquareMarks.colors` inside `BoardState` so it participates in undo/redo, tries, thumbnails, print, export, and sync.
+- **2026-12-30: print and Check (Change 10).** Printing real cases showed that grids filling the page were too large. This replaces “the board is as large as the page allows” from Change 8: clues belong on the same page, with blank space for notes. Room names moved from the top to the bottom of a room.

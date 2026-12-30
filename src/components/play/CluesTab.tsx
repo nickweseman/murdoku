@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import type { Attempt } from '../../model/attempt.ts';
 import { roomTitle, whichGrid } from '../../model/grids.ts';
-import { checkClues, type Sentence } from '../../model/clueCheck.ts';
+import { checkClues, checkVerdict, type Sentence } from '../../model/clueCheck.ts';
 import { checkBasics } from '../../model/play.ts';
 import type { Person } from '../../model/puzzle.ts';
 import { annotate } from '../../model/session.ts';
@@ -14,7 +14,7 @@ import { roomsOf, type PlayContext } from './context.ts';
 
 export function CluesTab({ context }: { context: PlayContext }) {
   const { puzzle, attempt } = context;
-  const { peopleAs, largerClues } = useSettings();
+  const { peopleAs, largerClues, checkTells } = useSettings();
   const pinned = [
     ...puzzle.generalClues.map((text) => ({ kind: 'Clue', text })),
     ...puzzle.specialRules.map((text) => ({ kind: 'Rule', text })),
@@ -59,7 +59,14 @@ export function CluesTab({ context }: { context: PlayContext }) {
           {isComplete ? 'Open again' : 'Mark complete'}
         </button>
       </div>
-      <div role="status">{showCheck && <CheckResult context={context} />}</div>
+      <div role="status">
+        {showCheck &&
+          (checkTells === 'verdict' ? (
+            <Verdict context={context} />
+          ) : (
+            <CheckResult context={context} />
+          ))}
+      </div>
       {pinned.length > 0 && (
         <ul className="pinned">
           {pinned.map(({ kind, text }, i) => (
@@ -135,6 +142,31 @@ export function CluesTab({ context }: { context: PlayContext }) {
 const list = new Intl.ListFormat('en', { type: 'conjunction' });
 const namesOf = (people: Person[]) =>
   list.format(people.map(({ name, initial }) => name || initial || 'Someone without a name'));
+
+/** Only whether something is wrong. What it is stays for the player to find out. */
+function Verdict({ context }: { context: PlayContext }) {
+  const { puzzle, attempt } = context;
+  const { board } = attempt;
+  const verdict = useMemo(() => checkVerdict(puzzle, board), [puzzle, board]);
+  const { result, unread } = verdict;
+  return (
+    <div className="check-result" data-good={result !== 'wrong'}>
+      <p>
+        <b>
+          {result === 'wrong' && 'Something is wrong.'}
+          {result === 'open' && 'Nothing is wrong so far.'}
+          {result === 'right' && 'Everything is right.'}
+        </b>
+      </p>
+      {unread > 0 && (
+        <p>
+          {unread === 1 ? '1 clue' : `${unread} clues`} couldn’t be checked, so look over the clues
+          yourself too.
+        </p>
+      )}
+    </div>
+  );
+}
 
 function CheckResult({ context }: { context: PlayContext }) {
   const { puzzle, attempt } = context;

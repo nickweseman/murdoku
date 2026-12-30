@@ -27,6 +27,9 @@ const UNNAMED = { height: 0.21, font: 0.135, padding: 0.17 };
 /** Room for a longer name than a one-square room is wide. It then crosses the walls, as in the books. */
 const MIN_ROOM = 1.5;
 
+/** How much smaller the letters may get to keep a name in a lower row. */
+const SHRINK = 0.8;
+
 /** Keeps the middle of a name box on its own room. */
 export function nearestInside(squares: string[], { x, y }: Point): Point {
   let best = { x, y, distance: Infinity };
@@ -42,7 +45,11 @@ export function nearestInside(squares: string[], { x, y }: Point): Point {
   return { x: best.x, y: best.y };
 }
 
-/** Puts the box along the top of the room's widest run of squares. */
+/**
+ * Puts the box along the bottom of the room, as in the books: in the lowest run of squares that holds the
+ * name. One square by itself doesn't count, so the name of a hallway isn't squeezed into its end. Without
+ * such a run it goes to the widest one.
+ */
 function place(
   squares: string[],
   text: string,
@@ -54,15 +61,19 @@ function place(
   const look = named ? NAMED : UNNAMED;
   const size = (named && own?.labelLook?.size) || 1;
   const taken = new Set(squares);
+  const needed = Math.max(1.5, SHRINK * text.length * look.font * 0.56 + look.padding + 0.16);
   let best = { row: 0, column: 0, length: 0 };
   for (const square of squares) {
     const { row, column } = parseSquare(square);
     if (taken.has(`${row},${column - 1}`)) continue;
     let length = 1;
     while (taken.has(`${row},${column + length}`)) length++;
-    if (length > best.length || (length === best.length && row < best.row)) {
-      best = { row, column, length };
-    }
+    const [fits, didFit] = [length >= needed, best.length >= needed];
+    const isBetter =
+      fits && didFit && row !== best.row
+        ? row > best.row
+        : length > best.length || (length === best.length && row > best.row);
+    if (isBetter) best = { row, column, length };
   }
   const room = Math.max(best.length - 0.16, MIN_ROOM);
   // Letters average a bit over half the font size wide.
@@ -74,7 +85,7 @@ function place(
   const x = dragged?.x ?? best.column + best.length / 2;
   return {
     x: Math.min(grid.columns - width / 2, Math.max(width / 2, x)),
-    y: dragged?.y ?? best.row + 0.06 + height / 2,
+    y: dragged?.y ?? best.row + 0.94 - height / 2,
     width,
     height,
     fontSize: size * fontSize,

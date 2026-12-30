@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyBoard } from '../src/model/attempt.ts';
-import { checkClues } from '../src/model/clueCheck.ts';
+import { checkClues, checkVerdict } from '../src/model/clueCheck.ts';
 import { addObject } from '../src/model/objects.ts';
 import { placePerson } from '../src/model/play.ts';
 import {
@@ -1195,7 +1195,9 @@ describe('checking clues', () => {
       ],
     };
     expect(checkClues(catPuzzle, placePerson(emptyBoard(), gCat, 'Ann', '0,0').board).fits).toBe(1);
-    expect(checkClues(catPuzzle, placePerson(emptyBoard(), gCat, 'Ann', '0,2').board).broken).toHaveLength(1);
+    expect(
+      checkClues(catPuzzle, placePerson(emptyBoard(), gCat, 'Ann', '0,2').board).broken,
+    ).toHaveLength(1);
 
     // 2. Glyph of Anubis returns waiting (not fits) while people remain unplaced
     let gGlyph = house();
@@ -1227,7 +1229,10 @@ describe('checking clues', () => {
       ],
       specialRules: ['glyph of Anubis: Anyone on this square must be alone.'],
     };
-    const partialGlyph = checkClues(glyphPuzzle, placePerson(emptyBoard(), gGlyph, 'Ann', '3,4').board);
+    const partialGlyph = checkClues(
+      glyphPuzzle,
+      placePerson(emptyBoard(), gGlyph, 'Ann', '3,4').board,
+    );
     expect(partialGlyph.waiting).toHaveLength(1);
     expect(partialGlyph.fits).toBe(0);
 
@@ -1261,9 +1266,13 @@ describe('checking clues', () => {
       ],
     };
     // Ann in Kitchen (no TV) -> broken immediately even before Bob is placed
-    expect(checkClues(earlyPuzzle, placePerson(emptyBoard(), gTv, 'Ann', '1,1').board).broken).toHaveLength(1);
+    expect(
+      checkClues(earlyPuzzle, placePerson(emptyBoard(), gTv, 'Ann', '1,1').board).broken,
+    ).toHaveLength(1);
     // Bob in row 0 (top row, cannot be south of anyone) -> broken immediately
-    expect(checkClues(earlyPuzzle, placePerson(emptyBoard(), gTv, 'Bob', '0,3').board).broken).toHaveLength(1);
+    expect(
+      checkClues(earlyPuzzle, placePerson(emptyBoard(), gTv, 'Bob', '0,3').board).broken,
+    ).toHaveLength(1);
 
     // 4. Area 51 Classified Prototypes: Prototype 1 puts a chair at (0,1) in Secret Hangar (offset 0,3 -> 0,4); Prototype 2 blocks (0,4)
     const mainGrid: Grid = {
@@ -1278,10 +1287,42 @@ describe('checking clues', () => {
       name: id,
       objects: objs,
     });
-    const p1 = mkProto('Prototype 1', [{ id: 'c1', type: 'chair', squares: ['0,1'], rotation: 0, flipped: false, layer: 1 }]);
-    const p2 = mkProto('Prototype 2', [{ id: 't1', type: 'table', squares: ['0,1'], rotation: 0, flipped: false, layer: 1, canBeOccupied: false }]);
-    const p3 = mkProto('Prototype 3', [{ id: 't2', type: 'table', squares: ['0,1'], rotation: 0, flipped: false, layer: 1, canBeOccupied: false }]);
-    const p4 = mkProto('Prototype 4', [{ id: 't3', type: 'table', squares: ['0,1'], rotation: 0, flipped: false, layer: 1, canBeOccupied: false }]);
+    const p1 = mkProto('Prototype 1', [
+      { id: 'c1', type: 'chair', squares: ['0,1'], rotation: 0, flipped: false, layer: 1 },
+    ]);
+    const p2 = mkProto('Prototype 2', [
+      {
+        id: 't1',
+        type: 'table',
+        squares: ['0,1'],
+        rotation: 0,
+        flipped: false,
+        layer: 1,
+        canBeOccupied: false,
+      },
+    ]);
+    const p3 = mkProto('Prototype 3', [
+      {
+        id: 't2',
+        type: 'table',
+        squares: ['0,1'],
+        rotation: 0,
+        flipped: false,
+        layer: 1,
+        canBeOccupied: false,
+      },
+    ]);
+    const p4 = mkProto('Prototype 4', [
+      {
+        id: 't3',
+        type: 'table',
+        squares: ['0,1'],
+        rotation: 0,
+        flipped: false,
+        layer: 1,
+        canBeOccupied: false,
+      },
+    ]);
     const a51: Puzzle = {
       ...createPuzzle(6, 6),
       grids: [mainGrid, p1, p2, p3, p4],
@@ -1302,8 +1343,12 @@ describe('checking clues', () => {
       ],
     };
     // Secret Hangar starts at (0,3), so Prototype 1's chair at (0,1) maps to (0,4)
-    expect(checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,4').board).broken).toHaveLength(0);
-    expect(checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,3').board).broken.length).toBeGreaterThan(0);
+    expect(
+      checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,4').board).broken,
+    ).toHaveLength(0);
+    expect(
+      checkClues(a51, placePerson(emptyBoard(), mainGrid, 'Greg', '0,3').board).broken.length,
+    ).toBeGreaterThan(0);
 
     // 5. Cross-sentence “He was with a man and a woman. The woman was the Wolf Tamer.” checks the woman, not the man
     let gWolf = house();
@@ -1393,9 +1438,13 @@ describe('checking clues', () => {
       ],
     };
     // Carl on bed before Ann is placed -> Ann's clue is already broken
-    expect(checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,0').board).broken).toHaveLength(1);
+    expect(
+      checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,0').board).broken,
+    ).toHaveLength(1);
     // Carl in Study before Bob is placed -> Bob's clue is already broken
-    expect(checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,4').board).broken).toHaveLength(1);
+    expect(
+      checkClues(earlyOnlyPuzzle, placePerson(emptyBoard(), gBed, 'Carl', '0,4').board).broken,
+    ).toHaveLength(1);
   });
 
   it('handles beside-same-object, victim last-remaining, outlaw-area exclusion, corner-of-room, and otherCheck feasibility', () => {
@@ -1418,16 +1467,38 @@ describe('checking clues', () => {
         },
       ],
     };
-    expect(checkClues(bedPuzzle, placePerson(emptyBoard(), gBed, 'Ann', '0,0').board).broken).toHaveLength(1);
-    expect(checkClues(bedPuzzle, placePerson(emptyBoard(), gBed, 'Ann', '1,0').board).broken).toHaveLength(0);
+    expect(
+      checkClues(bedPuzzle, placePerson(emptyBoard(), gBed, 'Ann', '0,0').board).broken,
+    ).toHaveLength(1);
+    expect(
+      checkClues(bedPuzzle, placePerson(emptyBoard(), gBed, 'Ann', '1,0').board).broken,
+    ).toHaveLength(0);
 
     // 2. Victim with “in the last remaining position” must be alone with one other person
     const vicPuzzle: Puzzle = {
       ...createPuzzle(6, 6),
       grids: [house()],
       people: [
-        { id: 'Ann', name: 'Ann', initial: 'A', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
-        { id: 'Bob', name: 'Bob', initial: 'B', color: '#224488', clue: '', gender: 'man', traits: [], isVictim: false },
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
         {
           id: 'Vic',
           name: 'Vic',
@@ -1550,24 +1621,58 @@ describe('checking clues', () => {
       ],
     };
     // Chair is only in col 1, so Fabian in col 0 (or col 4) fails immediately before Kyle is placed
-    expect(checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,0').board).broken).toHaveLength(1);
-    expect(checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,4').board).broken).toHaveLength(1);
-    expect(checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,2').board).broken).toHaveLength(0);
+    expect(
+      checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,0').board).broken,
+    ).toHaveLength(1);
+    expect(
+      checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,4').board).broken,
+    ).toHaveLength(1);
+    expect(
+      checkClues(offsetPuzzle, placePerson(emptyBoard(), gChair, 'Fabian', '0,2').board).broken,
+    ).toHaveLength(0);
 
     // 6. Winding room direction (“west of the River” / “east of the River”) uses per-row column span, not bounding box
     const gRiver = createPuzzle(4, 5).grids[0]!;
     gRiver.rooms = [
-      { id: 'west', name: 'Woods', tint: '#d8e4c8', squares: ['0,0', '0,1', '0,2', '1,0', '1,1', '2,0', '3,0'] },
+      {
+        id: 'west',
+        name: 'Woods',
+        tint: '#d8e4c8',
+        squares: ['0,0', '0,1', '0,2', '1,0', '1,1', '2,0', '3,0'],
+      },
       { id: 'river', name: 'River', tint: '#c8dce8', squares: ['0,3', '1,2', '2,1', '3,1'] },
-      { id: 'east', name: 'Plains', tint: '#e8e0c8', squares: ['0,4', '1,3', '1,4', '2,2', '2,3', '2,4', '3,2', '3,3', '3,4'] },
+      {
+        id: 'east',
+        name: 'Plains',
+        tint: '#e8e0c8',
+        squares: ['0,4', '1,3', '1,4', '2,2', '2,3', '2,4', '3,2', '3,3', '3,4'],
+      },
     ];
     const riverPuzzle: Puzzle = {
       ...createPuzzle(4, 5),
       grids: [gRiver],
       generalClues: ['There were one people west of the River and one people east of the River.'],
       people: [
-        { id: 'Ann', name: 'Ann', initial: 'A', color: '#224488', clue: 'She was west of the River.', gender: 'woman', traits: [], isVictim: false },
-        { id: 'Bob', name: 'Bob', initial: 'B', color: '#224488', clue: 'He was east of the River.', gender: 'man', traits: [], isVictim: false },
+        {
+          id: 'Ann',
+          name: 'Ann',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was west of the River.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bob',
+          name: 'Bob',
+          initial: 'B',
+          color: '#224488',
+          clue: 'He was east of the River.',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
       ],
     };
     // Row 0 has River at col 3 -> (0,2) IS west of River even though River reaches col 1 in row 3
@@ -1587,9 +1692,36 @@ describe('checking clues', () => {
       ...createPuzzle(6, 6),
       grids: [gSpa],
       people: [
-        { id: 'Joana', name: 'Joana', initial: 'J', color: '#224488', clue: 'She was alone with a man and the only woman sitting in a chair.', gender: 'woman', traits: [], isVictim: false },
-        { id: 'Bettina', name: 'Bettina', initial: 'B', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
-        { id: 'Dennis', name: 'Dennis', initial: 'D', color: '#224488', clue: '', gender: 'man', traits: [], isVictim: false },
+        {
+          id: 'Joana',
+          name: 'Joana',
+          initial: 'J',
+          color: '#224488',
+          clue: 'She was alone with a man and the only woman sitting in a chair.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Bettina',
+          name: 'Bettina',
+          initial: 'B',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Dennis',
+          name: 'Dennis',
+          initial: 'D',
+          color: '#224488',
+          clue: '',
+          gender: 'man',
+          traits: [],
+          isVictim: false,
+        },
       ],
     };
     let sb = placePerson(emptyBoard(), gSpa, 'Bettina', '0,0').board; // Bettina in chair
@@ -1605,11 +1737,24 @@ describe('checking clues', () => {
       ...createPuzzle(6, 6),
       grids: [gWater],
       people: [
-        { id: 'Anna', name: 'Anna', initial: 'A', color: '#224488', clue: 'She was beside a water square.', gender: 'woman', traits: [], isVictim: false },
+        {
+          id: 'Anna',
+          name: 'Anna',
+          initial: 'A',
+          color: '#224488',
+          clue: 'She was beside a water square.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
       ],
     };
-    expect(checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '0,0').board).broken).toHaveLength(1);
-    expect(checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '1,0').board).broken).toHaveLength(0);
+    expect(
+      checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '0,0').board).broken,
+    ).toHaveLength(1);
+    expect(
+      checkClues(waterPuzzle, placePerson(emptyBoard(), gWater, 'Anna', '1,0').board).broken,
+    ).toHaveLength(0);
 
     // 9. “Both were not beside a tree.” fails immediately on the speaker even before the named person is placed
     let gTree = house();
@@ -1618,27 +1763,78 @@ describe('checking clues', () => {
       ...createPuzzle(6, 6),
       grids: [gTree],
       people: [
-        { id: 'Helena', name: 'Helena', initial: 'H', color: '#224488', clue: 'She was with Denise. Both were not beside a tree.', gender: 'woman', traits: [], isVictim: false },
-        { id: 'Denise', name: 'Denise', initial: 'D', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
+        {
+          id: 'Helena',
+          name: 'Helena',
+          initial: 'H',
+          color: '#224488',
+          clue: 'She was with Denise. Both were not beside a tree.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Denise',
+          name: 'Denise',
+          initial: 'D',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
       ],
     };
     // Helena at (0,1) is beside the tree at (0,0) -> broken even while Denise is unplaced
-    expect(checkClues(bothPuzzle, placePerson(emptyBoard(), gTree, 'Helena', '0,1').board).broken).toHaveLength(1);
+    expect(
+      checkClues(bothPuzzle, placePerson(emptyBoard(), gTree, 'Helena', '0,1').board).broken,
+    ).toHaveLength(1);
     // Helena at (2,2) is not beside the tree -> waiting for Denise
-    expect(checkClues(bothPuzzle, placePerson(emptyBoard(), gTree, 'Helena', '2,2').board).broken).toHaveLength(0);
+    expect(
+      checkClues(bothPuzzle, placePerson(emptyBoard(), gTree, 'Helena', '2,2').board).broken,
+    ).toHaveLength(0);
 
     // 10. “on the same island” rejects non-island rooms such as Sea
     const gIsl = createPuzzle(4, 4).grids[0]!;
     gIsl.rooms = [
-      { id: 'sea', name: 'Sea', tint: '#c8dce8', squares: ['0,0', '0,1', '1,0', '1,1', '2,0', '2,1', '3,0', '3,1'] },
-      { id: 'isl1', name: 'Desert Island', type: 'Island', tint: '#e8e0c8', squares: ['0,2', '0,3', '1,2', '1,3', '2,2', '2,3', '3,2', '3,3'] },
+      {
+        id: 'sea',
+        name: 'Sea',
+        tint: '#c8dce8',
+        squares: ['0,0', '0,1', '1,0', '1,1', '2,0', '2,1', '3,0', '3,1'],
+      },
+      {
+        id: 'isl1',
+        name: 'Desert Island',
+        type: 'Island',
+        tint: '#e8e0c8',
+        squares: ['0,2', '0,3', '1,2', '1,3', '2,2', '2,3', '3,2', '3,3'],
+      },
     ];
     const islPuzzle: Puzzle = {
       ...createPuzzle(4, 4),
       grids: [gIsl],
       people: [
-        { id: 'Irene', name: 'Irene', initial: 'I', color: '#224488', clue: 'She was north of Nikita and on the same island.', gender: 'woman', traits: [], isVictim: false },
-        { id: 'Nikita', name: 'Nikita', initial: 'N', color: '#224488', clue: '', gender: 'woman', traits: [], isVictim: false },
+        {
+          id: 'Irene',
+          name: 'Irene',
+          initial: 'I',
+          color: '#224488',
+          clue: 'She was north of Nikita and on the same island.',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
+        {
+          id: 'Nikita',
+          name: 'Nikita',
+          initial: 'N',
+          color: '#224488',
+          clue: '',
+          gender: 'woman',
+          traits: [],
+          isVictim: false,
+        },
       ],
     };
     // Both in Sea -> broken (Sea is not an Island)
@@ -1649,5 +1845,42 @@ describe('checking clues', () => {
     let ibOk = placePerson(emptyBoard(), gIsl, 'Irene', '0,2').board;
     ibOk = placePerson(ibOk, gIsl, 'Nikita', '2,3').board;
     expect(checkClues(islPuzzle, ibOk).broken).toHaveLength(0);
+  });
+});
+
+describe('only right or wrong', () => {
+  const verdict = (clue: string, places: [string, string][], absent: string[] = []) => {
+    const grid = house();
+    const people = [...places.map(([name]) => name), ...absent].map((name, i): Person => ({
+      id: name,
+      name,
+      initial: name[0]!,
+      color: '#224488',
+      clue: i ? '' : clue,
+      traits: [],
+      isVictim: false,
+    }));
+    const board = places.reduce(
+      (now, [name, square]) => placePerson(now, grid, name, square).board,
+      emptyBoard(),
+    );
+    return checkVerdict({ ...createPuzzle(6, 6), grids: [grid], people }, board);
+  };
+
+  it('is told without a reason', () => {
+    const clue = 'She was in the Kitchen.';
+    expect(verdict(clue, [['Ann', '1,1']])).toEqual({ result: 'right', unread: 0 });
+    expect(verdict(clue, [['Ann', '1,4']])).toEqual({ result: 'wrong', unread: 0 });
+    expect(verdict(clue, [['Ann', '1,1']], ['Bob'])).toEqual({ result: 'open', unread: 0 });
+    // The same row.
+    const shared = verdict(clue, [
+      ['Ann', '1,1'],
+      ['Bob', '1,4'],
+    ]);
+    expect(shared).toEqual({ result: 'wrong', unread: 0 });
+  });
+
+  it('never calls a board right when a clue could not be read', () => {
+    expect(verdict('She hummed a tune.', [['Ann', '1,1']])).toEqual({ result: 'open', unread: 1 });
   });
 });
