@@ -30,7 +30,15 @@ What was asked for is "Change 10" in `SPEC.md`. Nothing saved has changed, so no
 Solitary Confinement (16×16) have their room lines on a second page, and Chunnel Vision (two 12×12) its clues and room lines. Real PDFs of nine cases from headless Edge had the
 expected number of pages. In the built-in Chromium, dark, computer size: The Estate in Play, Check with "Only right or wrong", and the Print dialog.
 
-**Not checked:** real paper, a real iPhone, and the owner's Edge.
+**Second round, the same day:** the owner asked for strips where rows and columns run on, an inch more below the grid, and paper beside each person. `SPACES` in
+`printLayout.ts` holds the wanted sizes and smaller ones for tight cases; lines for rooms can stand beside the grids. Laid out again in Chromium: 310 of 318 boards take one page and
+266 have the full strips. A 9×9 board has squares of about 12 mm, where the first round had about 16. Now on a second page: the clues of Chunnel Vision and five 16×16 cases,
+and the room lines of Area 51 and The Movie Studio. PDFs of five cases from headless Edge were looked at.
+
+**Third round, the same day:** the owner liked the copies. A line between people, and a checkbox for the strips; the one for rooms was there already. With both off, squares
+average about 16 mm instead of 13, and 312 of 318 boards take one page. Tile and Small tiles got cracks and chips, because their joints looked like grid lines.
+
+**Not checked:** a real iPhone, and the final version on paper and in the owner's Edge.
 
 ### Change 9 record: checking the puzzle (2026-12-28)
 

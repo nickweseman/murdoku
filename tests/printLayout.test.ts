@@ -4,44 +4,67 @@ import {
   gridLines,
   largestSquare,
   PAPER,
+  PLAIN_SPACES,
   planPage,
   printedFacts,
+  SPACES,
+  type Space,
 } from '../src/model/printLayout.ts';
 import { createGrid, createPuzzle, type Person } from '../src/model/puzzle.ts';
 
-const text = (clues: number, rooms = 0) => ({ points: 10, columns: 2, heading: 14, clues, rooms });
+const text = (clues: number, rooms = 0) => ({
+  points: 10,
+  columns: 2,
+  heading: 14,
+  clues,
+  rooms,
+  roomsBeside: rooms * 2,
+});
+const [full] = SPACES as [Space];
 
 describe('the printed page', () => {
-  it('leaves a blank square beside and below the grid, and never blows up a small one', () => {
-    const grid = createGrid(9, 9);
-    const square = largestSquare([grid], PAPER.width, 1000);
-    expect(square * 10).toBeLessThanOrEqual(PAPER.width);
-    expect(square).toBeGreaterThan(18);
-    expect(largestSquare([createGrid(3, 3)], PAPER.width, 1000)).toBe(20);
+  it('runs rows and columns on for 1.5 inches, with an inch of blank paper below', () => {
+    const grids = [createGrid(9, 9)];
+    const plan = planPage(grids, [text(75, 28)], PAPER);
+    expect(plan).toMatchObject({ space: full, rooms: 'beside', cluesApart: false });
+    expect(full.strip).toBeCloseTo(1.5 * 25.4, 0);
+    expect(full.blank).toBeCloseTo(25.4, 0);
+    const { height } = gridLines(grids, plan.square, full.strip, PAPER.width)!;
+    expect(14 + 75 + height + full.blank).toBeLessThanOrEqual(PAPER.height);
+  });
+
+  it('gives the squares that room when rows and columns do not run on', () => {
+    const plan = (spaces?: Space[]) => planPage([createGrid(9, 9)], [text(75, 28)], PAPER, spaces);
+    expect(plan(PLAIN_SPACES).square).toBeGreaterThan(plan().square);
+    expect(plan(PLAIN_SPACES).space.blank).toBe(full.blank);
+  });
+
+  it('never blows up a small grid', () => {
+    expect(largestSquare([createGrid(3, 3)], full.strip, PAPER.width, 1000)).toBe(20);
   });
 
   it('puts grids of different sizes beside each other, with squares of one size', () => {
     const grids = [createGrid(3, 2), createGrid(8, 8)];
-    const plan = planPage(grids, [text(60)], PAPER);
-    expect(plan.cluesApart).toBe(false);
-    expect(gridLines(grids, plan.square, PAPER.width)!.lines).toHaveLength(1);
+    const { square, space, cluesApart } = planPage(grids, [text(60)], PAPER);
+    expect(cluesApart).toBe(false);
+    expect(gridLines(grids, square, space.strip, PAPER.width)!.lines).toHaveLength(1);
   });
 
   it('keeps two large grids on one page', () => {
     const grids = [createGrid(12, 12), createGrid(12, 12)];
-    const { square } = planPage(grids, [text(150)], PAPER);
-    expect(gridLines(grids, square, PAPER.width)!.height).toBeLessThan(PAPER.height);
+    const { square, space } = planPage(grids, [text(150)], PAPER);
+    const { height } = gridLines(grids, square, space.strip, PAPER.width)!;
+    expect(height).toBeLessThan(PAPER.height);
   });
 
-  it('moves the lines for rooms to the next page first, and then the clues', () => {
-    const grids = [createGrid(12, 12)];
-    const plan = (clues: number, rooms: number) => {
-      const { cluesApart, roomsApart } = planPage(grids, [text(clues, rooms)], PAPER);
-      return { cluesApart, roomsApart };
-    };
-    expect(plan(60, 40)).toEqual({ cluesApart: false, roomsApart: false });
-    expect(plan(100, 60)).toEqual({ cluesApart: false, roomsApart: true });
-    expect(plan(200, 60)).toEqual({ cluesApart: true, roomsApart: false });
+  it('gives up some note space before another page, and then moves rooms before clues', () => {
+    const plan = (clues: number, rooms: number) =>
+      planPage([createGrid(12, 12)], [text(clues, rooms)], PAPER);
+    const snug = plan(85, 28);
+    expect(snug).toMatchObject({ rooms: 'beside', cluesApart: false });
+    expect(snug.space.strip).toBeLessThan(full.strip);
+    expect(plan(85, 90)).toMatchObject({ rooms: 'apart', cluesApart: false });
+    expect(plan(200, 60)).toMatchObject({ cluesApart: true, space: full });
   });
 });
 

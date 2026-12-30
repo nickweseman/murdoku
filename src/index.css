@@ -2094,9 +2094,13 @@ select.field {
 .print-page .print-heading p {
   font-size: 9pt;
 }
-.print-page .print-grids {
+/* The grids, with blank paper below them and maybe the lines for rooms beside them. */
+.print-page .print-top {
   display: flex;
   justify-content: center;
+}
+.print-page .print-grids {
+  display: flex;
   align-items: flex-start;
   margin-bottom: 4mm;
   break-inside: avoid;
@@ -2146,7 +2150,15 @@ select.field {
 .print-page .print-clues li {
   display: flex;
   gap: 1.5mm;
-  padding-bottom: 1.5mm;
+  /* Paper to write on beside each clue. */
+  padding: 1.25mm calc(46mm / var(--columns, 2)) 1.75mm 0;
+  border-bottom: 0.25mm solid #bbb;
+}
+.print-page .print-clues li:last-child {
+  border-bottom: 0;
+}
+.print-page .print-clues ul {
+  column-rule: 0.25mm solid #bbb;
 }
 .print-page .initial {
   width: 1.7em;
@@ -2160,6 +2172,17 @@ select.field {
   min-height: 8mm;
   padding-top: 2.5mm;
   border-bottom: 0.25mm solid #777;
+}
+/* Beside the grids they share the height, up to a point. */
+.print-page .print-rooms[data-beside='true'] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-top: 0;
+}
+.print-page .print-rooms[data-beside='true'] li {
+  flex: 1 0 auto;
+  max-height: 22mm;
 }
 @media print {
   /* About the least that home printers can do. The page is laid out for upright paper. */

@@ -6,15 +6,18 @@ import { roomLabels } from '../model/labels.ts';
 import { puzzleTitle } from '../model/library.ts';
 import { stackedObjects } from '../model/objects.ts';
 import {
+  BESIDE,
   EDGE,
   GAP,
   gridLines,
   hasNotes,
   PAPER,
   PHONE_PAPER,
+  PLAIN_SPACES,
   planPage,
   printedFacts,
   printedSize,
+  SPACES,
   type PagePlan,
   type TextHeights,
 } from '../model/printLayout.ts';
@@ -32,6 +35,8 @@ interface Choices {
   notes: boolean;
   /** Each room with blank lines to write on. */
   rooms: boolean;
+  /** Lines of the grid that run on past it, for notes about a row or column. */
+  strips: boolean;
   floors: 'textures' | 'solid';
 }
 
@@ -42,6 +47,7 @@ const USUAL: Choices = {
   clues: true,
   notes: true,
   rooms: true,
+  strips: true,
   floors: 'textures',
 };
 
@@ -77,7 +83,8 @@ export function PrintSheet(props: {
         {check('marks', hasMarks ? 'With my marks' : 'With my marks (there are none)', !hasMarks)}
         {check('color', 'In color')}
         {check('clues', 'With people and clues')}
-        {check('rooms', 'With blank lines for each room')}
+        {check('strips', 'With note space for each row and column')}
+        {check('rooms', 'With note space for each room')}
         {check('notes', noted ? 'With my notes' : 'With my notes (there are none)', !noted)}
         <label className="setting">
           <span>Floors</span>
@@ -158,16 +165,26 @@ function PrintedCase(props: {
     };
     const height = (part: string) =>
       (root.querySelector<HTMLElement>(part)?.offsetHeight ?? 0) / MM;
+    const rooms = root.querySelector<HTMLElement>('.print-rooms');
+    // Wherever the lines for rooms are now, both of their shapes are measured.
+    const roomsHeight = (width: number, columns: string) => {
+      if (!rooms) return 0;
+      rooms.style.cssText = `display: flow-root; width: ${width}mm; columns: ${columns}`;
+      const found = rooms.offsetHeight / MM;
+      rooms.style.cssText = '';
+      return found;
+    };
     const texts = TEXTS.map((text) => {
       setText(text);
       return {
         ...text,
         heading: height('.print-heading'),
         clues: height('.print-clues') + height('.print-notes'),
-        rooms: height('.print-rooms'),
+        rooms: roomsHeight(paper.width, `${text.columns}`),
+        roomsBeside: roomsHeight(BESIDE, '1'),
       };
     });
-    const next = planPage(puzzle.grids, texts, paper);
+    const next = planPage(puzzle.grids, texts, paper, choices.strips ? SPACES : PLAIN_SPACES);
     setText(next.text);
     setPlan(next);
   }, [puzzle, notes, choices, paper]);
@@ -190,8 +207,20 @@ function PrintedCase(props: {
   ].filter(Boolean);
   const square = plan?.square ?? 10;
   // Grids that are too large together go below each other.
+  const { strip, blank } = plan?.space ?? SPACES[0]!;
+  const isBeside = plan?.rooms === 'beside';
+  const width = paper.width - (isBeside ? BESIDE + GAP : 0);
   const lines =
-    gridLines(puzzle.grids, square, paper.width)?.lines ?? puzzle.grids.map((grid) => [grid]);
+    gridLines(puzzle.grids, square, strip, width)?.lines ?? puzzle.grids.map((grid) => [grid]);
+  const roomLines = choices.rooms && namedRooms.length > 0 && (
+    <ul className="print-rooms" data-beside={isBeside} data-apart={plan?.rooms === 'apart'}>
+      {namedRooms.map((room) => (
+        <li key={room.id}>
+          <b>{roomTitle(puzzle, room)}:</b> {notes?.rooms[room.id]?.trim()}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div
       ref={page}
@@ -202,18 +231,33 @@ function PrintedCase(props: {
         <h1>{puzzleTitle(puzzle)}</h1>
         {about.length > 0 && <p>{about.join(' · ')}</p>}
       </div>
-      {lines.map((line) => (
-        <div key={line[0]!.id} className="print-grids" style={{ gap: `${GAP}mm` }}>
-          {line.map((grid) => (
-            <figure key={grid.id} style={{ width: `${printedSize(grid).width * square}mm` }}>
-              {puzzle.grids.length > 1 && (
-                <figcaption>{gridTitle(grid, puzzle.grids.indexOf(grid))}</figcaption>
-              )}
-              <StillBoard puzzle={puzzle} grid={grid} board={board} choices={choices} />
-            </figure>
+      <div className="print-top" style={{ gap: `${GAP}mm`, paddingBottom: `${blank}mm` }}>
+        <div>
+          {lines.map((line) => (
+            <div key={line[0]!.id} className="print-grids" style={{ gap: `${GAP}mm` }}>
+              {line.map((grid) => (
+                <figure
+                  key={grid.id}
+                  style={{ width: `${printedSize(grid, square, strip).width}mm` }}
+                >
+                  {puzzle.grids.length > 1 && (
+                    <figcaption>{gridTitle(grid, puzzle.grids.indexOf(grid))}</figcaption>
+                  )}
+                  <StillBoard
+                    puzzle={puzzle}
+                    grid={grid}
+                    board={board}
+                    choices={choices}
+                    strip={strip / square}
+                    square={square}
+                  />
+                </figure>
+              ))}
+            </div>
           ))}
         </div>
-      ))}
+        {isBeside && roomLines}
+      </div>
       {choices.clues && (
         <div className="print-clues" data-apart={plan?.cluesApart}>
           {[...puzzle.generalClues, ...puzzle.specialRules].map((text, i) => (
@@ -252,27 +296,37 @@ function PrintedCase(props: {
             ))}
         </div>
       )}
-      {choices.rooms && namedRooms.length > 0 && (
-        <ul className="print-rooms" data-apart={plan?.roomsApart}>
-          {namedRooms.map((room) => (
-            <li key={room.id}>
-              <b>{roomTitle(puzzle, room)}:</b> {notes?.rooms[room.id]?.trim()}
-            </li>
-          ))}
-        </ul>
-      )}
+      {!isBeside && roomLines}
     </div>
   );
 }
 
-function StillBoard(props: { puzzle: Puzzle; grid: Grid; board?: BoardState; choices: Choices }) {
-  const { puzzle, grid, board, choices } = props;
+function StillBoard(props: {
+  puzzle: Puzzle;
+  grid: Grid;
+  board?: BoardState;
+  choices: Choices;
+  /** How far rows and columns run on past the grid, in squares. */
+  strip: number;
+  /** In mm. */
+  square: number;
+}) {
+  const { puzzle, grid, board, choices, strip } = props;
+  const { rows, columns } = grid;
   const id = useId();
-  // The blank strip on the right and below also holds the row and column numbers.
-  const { width, height } = printedSize(grid);
+  const { width, height } = printedSize(grid, 1, strip);
+  // The end stays inside the picture, so the outermost lines are drawn whole.
+  const end = strip - 0.03;
+  const runOn = [
+    ...Array.from({ length: rows + 1 }, (_, row) => `M${columns} ${row}h${end}`),
+    ...Array.from({ length: columns + 1 }, (_, column) => `M${column} ${rows}v${end}`),
+  ].join('');
   return (
     <svg viewBox={`${-EDGE} ${-EDGE} ${width} ${height}`}>
       <BoardDefs id={id} />
+      {choices.strips && (
+        <path d={runOn} fill="none" stroke="#8a8a8a" strokeWidth={0.3 / props.square} />
+      )}
       <Floor
         grid={grid}
         defs={id}

@@ -34,12 +34,12 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
 | – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `22b3742` |
-| – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; built, awaiting sign-off | – |
+| – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; live, awaiting sign-off | `10a6a7f` and the next |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 489/489. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 491/491. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -129,9 +129,12 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   files carry the ones their boards use. The full export carries every own object, and the pictures that boards or their undo
   steps mention.
 - **Paper:** `PrintedCase` measures its text outside the window, so `.print-page` must never be `display: none` and its text styles must also apply on
-  screen. `planPage` in `printLayout.ts` then picks letters and square size: 20 mm at most, and room lines and then clues move to the next page below 9 mm.
+  screen. `planPage` in `printLayout.ts` then picks letters and square size: 20 mm at most, and below 9 mm the note space
+  shrinks (`SPACES`), then room lines and then clues move to the next page.
   It counts on upright paper as small as Letter and A4 both are (`PAPER`), and on margins of an inch on a touch device (`PHONE_PAPER`).
 - Room names go to the bottom of a room (`place` in `labels.ts`), never into a single square when there is a wider part. A dragged name stays put.
+- Without the strips for rows and columns, `PLAIN_SPACES` still keeps 8 mm, because the row and column numbers need it.
+- A floor pattern with straight joints (`TEXTURES` in `BoardArt.tsx`) needs flaws such as cracks, or it looks like the game's grid lines.
 - Faces aren't printed. `printedFacts` puts glasses, beard, cap, man or woman behind a name when a clue in the case needs it.
 - With the setting `checkTells` on `verdict`, nothing on the screen may hint at which clue, row or column is wrong, not even a count.
 - A floor on a square can carry how it varies: `grass~ds1` is a type, then tone, size and turn (`readFloor`). Never compare `Grid.floors` with a type

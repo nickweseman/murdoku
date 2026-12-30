@@ -77,7 +77,20 @@ const stroke = (d: string, color: string, width = 0.02, opacity = 0.35) => (
 /** One square of each floor, drawn over its color. */
 const TEXTURES: Record<string, ReactNode> = {
   wood: stroke('M0 .25H1M0 .5H1M0 .75H1M0 0H1M.3 0V.25M.75 .25V.5M.15 .5V.75M.6 .75V1', '#5b3d1e'),
-  tile: stroke('M0 0H1M0 .5H1M0 0V1M.5 0V1', '#5f5a55', 0.018, 0.3),
+  // Worn, or the joints would look just like the lines between squares.
+  tile: (
+    <>
+      <path d="M.5 0H1V.5H.5z" fill="#5f5a55" fillOpacity=".07" />
+      <path d="M0 .5H.13L.09 .58L0 .62zM.5 1V.9L.58 .94L.62 1z" fill="#5f5a55" fillOpacity=".22" />
+      {stroke('M0 0H1M0 .5H1M0 0V1M.5 0V1', '#5f5a55', 0.018, 0.26)}
+      {stroke(
+        'M.14 0L.2 .13L.15 .24L.27 .35L.25 .5M.2 .13L.32 .17M1 .68L.86 .72L.8 .84L.66 .87M.8 .84L.84 1M.62 .1L.7 .19M.12 .8L.24 .74',
+        '#5f5a55',
+        0.02,
+        0.45,
+      )}
+    </>
+  ),
   checker: <path d="M0 0h.5v.5H0zM.5 .5H1V1H.5z" fill="#6d5a86" fillOpacity=".3" />,
   carpet: stroke(
     'M.1 .12h.06M.35 .3h.06M.6 .1h.06M.85 .32h.06M.12 .58h.06M.4 .75h.06M.65 .55h.06M.88 .8h.06',
@@ -145,11 +158,22 @@ const TEXTURES: Record<string, ReactNode> = {
     0.028,
     0.45,
   ),
-  smalltile: stroke(
-    'M0 0H1M0 .25H1M0 .5H1M0 .75H1M0 0V1M.25 0V1M.5 0V1M.75 0V1',
-    '#4f6462',
-    0.015,
-    0.3,
+  smalltile: (
+    <>
+      <path
+        d="M.25 0H.5V.25H.25zM.75 .25H1V.5H.75zM0 .5H.25V.75H0zM.5 .75H.75V1H.5z"
+        fill="#4f6462"
+        fillOpacity=".1"
+      />
+      <path d="M.5 .25H.62L.5 .36zM.25 1V.9L.34 1z" fill="#4f6462" fillOpacity=".3" />
+      {stroke('M0 0H1M0 .25H1M0 .5H1M0 .75H1M0 0V1M.25 0V1M.5 0V1M.75 0V1', '#4f6462', 0.015, 0.26)}
+      {stroke(
+        'M.06 0L.11 .1L.07 .17L.14 .25M.75 .08L.86 .13L.9 .25M.25 .4L.34 .36L.41 .43L.5 .41M.55 .5L.61 .6L.57 .67L.64 .75M.75 .9L.85 .85L.91 .92L1 .88M.05 .75L.1 .86L.2 .9',
+        '#4f6462',
+        0.018,
+        0.5,
+      )}
+    </>
   ),
   diamond: stroke('M0 .5L.5 0L1 .5L.5 1Z', '#6a5740', 0.022, 0.4),
   lozenge: stroke('M0 0L.5 1L1 0M0 1L.5 0L1 1', '#5e4a6a', 0.02, 0.35),
