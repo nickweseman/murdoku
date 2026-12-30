@@ -9,7 +9,7 @@ address and names because the repo is public. One phase at a time; stop at each 
 the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
-## Status (as of 2026-12-29)
+## Status (as of 2026-12-30)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
 wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, all 80 of Volume 3, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
@@ -38,7 +38,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
 - Check against murdoku.com (2026-12-24, owner’s request): 84 objects, 16 floors, portrait parts and clue words added. It is live with Phase 8; the sign-off didn't name it.
-- `npm test` 472/472. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
+- `npm test` 480/480. In Phase 8, 8A is the screens, names and shading; 8B is lining up, printed
   headings, eight pages, library and print ("Phase 8 record" in `docs/HISTORY.md`). Still open from its
   "Done when": entering a real Volume 3 case with several grids by hand or by photo. The 14 there are came in as ready-made boards.
 - The 40 fixes from the owner’s second audit list (2026-12-24) are in: eight came with Phase 8 (numbers 4,
@@ -51,7 +51,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 - Eighteen bugs found in a second review on 2026-12-25 are fixed with regression tests: "Fifth bug fix record" in `docs/HISTORY.md`. The owner hasn't looked at them yet.
 - Print was changed again on 2026-12-28: the board fills the page ("Change 8 record" in `docs/HISTORY.md`). Not yet on real paper or from a real iPhone.
 - Volume 3 is complete (2026-12-28): 80 boards, all imported by the owner. With them came 56 objects and boards from 2 squares a side: "Volume 3 record" in `docs/HISTORY.md`.
-- The live build is the last commit pushed to `master`; no migration came after `0002`.
+- The live build is the last commit pushed to `master`; no migration came after `0002`. Push to `master` runs pending remote D1 migrations before building the app (`scripts/build.mjs`).
 
 ## Where work picks up next
 
@@ -205,7 +205,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   SQL, `http.ts` the answers, `players.ts` the names of the players, `gemini.ts` the call to Google, `wire.ts` how records travel (also for the browser).
 - `pwa/`: `service-worker.js` (keeps the app's files on the device), `plugin.ts` (fills it in at build time and puts the
   home-screen icon in the page). `src/lib/useUpdate.ts` registers it. `scripts/make-icons.mjs` draws the PNG icons.
-- `migrations/`: D1 migrations, applied by hand (`npm run db:remote`), never by a deploy.
+- `migrations/`: D1 migrations, applied automatically before the app build during Cloudflare Pages `master` deploys by `scripts/build.mjs` (no manual migration step).
+- `scripts/build.mjs`: build wrapper wired to `npm run build`; runs remote D1 migrations first when `CF_PAGES=1` and `CF_PAGES_BRANCH=master`, aborting the build if migration fails, then runs `npm run build:app`.
 - `scripts/book/`: tools that turn photos of book pages into boards, explained in `docs/BOOK-PAGES.md`. `scripts/book/*.py` needs Pillow.
 - `scripts/clues/check-reading.mjs`: finds misread clues by looking for arrangements that fit, explained in `docs/CLUE-CHECK.md`. It is a solver, so it never goes into the app.
 - `docs/HISTORY.md`: records of closed phases. A phase that closes gets its record there and one line in Status.
@@ -271,8 +272,7 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 ## Working rules
 
 - Run tests, build and format check before calling work done, and update this file in the same commit.
-- Every push to `master` deploys. Report the 7-character build number after each push; the page
-  footer shows it.
+- Push to `master` = full deploy, including remote D1 migrations (`scripts/build.mjs` runs migrations first on `CF_PAGES=1` && `CF_PAGES_BRANCH=master`, then typecheck and `vite build`; a failed migration aborts the deploy). No manual migration step remains. Report the 7-character build number after each push; the page footer shows it. Rollback: roll back to an earlier Cloudflare Pages deployment (or `git revert` + push to `master`), and see "Bringing back an older database" for D1 Time Travel rollback.
 - iPhone and computer are both targets (SPEC overrides the usual iPad default). Emulation is not a
   real-device check.
 - A migration that has run remotely is never edited; add a new one.
@@ -316,12 +316,16 @@ notice. They compare everything again and may ask questions.
 Created 2026-12-23 through the Cloudflare connector (free plan). Names and settings:
 
 - D1 database `murdoku`; its id is in `wrangler.jsonc`. `0001_initial.sql` and `0002_sync.sql` are applied and
-  recorded in `d1_migrations`, so `npm run db:remote` (needs `wrangler login`) continues from there.
+  recorded in `d1_migrations`. Pending migrations apply automatically during Cloudflare Pages `master` builds
+  via `scripts/build.mjs` before the app is built; a migration failure fails the build so code never deploys
+  ahead of schema.
 - R2 bucket `murdoku-photos`, no public access.
 - Pages project `murdoku`, Git integration: production branch `master`, build command
-  `npm run build`, output `dist`, preview deployments off, fail closed. Production bindings: `DB`,
+  `npm run build` (`scripts/build.mjs` → remote D1 migrations first on `master`, then `npm run build:app`),
+  output `dist`, preview deployments off, fail closed. Production bindings: `DB`,
   `PHOTOS`. Production variables: `ACCESS_TEAM_DOMAIN` (team host name, no `https://`) and
-  `ACCESS_AUD` (audience tags, separated by commas). Preview has none of these, so a preview could
+  `ACCESS_AUD` (audience tags, separated by commas). Production secrets: `GEMINI_API_KEY`,
+  `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Preview has none of these, so a preview could
   never reach real data. The build log's warning about an invalid Wrangler file is expected.
 - One Access app, "Murdoku Board": self-hosted, path blank, owner-only policy, One-time PIN only,
   1-month session, no bypasses. It covers the custom domain, the project's `pages.dev` address and
