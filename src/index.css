@@ -2094,6 +2094,10 @@ select.field {
 .print-page .print-heading p {
   font-size: 9pt;
 }
+/* The sails of a windmill reach past the grid. */
+.print-page .print-grids svg {
+  overflow: visible;
+}
 /* The grids, with blank paper below them and maybe the lines for rooms beside them. */
 .print-page .print-top {
   display: flex;
@@ -2172,6 +2176,10 @@ select.field {
   min-height: 8mm;
   padding-top: 2.5mm;
   border-bottom: 0.25mm solid #777;
+}
+/* On a page of their own there is plenty of room to write. */
+.print-page .print-rooms[data-apart='true'] li {
+  min-height: 18mm;
 }
 /* Beside the grids they share the height, up to a point. */
 .print-page .print-rooms[data-beside='true'] {

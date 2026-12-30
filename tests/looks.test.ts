@@ -82,6 +82,17 @@ describe('where the name of a room goes', () => {
     expect(nameIn(['0,0', '0,1', '0,2', '0,3', '1,0', '1,1'], 'The Conference Center')).toBe('0,2');
   });
 
+  it('stays readable when the name is far too long, and then crosses the walls', () => {
+    const painted = paintRoom(createGrid(6, 6), ['0,2', '0,3'], {
+      newId: () => 'r',
+      remembered: [],
+    });
+    const name = 'Trees between Trails B and C';
+    const label = roomLabels(changeRoom(painted, 'r', { name }))[0]!;
+    expect(label.fontSize).toBeCloseTo(0.14);
+    expect(label.width).toBeGreaterThan(name.length * 0.14 * 0.56);
+  });
+
   it('is the lowest square of a room that is one square wide', () => {
     expect(nameIn(['0,2', '1,2', '2,2'], 'Hall')).toBe('2,2');
   });

@@ -169,9 +169,13 @@ function PrintedCase(props: {
     // Wherever the lines for rooms are now, both of their shapes are measured.
     const roomsHeight = (width: number, columns: string) => {
       if (!rooms) return 0;
+      const { apart = '' } = rooms.dataset;
+      // On a page of their own the lines are higher, which says nothing about the other places.
+      rooms.dataset.apart = '';
       rooms.style.cssText = `display: flow-root; width: ${width}mm; columns: ${columns}`;
       const found = rooms.offsetHeight / MM;
       rooms.style.cssText = '';
+      rooms.dataset.apart = apart;
       return found;
     };
     const texts = TEXTS.map((text) => {

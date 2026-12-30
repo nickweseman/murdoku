@@ -38,6 +38,11 @@ and the room lines of Area 51 and The Movie Studio. PDFs of five cases from head
 **Third round, the same day:** the owner liked the copies. A line between people, and a checkbox for the strips; the one for rooms was there already. With both off, squares
 average about 16 mm instead of 13, and 312 of 318 boards take one page. Tile and Small tiles got cracks and chips, because their joints looked like grid lines.
 
+**All 318 boards printed, the same day** (live as `c64a831` before this): every board went to PDF through headless Edge, 326 pages, and each page was looked at and measured.
+Three things were fixed: drawings that reach past the grid were cut off (windmills, the Eiffel Tower), one room name in The Ski Resort printed at 2.7 points
+(`MIN_FONT` in `labels.ts`, also on screen), and room lines on a page of their own (Area 51, the online Movie Studio) are now 18 mm high. A comparison of all pages
+before and after showed no other visible change. With both note spaces off the boards were only measured: 6 need a second page.
+
 **Not checked:** a real iPhone, and the final version on paper and in the owner's Edge.
 
 ### Change 9 record: checking the puzzle (2026-12-28)

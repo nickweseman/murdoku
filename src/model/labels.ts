@@ -27,6 +27,9 @@ const UNNAMED = { height: 0.21, font: 0.135, padding: 0.17 };
 /** Room for a longer name than a one-square room is wide. It then crosses the walls, as in the books. */
 const MIN_ROOM = 1.5;
 
+/** Letters never get smaller than this. A name that is still too long crosses the walls too. */
+const MIN_FONT = 0.14;
+
 /** How much smaller the letters may get to keep a name in a lower row. */
 const SHRINK = 0.8;
 
@@ -77,9 +80,13 @@ function place(
   }
   const room = Math.max(best.length - 0.16, MIN_ROOM);
   // Letters average a bit over half the font size wide.
-  const fontSize = Math.min(look.font, (room - 0.16) / (text.length * 0.56));
+  const fontSize = Math.min(
+    look.font,
+    Math.max(Math.min(MIN_FONT, look.font), (room - 0.16) / (text.length * 0.56)),
+  );
   // A size of its own grows the whole box, also past the walls.
-  const width = size * Math.min(room, text.length * fontSize * 0.56 + look.padding);
+  const letters = text.length * fontSize * 0.56;
+  const width = size * Math.max(Math.min(room, letters + look.padding), letters + 0.16);
   const height = size * look.height;
   const dragged = label && nearestInside(squares, label);
   const x = dragged?.x ?? best.column + best.length / 2;
