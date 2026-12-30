@@ -38,12 +38,23 @@ and the room lines of Area 51 and The Movie Studio. PDFs of five cases from head
 **Third round, the same day:** the owner liked the copies. A line between people, and a checkbox for the strips; the one for rooms was there already. With both off, squares
 average about 16 mm instead of 13, and 312 of 318 boards take one page. Tile and Small tiles got cracks and chips, because their joints looked like grid lines.
 
-**All 318 boards printed, the same day** (live as `c64a831` before this): every board went to PDF through headless Edge, 326 pages, and each page was looked at and measured.
+**All 318 boards printed, the same day** (`c64a831` was live; the fixes are `5928f53`): every board went to PDF through headless Edge, 326 pages, and each page was looked at and measured.
 Three things were fixed: drawings that reach past the grid were cut off (windmills, the Eiffel Tower), one room name in The Ski Resort printed at 2.7 points
 (`MIN_FONT` in `labels.ts`, also on screen), and room lines on a page of their own (Area 51, the online Movie Studio) are now 18 mm high. A comparison of all pages
 before and after showed no other visible change. With both note spaces off the boards were only measured: 6 need a second page.
 
-**Not checked:** a real iPhone, and the final version on paper and in the owner's Edge.
+**To repeat it** after a change to the layout (about two minutes; the temporary page isn't kept):
+
+1. In the git-ignored `test-pages`, make a page for Vite that loads `src/index.css`, waits for the fonts, fetches `test-pages/book/boards.json` and renders one `PrintSheet` per
+   board, with `break-after: page` on `.print-page` when printing. Give every board its own React root and yield between boards. Switching one root in a loop hits React's limit
+   on nested updates, and every board then silently reports the first layout.
+2. Print it with headless Edge (`--print-to-pdf`, `--virtual-time-budget=60000`), four runs of 80 boards at once, each with its own `--user-data-dir`.
+3. Expect 326 pages with everything switched on. A second page have Chunnel Vision, The Mystery Islands, The CEO's Office, The Golf Course, The Zoo and Solitary Confinement
+   (clues), and Area 51 and the online Movie Studio (room lines).
+4. Draw the pages with `pdfjs-dist` and `@napi-rs/canvas` from `test-pages/tools`, eight to a sheet, and look at them all. Comparing pixels with an earlier run also reports
+   water and grass that look the same.
+
+**Not checked:** a real iPhone, and the final version on paper and in the owner's Edge. The live site wasn't opened after the pushes; Cloudflare reported each deploy as successful.
 
 ### Change 9 record: checking the puzzle (2026-12-28)
 

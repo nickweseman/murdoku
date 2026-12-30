@@ -732,7 +732,7 @@ Checking the puzzle was asked for as well: see Change 9.
 
 - **Room for notes** (changed the same day, after a first look): rows and columns run on past the grid for about 1.5 inches, right and below, for notes about one row or column. About an inch below that stays blank. Each person has blank paper beside the clue, and a line below. A square is at most 20 mm.
 - **Lines for rooms** stand beside the grid when there is width for them, so the squares can be larger.
-- **One page:** grid, clues and room lines share a page as long as squares stay at least 9 mm. Where it is tight, the space for notes shrinks a bit first. If that isn’t enough, the room lines go to the next page first, then the clues.
+- **One page:** grid, clues and room lines share a page as long as squares stay at least 9 mm. Where it is tight, the space for notes shrinks a bit first. If that isn’t enough, the room lines go to the next page first, with more height to write in, then the clues.
 - **Several grids** share a page, side by side where they fit, with squares of one size. Spreading them over pages is the last resort.
 - **No faces on paper.** Where a clue asks for glasses, a beard or a cap, the word stands behind the name. So does man or woman when the person’s own clue doesn’t say it.
 - **Print choices:** note space for each row and column, and for each room (both on at first), and a list for the floors: textures or solid colors.

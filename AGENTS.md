@@ -34,7 +34,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Interface polish pass ("Change 7" in `SPEC.md`) | Plan approved 2026-12-25; built, awaiting sign-off | – |
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
 | – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `22b3742` |
-| – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; live, awaiting sign-off | `10a6a7f` and the next |
+| – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; live, awaiting sign-off | `10a6a7f`, `c64a831`, `5928f53` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -55,7 +55,9 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
-**Change 10 (print and Check)** is built and waits for the owner’s look, above all on paper; see “Change 10 record” in `docs/HISTORY.md`.
+**Change 10 (print and Check)** is live, last code commit `5928f53`, and nothing of it is unfinished. The owner said on 2026-12-30 that the print copies look great, but hasn’t
+signed it off. Still theirs to try: The Estate printed from the iPhone (how many pages, anything cut), Windmills on the Canal on paper (the sail at the far left reaches into
+the margin), and the new Check setting. Records, and how to print all boards again after a change to the layout: “Change 10 record” in `docs/HISTORY.md`.
 **Change 8 (requests after playing)** is live, and waits for the owner’s look in Edge, on the phone and on paper; see “Change 8 record” in `docs/HISTORY.md`.
 **Change 9 (Check)** is live too and waits for the same (at **100%** person-sentence coverage: 3376/3376 read across all 318/318 boards, **0** impossible, **0** loose/`many`, **316** boards proven unique at 10s and **318/318** at 60s — **0** remaining unsolved; `checkClues` averages **2.5 ms** / worst **56 ms** across all 318 boards; `The Bayou`, `The Spa Resort`, and `The Golf Course` transcripts fixed and the owner re-imported `boards.json` on 2026-12-29 [103 updated, 215 unchanged], so all 318 boards in the live library match the verified set; `The Subway` verified via git-ignored `.clue-check-overrides.json`; crown-rule victim exception removed per Volume 2 p. 12). How it works, how to test it without answers, and what to improve: `docs/CLUE-CHECK.md`. If the owner reports a clue that is wrongly called wrong, start in `clueCheck.ts`.
 
@@ -80,6 +82,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
 
 **Small open ends, none urgent:**
 
+- **Print, seen but left alone:** Twin Islands, The Prison Ship, Uncharted Islands, Smugglers' Cove and The Maelstrom have rooms with the same name (“???” in four of them), so
+  their printed note lines look alike. A clue of Swimming with the Fishes says “entirelyinside”; the owner can correct it in the app. The book data has it too.
 - **Compare the larger Gemini models** (`gemini-4-hydrogen`, `gemini-3.8-flash`) with `gemini-3.5-flash-lite`, the default. Two or three
   requests each, once the free limit has reset. Use `ask2.mjs` and `score.mjs` in `test-pages/tools`.
 - **Signing in as the second player:** the Access policy still allows only the owner’s email. Another email has to be added there by the owner.
@@ -133,6 +137,8 @@ Waiting: the owner’s look at two players on the phone and the computer ("Two p
   shrinks (`SPACES`), then room lines and then clues move to the next page.
   It counts on upright paper as small as Letter and A4 both are (`PAPER`), and on margins of an inch on a touch device (`PHONE_PAPER`).
 - Room names go to the bottom of a room (`place` in `labels.ts`), never into a single square when there is a wider part. A dragged name stays put.
+- Drawings may reach past the grid on paper (`overflow: visible` on the printed board), or windmills are cut off. Letters of a room name never go below `MIN_FONT`
+  in `labels.ts`; a longer name crosses the walls. Room lines on a page of their own are higher, so `roomsHeight` in `PrintSheet.tsx` clears `data-apart` before measuring.
 - Without the strips for rows and columns, `PLAIN_SPACES` still keeps 8 mm, because the row and column numbers need it.
 - A floor pattern with straight joints (`TEXTURES` in `BoardArt.tsx`) needs flaws such as cracks, or it looks like the game's grid lines.
 - Faces aren't printed. `printedFacts` puts glasses, beard, cap, man or woman behind a name when a clue in the case needs it.
