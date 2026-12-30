@@ -16,6 +16,17 @@ are in `AGENTS.md`. Read this only when a reason or an old decision matters. Tes
 - **Phase 8, the second audit list and the visual polish (2026-12-24):** approved together, shortly after build `5b4664f` went live, without
   saying what was tried.
 
+### Per-letter style record (2026-12-30)
+
+**Commit:** `609eac9`.
+
+- **What was built:** Extended the per-letter color sheet (`MarkColorSheet` → `MarkStyleSheet` in `src/components/play/Player.tsx`) so tapping any possible letter while nobody is selected also lets the player toggle **Bold**, **Italic**, **Underline**, and **Size** (`Small` / `Normal` / `Large`) alongside the existing per-letter color picker, with **Reset to default** clearing both style and color in one undo step.
+- **Data model & logic:** Added optional `SquareMarks.styles` (`markStyleSchema` in `src/model/attempt.ts`) and `setMarkStyle` in `src/model/play.ts`. Lives in `BoardState.marks` so undo/redo, tries, thumbnails, print, export, and sync handle it automatically. Striking/restoring preserves styles; removing or erasing an owner's mark drops both color and style overrides.
+- **Rendering:** `Marks` in `src/components/play/PlayBoard.tsx` renders bold weight (`800`/`900`), `fontStyle="italic"`, size scaling (`0.78×` small, `1.28×` large), and an SVG `<line>` underline with a white halo beneath the letter (drawn before `<text>` so descenders stay clean across Edge, Safari, and print). `BoardMarks` inherits this for thumbnails and print.
+- **Help:** Added a "Style a letter" entry under Marking in `src/components/HelpSheet.tsx`.
+- **How it was checked:** `npm test` (493/493 passed, including new unit tests in `tests/play.test.ts`), `npm run typecheck` (app + functions), `npm run build`, Prettier formatting check, and live UI verification in built-in Chromium against `localhost:5179` (toggling all styles + color, inspecting SVG `<text>` and `<line>` elements, and resetting to default).
+- **Not checked:** Microsoft Edge on Windows, real phone/iPad Safari, and printed paper.
+
 ### Change 10 record: print and Check (2026-12-30)
 
 What was asked for is "Change 10" in `SPEC.md`. Nothing saved has changed, so no board has to be imported again.

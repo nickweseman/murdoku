@@ -35,6 +35,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Requests after playing ("Change 8" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `ce04b88` |
 | – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `22b3742` |
 | – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; live, awaiting sign-off | `10a6a7f`, `c64a831`, `5928f53` |
+| – | Per-letter style on a square (`SPEC.md` Approved decisions) | Approved 2026-12-30; live, awaiting sign-off | `609eac9` |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -55,6 +56,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
+**Per-letter style on a square** (`609eac9`) is live and awaiting the owner’s look on Edge, phone/iPad, and paper (tap any possible letter with nobody selected to toggle Bold, Italic, Underline, Small/Normal/Large, or Color, or Reset to default); see “Per-letter style record” in `docs/HISTORY.md`.
 **Change 10 (print and Check)** is live, last code commit `5928f53`, and nothing of it is unfinished. The owner said on 2026-12-30 that the print copies look great, but hasn’t
 signed it off. Still theirs to try: The Estate printed from the iPhone (how many pages, anything cut), Windmills on the Canal on paper (the sail at the far left reaches into
 the margin), and the new Check setting. Records, and how to print all boards again after a change to the layout: “Change 10 record” in `docs/HISTORY.md`.
