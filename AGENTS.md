@@ -1,15 +1,15 @@
 # AGENTS.md
 
-Murdoku Board: a private web app for building and hand-marking Murdoku boards from the puzzle books,
-used by two people on a phone and a computer. React + Vite front end on Cloudflare Pages, with Pages
-Functions, D1 (puzzles and attempts) and R2 (pictures), all behind Cloudflare Access.
+Murdoku Board: a web app for building and hand-marking Murdoku boards from the puzzle books,
+used on a phone and a computer. React + Vite front end on Cloudflare Pages, with Pages
+Functions, D1 (puzzles and attempts) and R2 (pictures), publicly accessible without Cloudflare Access (as of 2026-12-31).
 
 Read `SPEC.md` before starting work. It is the only spec: put changes there, and leave out the private
 address and names because the repo is public. One phase at a time; stop at each phase's "Done when" for
 the owner's sign-off, except where Status says otherwise. `CLAUDE.md` is the single line `@AGENTS.md`. The owner's conventions for all projects
 are in `AGENTS-global.md`, one folder above this repo and not committed; read that too.
 
-## Status (as of 2026-12-30)
+## Status (as of 2026-12-31)
 
 Phases 0 to 8 and the visual polish are closed, each approved by the owner. The photographed book pages ("Change 5" in `SPEC.md`) are built and
 wait for the owner's look: photo import was corrected against 85 real spreads, and all 80 cases of Volume 1, all 80 of Volume 2, all 80 of Volume 3, 70 online puzzles and the 8 printables are ready-made boards in one import file. Two players ("Change 4" in `SPEC.md`) is built and
@@ -36,6 +36,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 | – | Checking the puzzle ("Change 9" in `SPEC.md`) | Asked for 2026-12-28; live, awaiting sign-off | `749475c` to `22b3742` |
 | – | Print and Check ("Change 10" in `SPEC.md`) | Asked for 2026-12-30; live, awaiting sign-off | `10a6a7f`, `c64a831`, `5928f53` |
 | – | Per-letter style on a square (`SPEC.md` Approved decisions) | Approved 2026-12-30; live, awaiting sign-off | `609eac9` |
+| – | Public access (Cloudflare Access removed) | Requested 2026-12-31; live | – |
 
 - The approvals of 6B, 6C and 7, and of Phase 8, the audit fixes, the polish and Change 6, didn't say what was tried or on which device.
 - The bug fixes after the full review (`8edcf95`) are live; the owner hasn't commented on them separately.
@@ -56,6 +57,7 @@ published; the owner hasn’t tried it yet. Details and reasons are in `docs/HIS
 
 ## Where work picks up next
 
+**Public access (2026-12-31):** The `Murdoku Board` Cloudflare Access application was deleted and the Access JWT check was removed from `functions/api/_middleware.ts` (keeping `X-Requested-With` on non-GET/HEAD requests, and leaving `server/access.ts` + `tests/access.test.ts` intact for easy rollback). The custom domain and `/api/*` are now open without login.
 **Per-letter style on a square** (`609eac9`) is live and awaiting the owner’s look on Edge, phone/iPad, and paper (tap any possible letter with nobody selected to toggle Bold, Italic, Underline, Small/Normal/Large, or Color, or Reset to default); see “Per-letter style record” in `docs/HISTORY.md`.
 **Change 10 (print and Check)** is live, last code commit `5928f53`, and nothing of it is unfinished. The owner said on 2026-12-30 that the print copies look great, but hasn’t
 signed it off. Still theirs to try: The Estate printed from the iPhone (how many pages, anything cut), Windmills on the Canal on paper (the sail at the far left reaches into
